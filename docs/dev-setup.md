@@ -1,0 +1,366 @@
+# 开发环境
+
+## 已选技术栈
+
+**前端**:
+Vite + React + TypeScript，用于移动端 Web/PWA 原型。
+
+**本地 API 服务**:
+Express + TypeScript，用于承载真实大模型调用，避免把 API key 暴露到浏览器前端。
+
+**数据存储**:
+第一阶段使用浏览器本地存储。代码通过 repository/service 边界访问数据，后续可替换为真实后端。
+
+## 本机要求
+
+Node.js 版本见[项目首页](../README.md)。
+
+## 安装依赖
+
+```bash
+npm ci
+```
+
+## 配置大模型
+
+复制 `.env.example` 为 `.env`，填入真实 API 配置：
+
+```bash
+cp .env.example .env
+```
+
+`.env` 示例：
+
+```bash
+AI_API_KEY=你的真实密钥
+AI_BASE_URL=https://api.openai.com/v1
+AI_MODEL=gpt-4.1-mini
+API_PORT=8787
+V2_STORE_FILE=data/v2-store.json
+V2_MEDIA_UPLOAD_DIR=data/v2-media
+V2_MEDIA_UPLOAD_MAX_BYTES=2097152
+```
+
+`AI_BASE_URL` 使用 OpenAI-compatible chat completions 接口即可。
+
+## 使用 DeepSeek
+
+DeepSeek 支持 OpenAI-compatible Chat Completions API，因此可以直接改 `.env`：
+
+```bash
+AI_API_KEY=你的 DeepSeek API Key
+AI_BASE_URL=https://api.deepseek.com
+AI_MODEL=deepseek-flash
+API_PORT=8787
+```
+
+如果希望能力更强，可以改用：
+
+```bash
+AI_MODEL=deepseek-v4-pro
+```
+
+## 今日灵感
+
+启用 DeepSeek 后，在「想法」页找周末灵感。浏览器位置授权使用百度地图浏览器 AK。可选的 `BAIDU_MAP_SERVER_KEY` 用于百度地图 Web 服务端地理编码和地铁优先路线估算。两种 AK 的配置入口见 [环境变量示例](../.env.example)。
+
+- [联网搜索、候选来源与回退](../server/todayInspirationProvider.ts)
+- [双人位置缓存与生成入口](../server/todayInspirationHttp.ts)
+- [地铁优先路线估算](../server/inspirationMap.ts)
+
+## AI 整理行为
+
+“帮我整理”会请求本地 API：
+
+```text
+POST /api/organize-memory
+```
+
+服务端会：
+
+- 校验草稿长度，最多 4000 字符
+- 使用真实大模型生成 1-4 条候选记忆
+- 要求模型只输出 JSON
+- 自动处理模型返回的 Markdown 代码块或多余文本
+- 如果第一次输出无法解析，会自动低温重试一次
+- 如果模型漏掉标签，会补一个默认标签“记忆”
+- 如果模型超时、API key 缺失、请求太密集或输出无效，会返回前端可读错误
+- 供应商原始错误只打印到本地 API 控制台，前端不直接展示整段原始响应
+
+整理建议箱里的“问 AI 整理一下”会请求本地 API：
+
+```text
+POST /api/ask-ai
+```
+
+服务端会：
+
+- 校验问题长度，最多 800 字符
+- 只接收前端传入的当前用户可见上下文
+- 要求模型只回答整理型问题
+- 遇到关系判断型问题时改写为记录回看，不判断谁对谁错
+- 默认只返回回答；如果模型认为有可沉淀内容，才返回可选 `suggestion`
+- `suggestion` 不会自动保存，用户点击“转为整理建议”后才进入个人建议箱
+- 前端只展示当前回答和引用范围数量摘要，不保存本地问答历史
+
+前端也会读取本地 API 健康状态：
+
+```text
+GET /api/health
+```
+
+这个接口返回 API 是否可用、是否配置了 `AI_API_KEY` 和当前模型名，用于原型里的“AI 状态”展示。
+同时会返回 V2 store 的轻量状态和本地媒体上传配置：当前使用内存还是文件持久化、各类 V2 实体数量、媒体目录是否显式配置以及单个上传文件大小限制。这个状态只用于本地开发和 Beta 演示排查，不代表正式账号系统已经完成。
+
+V2 每周整理入口也会复用这份健康状态：
+
+- 已配置 `AI_API_KEY` 时，入口会提示本周整理优先使用当前模型，模型失败时再安静回退到本地规则。
+- 未配置 `AI_API_KEY` 时，入口会提示本周整理使用本地规则生成少量建议。
+- 本地 API 无法访问时，入口只说明暂时无法确认 AI 状态，不做红点、弹窗或催办式提醒。
+
+## V2 伴侣空间接口
+
+V2 Beta 入口当前使用本地 API 的真实双人空间接口：
+
+```text
+POST /api/v2/accounts
+GET /api/v2/session
+POST /api/v2/spaces
+GET /api/v2/spaces/:spaceId
+POST /api/v2/invitations
+POST /api/v2/invitations/accept
+```
+
+V2 核心内容后端切片已经提供：
+
+```text
+GET /api/v2/spaces/:spaceId/content
+POST /api/v2/spaces/:spaceId/media-assets
+POST /api/v2/spaces/:spaceId/drafts
+POST /api/v2/spaces/:spaceId/memories
+POST /api/v2/spaces/:spaceId/records
+POST /api/v2/spaces/:spaceId/suggestions
+PATCH /api/v2/spaces/:spaceId/suggestions/:suggestionId
+POST /api/v2/spaces/:spaceId/suggestions/:suggestionId/ignore
+POST /api/v2/spaces/:spaceId/suggestions/:suggestionId/save
+POST /api/v2/spaces/:spaceId/proposals
+POST /api/v2/spaces/:spaceId/proposals/:proposalId/status
+GET /api/v2/spaces/:spaceId/summary
+POST /api/v2/spaces/:spaceId/organization-jobs/weekly
+```
+
+创建空间、生成邀请和读取空间内容均使用账号会话。会话入口见 [API 路由](../server/index.ts)，成员可见性由 [空间存储](../server/partnerSpace.ts) 判定。
+
+设置页的「导出我的数据」下载当前账号可见的内容。整库备份由服务管理员在主机上操作，命令见[整库备份与恢复](#整库备份与恢复)。
+
+V2 每周整理任务通过 `POST /api/v2/spaces/:spaceId/organization-jobs/weekly` 手动触发，用来模拟后续真实周期性整理。当前实现会为当前成员生成个人整理建议，默认只读取双方共享记录和共享卡片，最多生成 3 条 `weekly` 来源建议，并按标题与内容做简单去重；不会读取私密草稿、TA 的个人整理建议箱或 TA 的私密内容。整理结果只进入当前成员的个人建议箱，用户保存为共享卡片前不会对 TA 可见。
+
+用户主动点“再看看”时，前端会传 `batchMode: "more"`，当次整理最多生成 5 条建议；默认运行仍使用 `batchMode: "normal"`，最多 3 条。两种模式都会继续去重，不会形成待办队列。
+
+前端默认会传 `useAi: true`，服务端优先使用真实大模型生成整理建议；如果 `AI_API_KEY` 缺失、模型请求失败、超时或输出无法解析，任务不会中断用户流程，而是记录为 `ruleFallback` 并用本地规则生成少量建议。前端只在每周整理卡片里轻量显示“本地规则回退”，不做红点、弹窗或催办。
+
+如果用户明确勾选本次授权的私密卡片，请求体可以传：
+
+```json
+{
+  "authorizedPrivateMemoryIds": ["memory-id"],
+  "useAi": true
+}
+```
+
+服务端只接受当前成员自己的私密卡片，并把任务输入范围记录为 `sharedWithPrivateAuthorization`；不能授权 TA 的私密卡片，也不会保存长期私密扫描开关。
+
+V2 媒体资产当前支持 URL 素材和本地 Beta 文件上传素材：
+
+- `POST /api/v2/spaces/:spaceId/media-assets` 创建当前成员自己的私密素材，类型支持 `image`、`video`、`audio`、`link`
+- `POST /api/v2/spaces/:spaceId/media-assets/upload` 上传当前成员自己的私密文件素材，类型支持 `image`、`video`、`audio`
+- `GET /api/v2/spaces/:spaceId/media-assets/:mediaAssetId/file` 读取本地上传文件，服务端会按当前成员身份校验可见性
+- `DELETE /api/v2/spaces/:spaceId/media-assets/:mediaAssetId` 删除 owner 自己尚未附加到草稿或卡片的私密素材
+- 创建草稿或记忆卡片时可以传入 `mediaAssetIds`
+- 私密素材只 owner 可见，不能被 TA 挂到自己的草稿或卡片
+- 草稿发布为共享记录后，草稿素材跟随记录变为共享
+- 私密卡片跟随记录共享后，卡片素材也变为共享
+- 本地上传文件默认写入 `data/v2-media/`，单个文件默认限制 2MB，可通过 `V2_MEDIA_UPLOAD_MAX_BYTES` 调整；前端会按 API 返回的当前限制显示上传提示。该能力用于本地 Beta 体验，不是正式对象存储方案
+- 当前版本不处理转码、压缩、封面生成、上传进度或对象存储签名，这些留到后续媒体产品化切片
+
+## 启动开发环境
+
+同时启动前端和本地 API：
+
+```bash
+npm run dev:all
+```
+
+默认地址：
+
+- 前端：https://localhost:5173
+- API：http://localhost:8787
+
+如果用 Tailscale 从另一台电脑访问开发服务器，优先打开 Vite 输出的 Tailscale HTTPS 地址，例如 `https://<主机的-Tailscale-IP>:5173/`。`npm run prepare:https` 会在 `.dev-certs/` 里生成本地开发 CA 和服务证书，并自动把本机局域网 IP、Tailscale IP 与 MagicDNS 名加入证书。浏览器如果拦截开发证书，需要把 `.dev-certs/weixin-ext-dev-ca.crt` 导入为受信任的根证书；不要导入 `.key` 文件，也不要提交 `.dev-certs/`。
+
+如果要把 V2 Beta 交给真实伴侣连续试用，请先阅读 [V2 Beta 真实伴侣试用指南](./v2-beta-trial-guide.md)。它会按试用者视角说明创建 / 加入空间、保存恢复码、试用核心流程、导出备份和当前本地 Beta 边界。
+
+V3 足迹实时位置使用足迹位置快照。浏览器在用户明确开启实时共享后持续发送当前前台位置，服务端只保留每名成员的最新快照，暂停或关闭实时共享时清除该成员快照。数据模型、权限和接口以 [ADR-0040](./adr/0040-footprint-latest-location-snapshot.md) 及其代码索引为准。
+
+百度地图地点搜索需要浏览器端 AK 对应的应用启用 `JS地点检索`。输入部分地点名称会自动检索候选，搜索选中的地点默认保存为当前成员私密足迹；坐标系和候选面板行为见 [ADR-0041](./adr/0041-footprint-place-search.md)。
+
+真实试用前也可以生成一份交付包：
+
+```bash
+npm run refresh:v2-trial-docs
+```
+
+生成命令和输出位置见[试用材料](./v2-beta-trial-guide.md)。试用材料保存在 Git 忽略的本地目录。
+
+## 构建检查
+
+```bash
+npm run build
+```
+
+## 服务端解析测试
+
+```bash
+npm run test:server
+```
+
+这条测试专门验证 AI 输出解析：
+
+- 纯 JSON 输出
+- Markdown 代码块输出
+- 模型额外说明文字
+- 空标签默认补“记忆”
+- 重复标签去重
+- 非法候选列表拒绝保存
+
+## 真实 AI 输出评估
+
+```bash
+npm run eval:ai
+```
+
+这会用固定样例调用本地 `/api/organize-memory`，输出候选记忆和人工检查点。它用于评估真实模型质量，不放进自动化测试。详细说明见 [AI 记忆整理评估](./ai-evaluation.md)。
+
+## 原型闭环验证
+
+运行 Playwright 移动端验证：
+
+```bash
+npm run test:prototype
+```
+
+这条测试会在浏览器中验证第一核心闭环：
+
+1. 进入移动端空间概览首屏
+2. 创建私密草稿
+3. 拦截 `/api/organize-memory` 返回稳定候选记忆
+4. 编辑候选记忆标题
+5. 先把候选记忆保存为记忆卡片
+6. 发布共享记录并验证摘要展示具体内容
+7. 验证关系 Sheet 中的归类结果
+8. 创建并完成一个游戏化提案
+9. 让 TA 从另一个浏览器会话加入空间并发布共享记录
+10. 验证 API 健康状态和本地数据工具入口
+
+测试使用拦截结果验证前端闭环；真实大模型调用仍通过本地 API 服务和 `.env` 配置运行。
+
+## 全量本地验证
+
+真实试用前可以先运行 V2 Beta 交付预检：
+
+```bash
+npm run check:v2-beta
+```
+
+这会检查 V2 PRD/验收/试用文档、PWA 资源、关键 npm 命令、工作区状态和 `.env` 中的必要配置。它只检查配置项是否存在或为空，不会输出 API Key；`AI_API_KEY`、`V2_STORE_FILE`、`V2_MEDIA_UPLOAD_DIR` 缺失会给出提醒，提醒项不替代人工判断。
+
+如果要把当前版本交给真实伴侣连续试用，建议改跑严格预检：
+
+```bash
+npm run check:v2-trial
+```
+
+严格预检会把 `V2_STORE_FILE`、`V2_MEDIA_UPLOAD_DIR` 和未提交业务/代码改动视为连续试用前的门槛，避免 API 重启后 V2 store 丢失、媒体素材落在未说明的默认目录，或把未提交临时改动带入真实试用。它仍然不会输出 API Key。
+
+真实试用前还可以跑一次隔离彩排：
+
+```bash
+npm run rehearse:v2-trial
+```
+
+这会用临时内存 store 和临时媒体目录启动一套本地 API，通过 HTTP 走完真实账号 session、创建空间、邀请 TA、私密边界、发布共享记录、整理建议、主线/支线/DLC 摘要、成员视角导出、整库备份导出和显式导入恢复。它不会读取 `AI_API_KEY`，也不会修改 `data/v2-store.json` 或真实试用数据。
+
+如果严格预检只缺少 V2 本地持久化和媒体目录配置，可以运行：
+
+```bash
+npm run prepare:v2-trial
+```
+
+这会在 `.env` 中补充缺失的非密钥配置，并创建 `data/v2-media`。它不会读取、输出或修改 `AI_API_KEY`，也不会覆盖已经存在的同名配置。
+
+如果严格预检提示试用交付包或试用期检查记录过期，可以运行：
+
+```bash
+npm run refresh:v2-trial-docs
+```
+
+这会同时刷新 `data/v2-trial/v2-trial-packet.md` 和 `data/v2-trial/v2-trial-checkin.md`。刷新后的预检还会检查这两份生成文档没有包含本地 `AI_API_KEY` 的具体值。
+
+```bash
+npm run test:all
+```
+
+这会依次执行 TypeScript 构建、服务端解析测试、移动端原型闭环测试。
+
+生成真实试用交付包：
+
+```bash
+npm run refresh:v2-trial-docs
+```
+
+这会更新 `data/v2-trial/v2-trial-packet.md` 和 `data/v2-trial/v2-trial-checkin.md`，集中记录本地配置快照、试用前命令、建议试用路径、试用前记录、明确不承诺能力、反馈模板和阶段性检查记录；它不会输出 `AI_API_KEY` 的具体值。
+
+试用期间生成阶段性检查记录：
+
+```bash
+npm run generate:v2-trial-checkin
+```
+
+这会更新 `data/v2-trial/v2-trial-checkin.md`，只记录 V2 store 文件元信息、实体数量、备份提醒和人工检查项，不输出私密草稿、共享记录正文、记忆卡片正文、媒体链接或密钥。
+
+试用结束后生成复盘模板：
+
+```bash
+npm run generate:v2-trial-retro
+```
+
+这会更新 `data/v2-trial/v2-trial-retro.md`，用于把双方反馈、试用期检查记录、实体数量和下一版路线判断收束到一份中文复盘里；它同样不输出私密正文、媒体链接或密钥。
+
+## 截图验证
+
+当前截图输出位置：
+
+- `docs/screenshots/mobile-home.png`
+- `docs/screenshots/desktop-home.png`
+
+## 整库备份与恢复
+
+在主机配置 `V2_STORE_FILE` 后运行。恢复会替换该文件里的内容，请先停止 API，再导出一份当前备份。
+
+```bash
+npm run backup -- export data/space-backup.json
+npm run backup -- restore data/space-backup.json --replace
+```
+
+JSON 备份保存数据库及媒体引用。迁移或恢复时同时备份并还原 `V2_MEDIA_UPLOAD_DIR` 中的文件。格式和校验以[存储实现](../server/partnerSpace.ts)为准。
+
+## PWA
+
+桌面图标、安装条件和离线缓存见 [PWA 说明](./pwa-notes.md)。
+
+## 注意事项
+
+- `.env` 不要提交。
+- API key 不要写进 `src/` 下的前端代码。
+- 前端通过 `/api/organize-memory` 和 `/api/ask-ai` 调用本地 API，Vite 已配置开发代理。
+- 如果只想验证前端闭环但暂时没有 API key，使用 `npm run test:prototype`。

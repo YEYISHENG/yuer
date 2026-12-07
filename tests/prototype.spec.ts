@@ -1,0 +1,1308 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import {
+  acceptTodayInspirationAsProposal,
+  dismissTodayInspiration,
+  expectTodayInspirationCandidateCount,
+  footprintDetail,
+  openPrototypeTab,
+  saveTodayInspirationAsMemory,
+  todayInspirationPanel
+} from "./helpers/v3JourneyPrototype";
+
+async function openAppTab(page: import("@playwright/test").Page, name: "记录" | "想法" | "记忆" | "足迹" | "设置") {
+  await page.getByLabel("空间视图").getByRole("button", { name }).click();
+}
+
+async function openIdeaComposer(page: import("@playwright/test").Page) {
+  await openAppTab(page, "想法");
+  await page.getByRole("button", { name: "新建想法" }).click();
+}
+
+async function createMainProposal(
+  page: import("@playwright/test").Page,
+  title: string,
+  note = "",
+  kind?: "主线" | "支线" | "DLC"
+) {
+  await page.getByRole("button", { name: "创建提案" }).click();
+  const dialog = page.getByLabel("创建提案弹窗");
+  if (kind) {
+    await dialog.getByLabel("提案类型").getByRole("button", { name: kind }).click();
+  }
+  await dialog.getByLabel("提案标题").fill(title);
+  if (note) {
+    await dialog.getByLabel("提案说明").fill(note);
+  }
+  await dialog.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+async function joinTwoPersonSpace(owner: Page, browser: Browser, name: string) {
+  await owner.goto("/");
+  await openAppTab(owner, "设置");
+  await owner.getByLabel("V2 我的称呼").fill("阿叶");
+  await owner.getByLabel("V2 空间名称").fill(name);
+  await owner.getByRole("button", { name: "创建真实双人空间" }).click();
+  await owner.getByRole("button", { name: "生成邀请" }).click();
+  const invitation = owner.getByLabel("V2 邀请码展示").locator("strong");
+  await expect(invitation).not.toBeEmpty();
+
+  const partnerContext = await browser.newContext({
+    ...test.info().project.use,
+    storageState: { cookies: [], origins: [] }
+  });
+  const partner = await partnerContext.newPage();
+  await partner.goto("/");
+  await openAppTab(partner, "设置");
+  await partner.getByLabel("V2 我的称呼").fill("小林");
+  await partner.getByLabel("邀请码输入").fill(await invitation.innerText());
+  await partner.getByRole("button", { name: "用邀请码加入" }).click();
+  await expect(partner.getByLabel("V2 真实双人入口")).toContainText(name);
+  await owner.getByRole("button", { name: "刷新空间" }).click();
+  await expect(owner.getByLabel("V2 真实双人入口")).toContainText("2/2 位成员已在场");
+  return partner;
+}
+
+test("伴侣各自加入、恢复和导出自己的数据", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "双人试用空间");
+  await expect(page.getByLabel("原型验证台")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "模拟 TA 加入" })).toHaveCount(0);
+  await expect(page.getByLabel("V2 当前成员视角")).toHaveCount(0);
+
+  await openAppTab(page, "记忆");
+  await page.getByRole("button", { name: "新建卡片" }).click();
+  await page.getByLabel("新建 V2 卡片标题").fill("阿叶的私密卡片");
+  await page.getByLabel("新建 V2 卡片内容").fill("只属于阿叶");
+  await page.getByRole("button", { name: "保存 V2 卡片" }).click();
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
+
+  await openAppTab(partner, "记忆");
+  await expect(partner.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
+  await openAppTab(partner, "设置");
+  const recoveryCode = await partner.getByLabel("V2 当前恢复码").inputValue();
+  partner.once("dialog", (dialog) => dialog.accept());
+  await partner.getByRole("button", { name: "退出本设备" }).click();
+  await partner.getByLabel("V2 本地恢复码输入").fill(recoveryCode);
+  await partner.getByRole("button", { name: "恢复本设备会话" }).click();
+  await expect(partner.getByLabel("V2 真实双人入口")).toContainText("双人试用空间");
+
+  const download = partner.waitForEvent("download");
+  await partner.getByRole("button", { name: "导出我的数据" }).click();
+  const filename = await (await download).path();
+  if (!filename) throw new Error("个人数据下载未生成文件。");
+  const exported = JSON.parse(await readFile(filename, "utf8"));
+  expect(exported.scope).toBe("memberVisible");
+  expect(exported.content.memories).toEqual([]);
+  await partner.reload();
+  await openAppTab(partner, "设置");
+  await expect(partner.getByLabel("V2 真实双人入口")).toContainText("双人试用空间");
+  await openAppTab(partner, "足迹");
+  await expect(partner.getByLabel("足迹开发工具")).toHaveCount(0);
+  await partner.context().close();
+});
+
+test("足迹同一家店记两次到访，另一端从地图和列表回看", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "双人到访空间");
+  const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+  const created = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-areas`, {
+    headers: { Authorization: `Bearer ${session.token}` },
+    data: {
+      visibility: "shared", confirmShared: true, name: "河边咖啡", category: "餐饮;咖啡厅",
+      city: "杭州市", address: "杭州市西湖区河边路 1 号",
+      center: { lat: 30.25, lng: 120.16 }, source: "manual"
+    }
+  });
+  expect(created.status()).toBe(201);
+  await page.reload();
+  await openAppTab(page, "足迹");
+  await page.getByRole("button", { name: "查看服务端足迹详情：河边咖啡" }).click();
+  const place = page.getByRole("dialog", { name: "河边咖啡", exact: true });
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64");
+  for (const [date, note] of [["2026-06-20", "第一次坐窗边"], ["2026-06-27", "第二次下雨"]]) {
+    await place.getByRole("button", { name: "记一次到访" }).click();
+    const form = page.getByRole("dialog", { name: "记一次到访" });
+    await form.getByLabel("到访日期").fill(date);
+    await form.getByLabel("到访备注").fill(note);
+    if (date === "2026-06-20") {
+      await form.getByLabel("到访时间").fill("14:20");
+      await form.getByLabel("分类", { exact: true }).fill("餐饮");
+      await form.getByLabel("细分", { exact: true }).fill("咖啡厅");
+      await form.getByLabel("标签").fill("安静、窗边");
+      await form.getByLabel("店铺链接").fill("https://example.com/coffee");
+      await form.getByRole("button", { name: "想再去", exact: true }).click();
+    }
+    const halfStar = form.getByRole("radio", { name: "4.5 星", exact: true });
+    await expect(halfStar).toBeAttached({ timeout: 2500 });
+    await halfStar.locator("..").click();
+    await expect(halfStar).toBeChecked();
+    if (date === "2026-06-27") {
+      await form.getByRole("button", { name: "清除评分" }).click();
+      await expect(halfStar).not.toBeChecked();
+      const fullStar = form.getByRole("radio", { name: "5 星", exact: true });
+      await fullStar.locator("..").click();
+      await expect(fullStar).toBeChecked();
+    }
+    await form.getByText("人均和推荐菜", { exact: true }).click();
+    await form.getByLabel("人均（元）").fill(date === "2026-06-20" ? "120" : "40");
+    await form.getByLabel("添加到访照片").setInputFiles({ name: `${date}.png`, mimeType: "image/png", buffer: png });
+    await form.getByRole("button", { name: "保存并共享" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(place).toContainText(note);
+  }
+
+  const extra = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-visits`, {
+    headers: { Authorization: `Bearer ${session.token}` },
+    data: {
+      id: crypto.randomUUID(),
+      destination: { place: { placeId: "visit-library", name: "城北书店", city: "杭州市", address: "杭州市拱墅区城北路 3 号",
+        category: "购物;书店", center: { lat: 30.32, lng: 120.16, coordinateSystem: "bd09" } } },
+      visitedOn: "2026-06-27", content: "晚上去买书", confirmShared: true
+    }
+  });
+  expect(extra.status()).toBe(201);
+
+  await partner.reload();
+  await openAppTab(partner, "足迹");
+  const venueCard = partner.getByRole("button", { name: "查看服务端足迹详情：河边咖啡" });
+  await expect(venueCard).toHaveCount(1);
+  await venueCard.click();
+  const history = partner.getByRole("dialog", { name: "河边咖啡" }).getByLabel("到访历史");
+  await expect(history).toContainText("第一次坐窗边");
+  await expect(history).toContainText("第二次下雨");
+  await expect(history.getByText("4.5 分", { exact: true })).toBeVisible();
+  await expect(history.getByText("5 分", { exact: true })).toBeVisible();
+  await expect(history.getByRole("img", { name: /到访照片/ })).toHaveCount(2);
+  await partner.getByRole("dialog", { name: "河边咖啡" }).getByRole("button", { name: "关闭弹窗" }).click();
+  await partner.getByRole("tab", { name: "到访记录" }).click();
+  const review = partner.getByLabel("全部到访");
+  await expect(review.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
+  await expect(review.getByLabel("到访统计")).toContainText("2 个地点 · 3 次到访 · 平均 4.8 分", { timeout: 2500 });
+  await expect(review.getByRole("region", { name: "2026年6月", exact: true })).toHaveCount(1);
+  await review.getByLabel("到访排序").selectOption("price");
+  await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-20" })).toBeVisible();
+  await review.getByLabel("到访排序").selectOption("rating");
+  await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
+  for (const [heading, groups] of [
+    ["按区域", ["杭州市 · 西湖区", "杭州市 · 拱墅区"]],
+    ["按分类", ["餐饮", "购物"]],
+    ["按细分", ["咖啡厅", "书店"]],
+    ["按评分", ["5 分", "4.5 分", "未评分"]]
+  ] as const) {
+    await review.getByRole("button", { name: heading, exact: true }).click();
+    for (const group of groups) await expect(review.getByRole("region", { name: group, exact: true })).toBeVisible();
+  }
+  await review.getByRole("button", { name: "按出行", exact: true }).click();
+  const outing = review.getByRole("region", { name: "2026年6月27日", exact: true });
+  await expect(outing).toContainText("河边咖啡");
+  await expect(outing).toContainText("城北书店");
+  await expect(outing.getByRole("article")).toHaveCount(2);
+
+  await outing.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" }).click();
+  const partnerDetail = partner.getByLabel("到访详情");
+  await expect(partnerDetail.getByRole("button", { name: "编辑", exact: true })).toHaveCount(0);
+  await expect(partnerDetail.getByRole("button", { name: "删除这次到访" })).toHaveCount(0);
+
+
+  await place.getByRole("button", { name: "关闭弹窗" }).click();
+  await page.getByRole("tab", { name: "到访记录" }).click();
+  const ownReview = page.getByLabel("全部到访");
+  const firstVisit = ownReview.getByRole("button", { name: "查看到访：河边咖啡 2026-06-20" });
+  await expect(firstVisit).toBeVisible({ timeout: 2500 });
+  await firstVisit.click();
+  const visitDetail = page.getByLabel("到访详情");
+  await expect(visitDetail).toContainText("第一次坐窗边");
+  await expect(visitDetail.getByRole("img", { name: /到访照片/ })).toHaveCount(1);
+  await expect(visitDetail).toContainText("14:20");
+  await expect(visitDetail).toContainText("想再去");
+  await expect(visitDetail.getByText("窗边", { exact: true })).toBeVisible();
+  await expect(visitDetail.getByRole("link", { name: "店铺链接" })).toHaveAttribute("href", "https://example.com/coffee");
+  await visitDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "编辑到访" });
+  await expect(edit.getByLabel("到访时间")).toHaveValue("14:20");
+  await edit.getByLabel("到访时间").fill("15:10");
+  await edit.getByLabel("归入出行").fill("六月散步");
+  await edit.getByRole("button", { name: "保存修改" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(visitDetail).toContainText("15:10");
+  await expect(visitDetail.getByRole("img", { name: /到访照片/ })).toHaveCount(1);
+  await visitDetail.getByRole("button", { name: "返回到访列表" }).click();
+  const secondVisit = ownReview.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" });
+  await secondVisit.click();
+  await visitDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  await edit.getByLabel("归入出行").fill("六月散步");
+  await edit.getByRole("button", { name: "保存修改" }).click();
+  await expect(edit).toHaveCount(0);
+  await visitDetail.getByRole("button", { name: "返回到访列表" }).click();
+  await ownReview.getByRole("button", { name: "按出行", exact: true }).click();
+  await expect(ownReview.getByRole("region", { name: "六月散步", exact: true }).getByRole("article")).toHaveCount(2);
+  await firstVisit.click();
+  const remove = visitDetail.getByRole("button", { name: "删除这次到访" });
+  await expect(remove).toBeVisible({ timeout: 2500 });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(visitDetail).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(firstVisit).toHaveCount(0);
+  await expect(ownReview.getByLabel("到访统计")).toContainText("2 个地点 · 2 次到访 · 平均 5.0 分");
+
+  await partner.reload();
+  await openAppTab(partner, "足迹");
+  await expect(venueCard).toHaveCount(1);
+  await venueCard.click();
+  await expect(history).not.toContainText("第一次坐窗边");
+  await expect(history).toContainText("第二次下雨");
+  await expect(history.getByRole("img", { name: /到访照片/ })).toHaveCount(1);
+  await partner.context().close();
+});
+
+test("从今日灵感接下提案后，两位成员可回看共同足迹", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "共同足迹试用");
+  await openAppTab(page, "想法");
+  const inspiration = page.getByLabel("服务端今日灵感候选入口");
+  // 保留对无外部服务时已有足迹提案链路的回归覆盖。
+  await page.route("**/api/v2/spaces/*/today-inspirations/generate", (route) => route.continue({
+    postData: JSON.stringify({ ...route.request().postDataJSON(), providerMode: "localRule" })
+  }));
+  await inspiration.getByLabel("搜索城市").fill("杭州");
+  await inspiration.getByRole("button", { name: "找周末灵感" }).click();
+  const candidate = inspiration.locator("article").filter({ hasText: "附近小店" });
+  const title = await candidate.getByLabel("想法页服务端提案标题").inputValue();
+  await candidate.getByRole("button", { name: "接下" }).click();
+  await expect(candidate).toHaveCount(0);
+
+  await partner.reload();
+  await openAppTab(partner, "想法");
+  await partner.getByLabel(`V2 首页提案：${title}`).click();
+  await partner.getByLabel("提案详情弹窗").getByRole("button", { name: "完成", exact: true }).click();
+  await openAppTab(partner, "足迹");
+  const areas = partner.getByLabel("服务端足迹区域");
+  await areas.getByRole("button", { name: "点亮待探索区域" }).click();
+  await expect(areas).toContainText("共同区域");
+
+  await page.reload();
+  await openAppTab(page, "足迹");
+  await expect(page.getByLabel("服务端足迹区域")).toContainText("共同区域");
+  const areaCard = page.getByRole("button", { name: /查看服务端足迹详情/ }).first();
+  await areaCard.click();
+  const editor = page.locator(".footprint-dialog");
+  await editor.getByLabel("上传地点实拍封面").setInputFiles({
+    name: "coffee.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64")
+  });
+  await expect(editor.getByRole("img", { name: /待上传实拍封面/ })).toBeVisible();
+  const savedCover = page.waitForResponse((response) => response.url().endsWith("/cover") && response.request().method() === "PATCH");
+  page.once("dialog", (dialog) => dialog.accept());
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await savedCover).status()).toBe(200);
+  await expect(editor).toHaveCount(0);
+
+  await partner.reload();
+  await openAppTab(partner, "足迹");
+  await partner.getByRole("button", { name: /查看服务端足迹详情/ }).first().click();
+  const cover = partner.locator(".footprint-dialog .footprint-cover-image");
+  await expect(cover).toHaveAttribute("src", /^blob:/);
+  await partner.context().close();
+});
+
+test("移动端原型可以完成第一核心闭环", async ({ page }) => {
+  await page.route("**/api/organize-memory", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        candidates: [
+          {
+            id: "candidate-test-1",
+            title: "项目压力需要被记住",
+            content: "TA 提到最近项目评审前压力偏大，周末可以轻轻关心一下休息状态。",
+            tags: ["近况", "关心", "压力"],
+            sheetId: "plans"
+          },
+          {
+            id: "candidate-test-duplicate",
+            title: "项目压力需要被记住",
+            content: "TA 提到最近项目评审前压力偏大，周末可以轻轻关心一下休息状态。",
+            tags: ["重复"],
+            sheetId: "plans"
+          }
+        ]
+      })
+    });
+  });
+
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  await expect(page.getByRole("heading", { name: "我们的存档点" })).toHaveCount(0);
+  await openAppTab(page, "想法");
+  await expect(page.getByRole("button", { name: "新建想法" })).toBeVisible();
+
+  const recordText = "今天 TA 说最近项目评审压力有点大，周末也许可以轻轻问问睡得怎么样。";
+  await openAppTab(page, "设置");
+  await openIdeaComposer(page);
+  await expect(page.getByLabel("私密草稿")).toContainText("我的私密草稿");
+  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill(recordText);
+  await page.getByRole("button", { name: /帮我整理/ }).click();
+
+  await expect(page.getByRole("heading", { name: "候选记忆" })).toBeVisible();
+  await expect(page.locator(".candidate-card")).toHaveCount(1);
+  await expect(page.getByLabel("记忆标题")).toHaveValue("项目压力需要被记住");
+  await page.getByLabel("记忆标题").fill("项目评审前的压力");
+  await expect(page.getByLabel("候选记忆归类")).toHaveValue("plans");
+  await page.getByRole("button", { name: /保存为私密卡片/ }).click();
+  await expect(page.getByText("选中的候选记忆已保存为私密卡片")).toBeVisible();
+  await expect(page.getByLabel("发布前确认")).toContainText("项目评审前的压力");
+  await openAppTab(page, "记忆");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("私密卡片");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("项目评审前的压力");
+  await openIdeaComposer(page);
+  await page.getByLabel("草稿箱").getByRole("button", { name: "继续" }).click();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: /发布共享记录/ }).click();
+
+  const ownerRecord = page.locator(".record-card").filter({ hasText: recordText });
+  await expect(ownerRecord).toBeVisible();
+  await expect(ownerRecord).toHaveClass(/inviter-record-card/);
+  await ownerRecord.click();
+  await expect(page.getByLabel("共享记录详情")).toContainText(recordText);
+  await expect(page.locator(".record-detail-card")).toHaveClass(/inviter-record-card/);
+  await expect(page.getByLabel("共享记录详情")).toContainText("这条记录暂时没有附加图片、音视频或链接。");
+  await page.getByLabel("记录回复输入").fill("TA 留一句：这条我看到了，周末慢慢聊。");
+  await page.getByRole("button", { name: /发布留言/ }).click();
+  await expect(page.getByLabel("共享记录留言")).toContainText("TA 留一句");
+  await page.getByRole("button", { name: /返回想法/ }).click();
+  await expect(page.getByLabel("共享记录流")).toContainText(recordText);
+  await openAppTab(page, "记忆");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("项目评审前的压力");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("共享卡片");
+  const sharedNotice = page.locator(".shared-card-notice");
+  await expect(sharedNotice).toContainText("我 今天保存了共享卡片");
+  await page.getByRole("button", { name: /知道了/ }).click();
+  await expect(sharedNotice).not.toBeVisible();
+  await openAppTab(page, "记录");
+  await expect(page.getByLabel("本周值得回看")).toContainText("项目评审前的压力");
+  await expect(page.getByLabel("本周值得回看")).toContainText(recordText);
+  await page.getByRole("button", { name: /生成本周摘要/ }).click();
+  await expect(page.getByRole("status")).toContainText("已根据当前记录");
+  await openAppTab(page, "设置");
+
+  await openAppTab(page, "记忆");
+  const activeSheetBoard = page.getByLabel("关系 Sheet");
+  const memorySection = page.getByLabel("记忆卡片库");
+  await expect(memorySection).toBeVisible();
+  await expect(activeSheetBoard).toContainText("记录整理");
+  await expect(activeSheetBoard.getByLabel("整理页来源筛选")).toHaveCount(0);
+  await expect(activeSheetBoard).toContainText("计划");
+  await expect(activeSheetBoard).toContainText("项目评审前的压力");
+  await expect
+    .poll(async () => {
+      const memoryTop = await memorySection.evaluate((element) => element.getBoundingClientRect().top);
+      const sheetTop = await activeSheetBoard.evaluate((element) => element.getBoundingClientRect().top);
+      return sheetTop > memoryTop;
+    })
+    .toBe(true);
+  await openAppTab(page, "记录");
+  await expect(page.getByLabel("关系 Sheet")).toHaveCount(0);
+  await openAppTab(page, "想法");
+
+  await createMainProposal(page, "周末散步支线", "如果天气不错，就去河边慢慢走一圈。");
+  await createMainProposal(page, "咖啡馆支线", "找一家安静的小店坐一会儿。");
+  await createMainProposal(page, "电影 DLC", "下次见面前先各自挑一部。", "DLC");
+  await expect(page.getByText("周末散步支线")).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.locator(".proposal-strip").evaluate((element) => getComputedStyle(element).overflowX)
+    )
+    .toMatch(/auto|scroll/);
+  const scrolledLeft = await page.locator(".proposal-strip").evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  });
+  expect(scrolledLeft).toBeGreaterThan(0);
+  const newProposal = page.locator(".proposal-card").filter({ hasText: "周末散步支线" });
+  await expect(newProposal).toContainText("进行中");
+  await newProposal.click();
+  const ownProposalDialog = page.getByLabel("提案详情弹窗");
+  await expect(ownProposalDialog).toContainText("如果天气不错，就去河边慢慢走一圈。");
+  await expect(ownProposalDialog.getByRole("button", { name: "接下", exact: true })).toHaveCount(0);
+  await expect(ownProposalDialog.getByRole("button", { name: "划掉", exact: true })).toHaveCount(0);
+  await expect(ownProposalDialog.getByRole("button", { name: "放弃", exact: true })).toBeEnabled();
+  await ownProposalDialog.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(ownProposalDialog).toHaveCount(0);
+  await page.locator(".proposal-history summary").click();
+  await page.locator(".proposal-history").getByRole("button", { name: /周末散步支线/ }).click();
+  await expect(ownProposalDialog).toContainText("已完成");
+  await expect(ownProposalDialog.getByRole("button", { name: /完成|放弃/ })).toHaveCount(0);
+
+});
+
+test("草稿箱支持保存后继续编辑和丢弃", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  await openIdeaComposer(page);
+  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("先写一半，晚点再补。");
+  await page.getByRole("button", { name: /保存草稿/ }).click();
+
+  await openIdeaComposer(page);
+  await expect(page.getByLabel("草稿箱")).toContainText("先写一半，晚点再补。");
+  await expect
+    .poll(async () => page.locator(".draft-list").evaluate((element) => getComputedStyle(element).overflowX))
+    .toMatch(/auto|scroll/);
+  await page.getByRole("button", { name: "继续" }).click();
+  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("继续编辑后的草稿内容。");
+  await page.getByRole("button", { name: /丢弃草稿/ }).click();
+  await expect(page.getByLabel("草稿箱")).not.toBeVisible();
+});
+
+test("记忆卡片两栏不重叠且详情操作保持单行", async ({ page }) => {
+  await page.setViewportSize({ width: 606, height: 850 });
+  await page.goto("/");
+  await openAppTab(page, "记忆");
+  await page.evaluate(() => document.fonts.ready);
+  const list = page.getByLabel("记忆卡片列表");
+  const card = list.getByRole("button", { name: /想去靠窗的咖啡店/ });
+  await card.click();
+  const detail = page.getByLabel("记忆卡片详情", { exact: true });
+  const remove = detail.getByRole("button", { name: "发起删除请求" });
+
+  for (const width of [606, 521, 800, 393]) {
+    await page.setViewportSize({ width, height: 850 });
+    const detailBounds = (await detail.boundingBox())!;
+    const removeBounds = (await remove.boundingBox())!;
+    expect(removeBounds.x + removeBounds.width).toBeLessThan(detailBounds.x + detailBounds.width);
+    const labelLines = await remove.evaluate((button) => {
+      const label = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      const range = document.createRange();
+      range.selectNodeContents(label!);
+      return range.getClientRects().length;
+    });
+    expect(labelLines, `删除按钮文案在 ${width}px 下应保持一行`).toBe(1);
+
+    if (width > 520) {
+      const listBounds = (await list.boundingBox())!;
+      const cardBounds = (await card.boundingBox())!;
+      expect(cardBounds.x + cardBounds.width, `卡片在 ${width}px 下应留在列表列内`).toBeLessThanOrEqual(listBounds.x + listBounds.width + 1);
+      expect(cardBounds.x + cardBounds.width).toBeLessThan(detailBounds.x);
+    } else {
+      await expect(list).toBeHidden();
+      await detail.getByRole("button", { name: "返回卡片列表" }).click();
+      await expect(card).toBeVisible();
+      await expect(detail).toBeHidden();
+    }
+  }
+});
+
+test("记忆卡片可以不经过 AI 手动创建并删除", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await openAppTab(page, "记忆");
+
+  await page.getByRole("button", { name: /新建卡片/ }).click();
+  await expect(page.getByLabel("新建卡片弹窗")).toBeVisible();
+  await expect(page.getByLabel("新建记忆卡片")).toBeVisible();
+  await page.getByLabel("新卡片标题").fill("手动保存的口味偏好");
+  await page.getByLabel("新卡片内容").fill("TA 说过冰美式不要太酸，适合放进偏好里。");
+  await page.getByLabel("新卡片归类").selectOption("preferences");
+  await page.getByRole("button", { name: /保存卡片/ }).click();
+  await expect(page.getByLabel("新建卡片弹窗")).toHaveCount(0);
+
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("私密卡片");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("手动保存的口味偏好");
+  await page.getByLabel("记忆卡片列表").getByRole("button", { name: /手动保存的口味偏好/ }).click();
+  const memoryDetail = page.getByLabel("记忆卡片详情", { exact: true });
+  await expect(memoryDetail).toContainText("私密卡片");
+  await expect(memoryDetail.getByLabel("记忆卡片标题")).toHaveCount(0);
+  await memoryDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(memoryDetail.getByLabel("记忆卡片标题")).toHaveValue("手动保存的口味偏好");
+  await memoryDetail.getByRole("button", { name: "完成编辑" }).click();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: /删除卡片/ }).click();
+  await expect(page.getByLabel("记忆卡片列表")).not.toContainText("手动保存的口味偏好");
+});
+
+test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "V2 记忆库空间");
+  await openAppTab(page, "记忆");
+  const mainMemoryList = page.getByLabel("记忆卡片列表", { exact: true });
+  await page.getByRole("button", { name: /新建卡片/ }).click();
+  await expect(page.getByLabel("新建卡片弹窗")).toBeVisible();
+  await expect(page.getByLabel("新建 V2 记忆卡片")).toBeVisible();
+  await page.getByLabel("新建 V2 卡片标题").fill("V2 私密卡片待编辑");
+  await page.getByLabel("新建 V2 卡片内容").fill("这张卡片会先编辑，再删除。");
+  await page.getByRole("button", { name: /保存 V2 卡片/ }).click();
+  await expect(page.getByLabel("新建卡片弹窗")).toHaveCount(0);
+  await expect(mainMemoryList).toContainText("V2 私密卡片待编辑");
+  await mainMemoryList.getByRole("button", { name: /V2 私密卡片待编辑/ }).click();
+
+  const v2Detail = page.getByLabel("V2 记忆卡片详情");
+  await expect(v2Detail).toContainText("私密卡片");
+  await v2Detail.getByRole("button", { name: "编辑" }).click();
+  await v2Detail.getByLabel("V2 记忆卡片标题").fill("V2 私密卡片编辑后");
+  await v2Detail.getByLabel("V2 记忆卡片内容").fill("编辑后的私密内容。");
+  await v2Detail.getByLabel("V2 记忆卡片归类").selectOption("plans");
+  await v2Detail.getByRole("button", { name: "保存" }).click();
+  await expect(v2Detail).toContainText("V2 私密卡片编辑后");
+  await expect(v2Detail).toContainText("计划");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await v2Detail.getByRole("button", { name: "删除私密" }).click();
+  await expect(mainMemoryList).not.toContainText("V2 私密卡片编辑后");
+
+  if ((await page.getByLabel("V2 卡片可见性").count()) === 0) {
+    await page.getByRole("button", { name: /新建卡片/ }).click();
+  }
+  await page.getByLabel("V2 卡片可见性").getByRole("button", { name: "共享" }).click();
+  await page.getByLabel("新建 V2 卡片标题").fill("V2 共享卡片待确认删除");
+  await page.getByLabel("新建 V2 卡片内容").fill("共享卡片需要双方都点头才会删除。");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: /保存 V2 卡片/ }).click();
+  await expect(mainMemoryList).toContainText("V2 共享卡片待确认删除");
+  await mainMemoryList.getByRole("button", { name: /V2 共享卡片待确认删除/ }).click();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await v2Detail.getByRole("button", { name: "请求删除" }).click();
+  await expect(v2Detail).toContainText("阿叶 已发起删除请求");
+  await expect(mainMemoryList).toContainText("待删除确认");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await v2Detail.getByRole("button", { name: "撤回删除" }).click();
+  await expect(v2Detail).not.toContainText("已发起删除请求");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await v2Detail.getByRole("button", { name: "请求删除" }).click();
+  await expect(v2Detail).toContainText("阿叶 已发起删除请求");
+  await partner.reload();
+  await openAppTab(partner, "记忆");
+  const partnerList = partner.getByLabel("记忆卡片列表", { exact: true });
+  const sharedCard = partnerList.getByRole("button", { name: /V2 共享卡片待确认删除/ });
+  await sharedCard.click();
+  const partnerDetail = partner.getByLabel("V2 记忆卡片详情");
+  await expect(partnerDetail.getByRole("button", { name: "同意删除" })).toBeVisible();
+  partner.once("dialog", (dialog) => dialog.accept());
+  await partnerDetail.getByRole("button", { name: "同意删除" }).click();
+  await expect(partnerList).not.toContainText("V2 共享卡片待确认删除");
+  await partner.context().close();
+});
+
+test("放弃提案时详情纸条先撕碎消失，列表再收窄补位", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "提案动作测试");
+  await openAppTab(page, "想法");
+
+  await createMainProposal(page, "不会被挤压的 DLC", "", "DLC");
+
+  await partner.reload();
+  await openAppTab(partner, "想法");
+  const proposal = partner.locator(".proposal-card").filter({ hasText: "不会被挤压的 DLC" });
+  const beforeBox = await proposal.boundingBox();
+  expect(beforeBox?.width).toBeGreaterThan(120);
+
+  await proposal.click();
+  const detailDialog = partner.getByLabel("提案详情弹窗");
+  await detailDialog.getByRole("button", { name: "放弃", exact: true }).click();
+  await expect(detailDialog).toHaveClass(/tearing/);
+  const detailTearAnimations = await detailDialog.evaluate((element) => ({
+    left: getComputedStyle(element, "::before").animationName,
+    right: getComputedStyle(element, "::after").animationName
+  }));
+  expect(detailTearAnimations.left).toContain("proposal-detail-left-tear");
+  expect(detailTearAnimations.right).toContain("proposal-detail-right-tear");
+  await expect(proposal).toHaveClass(/removing/);
+  const tearAnimations = await proposal.evaluate((element) => ({
+    left: getComputedStyle(element, "::before").animationName,
+    right: getComputedStyle(element, "::after").animationName
+  }));
+  expect(tearAnimations.left).toContain("proposal-paper-left-tear");
+  expect(tearAnimations.right).toContain("proposal-paper-right-tear");
+  await partner.waitForTimeout(160);
+
+  const duringBox = await proposal.boundingBox();
+  expect(duringBox?.width).toBeGreaterThan((beforeBox?.width ?? 0) * 0.9);
+  await partner.waitForTimeout(180);
+  await expect(proposal.locator(".proposal-card-content")).toHaveCSS("visibility", "hidden");
+
+  await expect(detailDialog).toHaveCount(0);
+  await expect(proposal).toHaveCount(0);
+  await partner.context().close();
+});
+
+test("想法页提案和共享记录支持折叠并保持置顶", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await openAppTab(page, "想法");
+
+  const stickyStack = page.locator(".ideas-sticky-stack");
+  const proposalPanel = page.getByLabel("游戏化提案", { exact: true });
+  const recordsPanel = page.getByLabel("最近共享记录", { exact: true });
+  const proposalToggle = page.getByRole("button", { name: /主线 \/ 支线 \/ DLC/ });
+  const recordsToggle = page.getByRole("button", { name: /最近共享记录/ });
+
+  await expect(proposalToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(recordsToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByLabel("共享记录流")).toBeVisible();
+
+  const stickyPosition = await stickyStack.evaluate((element) => getComputedStyle(element).position);
+  expect(stickyPosition).toBe("sticky");
+  const proposalSurface = await proposalPanel.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      backdropFilter: style.backdropFilter || style.webkitBackdropFilter
+    };
+  });
+  expect(proposalSurface.background).toContain("rgba");
+  expect(proposalSurface.backdropFilter).toContain("blur");
+
+  await proposalToggle.click();
+  await expect(proposalToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "创建提案" })).toHaveCount(0);
+  await expect(page.locator(".proposal-strip")).toHaveCount(0);
+  const collapsedGap = await page.evaluate(() => {
+    const proposal = document.querySelector('[aria-label="游戏化提案"]');
+    const records = document.querySelector('[aria-label="最近共享记录"]');
+    if (!proposal || !records) return 999;
+    return Math.round(records.getBoundingClientRect().top - proposal.getBoundingClientRect().bottom);
+  });
+  expect(collapsedGap).toBeLessThanOrEqual(12);
+
+  await proposalToggle.click();
+  await expect(page.getByRole("button", { name: "创建提案" })).toBeVisible();
+  await page.getByRole("button", { name: "创建提案" }).click();
+  const createProposalDialog = page.getByLabel("创建提案弹窗");
+  await expect(createProposalDialog).toBeVisible();
+  await expect(createProposalDialog.getByRole("button", { name: "取消" })).toHaveClass(/proposal-cancel-button/);
+  await expect(createProposalDialog.getByRole("button", { name: "创建", exact: true })).toHaveClass(/proposal-create-button/);
+  await expect(createProposalDialog.getByRole("button", { name: "取消" })).not.toHaveCSS("background-color", "rgb(47, 42, 37)");
+  await expect(createProposalDialog.getByRole("button", { name: "创建", exact: true })).not.toHaveCSS("background-color", "rgb(47, 42, 37)");
+  await expect
+    .poll(async () => page.locator(".app-modal-backdrop").evaluate((element) => getComputedStyle(element).placeItems))
+    .toContain("center");
+  await page.locator(".app-modal-backdrop").click({ position: { x: 4, y: 4 } });
+  await expect(page.getByLabel("创建提案弹窗")).toHaveCount(0);
+  await recordsToggle.click();
+  await expect(recordsToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "新建想法" })).toHaveCount(0);
+  await expect(page.getByLabel("共享记录流")).toHaveCount(0);
+  await recordsToggle.click();
+  await expect(page.getByRole("button", { name: "新建想法" })).toBeVisible();
+  await expect(page.getByLabel("共享记录流")).toBeVisible();
+
+  const topBeforeScroll = await stickyStack.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  await page.locator(".phone-content").evaluate((element) => {
+    element.scrollTop = 300;
+  });
+  const topAfterScroll = await stickyStack.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  expect(topAfterScroll).toBe(topBeforeScroll);
+});
+
+test("PWA 基础资源可用于移动端添加到桌面", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await openAppTab(page, "设置");
+
+  const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const iconHref = await page.locator('link[rel="icon"]').getAttribute("href");
+  const appleIconHref = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+  const themeColor = await page.locator('meta[name="theme-color"]').getAttribute("content");
+
+  expect(manifestHref).toBe("/manifest.webmanifest");
+  expect(iconHref).toBe("/app-icon.svg");
+  expect(appleIconHref).toBe("/app-icon.svg");
+  expect(themeColor).toBe("#f6eee6");
+
+  const manifestResponse = await page.request.get("/manifest.webmanifest");
+  expect(manifestResponse.ok()).toBeTruthy();
+  const manifest = (await manifestResponse.json()) as {
+    name?: string;
+    short_name?: string;
+    start_url?: string;
+    scope?: string;
+    display?: string;
+    orientation?: string;
+    icons?: Array<{ src?: string; sizes?: string; type?: string; purpose?: string }>;
+  };
+  expect(manifest.name).toBe("共享记忆空间");
+  expect(manifest.short_name).toBe("存档点");
+  expect(manifest.start_url).toBe("/");
+  expect(manifest.scope).toBe("/");
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.orientation).toBe("portrait");
+  expect(manifest.icons?.some((icon) => icon.src === "/app-icon.svg" && icon.purpose?.includes("maskable"))).toBe(true);
+
+  const iconResponse = await page.request.get("/app-icon.svg");
+  expect(iconResponse.ok()).toBeTruthy();
+  expect(iconResponse.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await iconResponse.text()).toContain("共享记忆空间图标");
+
+  const serviceWorkerResponse = await page.request.get("/sw.js");
+  expect(serviceWorkerResponse.ok()).toBeTruthy();
+  const serviceWorker = await serviceWorkerResponse.text();
+  expect(serviceWorker).toContain("CORE_ASSETS");
+  expect(serviceWorker).toContain("/manifest.webmanifest");
+  expect(serviceWorker).toContain("/app-icon.svg");
+  expect(serviceWorker).toContain('pathname.startsWith("/api/")');
+});
+
+test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存入记忆", async ({ page }) => {
+  const inputs: Array<{ city?: string; preference?: string }> = [];
+  await page.route("**/api/today-inspirations/generate", async (route) => {
+    inputs.push(route.request().postDataJSON());
+    const suggestions = inputs.length === 1
+      ? ["周末安静书展", "在家复刻喜欢的菜", "听一次民俗小讲座"]
+      : ["去看手作展"];
+    await route.fulfill({ json: {
+      seeds: suggestions.map((title) => ({
+        title, content: "留半天一起慢慢体验。", reason: "符合你们喜欢的周末节奏。",
+        kindHint: "side", tags: ["书店"], source: "ai",
+        sources: [{ title: "活动原文", url: "https://example.test/exhibit" }]
+      })),
+      provider: { engine: "ai", status: "ready", message: "已联网搜索周末线索。" }
+    } });
+  });
+
+  await page.goto("/");
+  await openPrototypeTab(page, "想法");
+  const panel = todayInspirationPanel(page);
+  await expectTodayInspirationCandidateCount(page, 0);
+  await panel.getByLabel("搜索城市").fill("北京");
+  await panel.getByRole("button", { name: "找周末灵感" }).click();
+  await expectTodayInspirationCandidateCount(page, 3);
+  await expect(panel.getByRole("link", { name: "活动原文" }).first()).toHaveAttribute("href", "https://example.test/exhibit");
+  await expect(page.getByLabel("游戏化提案")).not.toContainText("周末安静书展");
+  expect(inputs[0].city).toBe("北京");
+  await panel.getByRole("button", { name: "少推荐这类" }).first().click();
+  await acceptTodayInspirationAsProposal(page, "周末安静书展");
+  await expect(page.getByLabel("游戏化提案")).toContainText("周末安静书展");
+  await dismissTodayInspiration(page, "在家复刻喜欢的菜");
+  await saveTodayInspirationAsMemory(page, "听一次民俗小讲座");
+
+  await openPrototypeTab(page, "想法");
+  await panel.getByRole("button", { name: "找周末灵感" }).click();
+  await expect(panel).toContainText("去看手作展");
+  await expectTodayInspirationCandidateCount(page, 3);
+  expect(inputs[1].preference).toContain("书店");
+  await page.reload();
+  await openPrototypeTab(page, "想法");
+  await expect(panel).toContainText("去看手作展");
+  expect(inputs).toHaveLength(2);
+});
+
+test("周末灵感定位控件在窄屏上是一行", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await openPrototypeTab(page, "想法");
+  const control = page.getByRole("switch", { name: "用我的位置找灵感" });
+  await expect(control).toBeVisible();
+  await expect(control).toHaveAttribute("aria-checked", "false");
+  const dimensions = await control.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const field = element.parentElement?.querySelector("input")?.getBoundingClientRect();
+    return { height: rect.height, width: rect.width, centerOffset: field ? Math.abs(rect.top + rect.height / 2 - field.top - field.height / 2) : Infinity };
+  });
+  expect(dimensions.width).toBeLessThan(44);
+  expect(dimensions.centerOffset).toBeLessThan(4);
+
+});
+
+test("V3 周末灵感定位独立于足迹共享", async ({ page, context }) => {
+  await context.setGeolocation({ latitude: 39.92, longitude: 116.40, accuracy: 15 });
+  await context.grantPermissions(["geolocation"]);
+  await page.addInitScript(() => {
+    class Point {
+      constructor(public lng: number, public lat: number) {}
+    }
+    Object.assign(window, {
+      BMap: {
+        Point,
+        Convertor: class {
+          translate(points: Point[], _from: number, _to: number, callback: (result: { status: number; points: Point[] }) => void) {
+            callback({ status: 0, points });
+          }
+        },
+        Geocoder: class {
+          getLocation(_point: Point, callback: (result: unknown) => void) {
+            callback({ addressComponents: { city: "北京市", district: "东城区" } });
+          }
+        }
+      }
+    });
+  });
+
+  const calls: unknown[] = [];
+  let footprintWrites = 0;
+  await page.route("**/api/v2/spaces/*/footprint-*", (route) => {
+    if (route.request().method() !== "GET") footprintWrites += 1;
+    return route.continue();
+  });
+  await page.route("**/api/today-inspirations/generate", async (route) => {
+    calls.push(route.request().postDataJSON());
+    await route.fulfill({ json: { seeds: [{
+      title: "周末一起读书", content: "找一本喜欢的书。", reason: "一起读过几本书。", kindHint: "side", tags: ["书店"], source: "ai"
+    }], provider: { engine: "ai", status: "ready", message: "已联网搜索周末线索。" } } });
+  });
+  await page.goto("/");
+  await openPrototypeTab(page, "想法");
+  const panel = todayInspirationPanel(page);
+  await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "false");
+  expect(calls).toHaveLength(0);
+  await panel.getByRole("switch", { name: "用我的位置找灵感" }).click();
+  await expect(panel).toContainText("周末一起读书");
+  await expect(panel.getByLabel("搜索城市")).toHaveValue("北京市");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ city: "北京市", location: { city: "北京市", district: "东城区" } });
+  expect(footprintWrites).toBe(0);
+  await page.reload();
+  await openPrototypeTab(page, "想法");
+  await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "true");
+  expect(calls).toHaveLength(1);
+});
+
+test("V3 足迹页展示真实地图并保护私密区域共享边界", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  await openPrototypeTab(page, "足迹");
+  const footprintView = page.getByLabel("足迹页面");
+  await expect(footprintView.getByRole("switch", { name: "共享我的位置" })).toHaveCount(0);
+  await expect(page.locator(".footprint-map.real-map .map-area")).toHaveCount(0);
+  if ((await page.locator(".footprint-baidu-map").count()) > 0) {
+    await expect(page.getByLabel("足迹纪念地图")).toContainText("百度地图");
+  } else {
+    await expect(page.locator(".footprint-leaflet-map .leaflet-control-zoom-in")).toBeVisible();
+    await expect(page.getByLabel("足迹纪念地图")).toContainText("OpenStreetMap");
+  }
+  await expect(page.getByLabel(/地图比例尺：/)).toBeVisible();
+  await expect
+    .poll(async () => page.locator(".footprint-map-scale-line").evaluate((element) => element.getBoundingClientRect().width))
+    .toBeLessThanOrEqual(64);
+  await expect(page.getByLabel("我的小猫咪：打瞌睡")).toBeVisible();
+  await expect(page.getByLabel("TA 的小猫咪：打瞌睡")).toBeVisible();
+  const catPicker = page.getByLabel("足迹猫咪头像选择");
+  await expect(catPicker).toContainText("三花");
+  await expect(catPicker).toContainText("银渐层");
+  await catPicker.getByRole("button", { name: "我的头像：黑猫" }).click();
+  await expect(catPicker.getByRole("button", { name: "我的头像：黑猫" })).toHaveClass(/active/);
+  await expect(page.getByLabel("已点亮区域")).toContainText("靠窗咖啡店片区");
+  await expect(page.getByLabel("待探索区域")).toContainText("接下附近探索灵感后");
+  await expect(page.getByLabel("足迹纪念地图")).not.toContainText("已点亮：靠窗咖啡店片区");
+  await expect(page.getByRole("button", { name: "校准我的位置" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "切换模拟位置" })).toHaveCount(0);
+  await expect(page.getByLabel("足迹纪念地图")).not.toContainText("点击地图确认我的位置");
+
+});
+
+test("百度地图搜索地点后保存足迹纪念并返回当前位置", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = {
+      center: { lat: 30.27, lng: 120.18 },
+      zoom: 13,
+      overlays: [] as unknown[],
+      keyword: "",
+      keywords: [] as string[],
+      clickMap: (_point: unknown, _overlay?: unknown) => {},
+      clickOverlay: (_overlay: unknown) => {}
+    };
+    class Point {
+      constructor(public lng: number, public lat: number) {}
+    }
+    class FakeMap {
+      handlers = new Map<string, Array<(event: { point: Point; overlay?: unknown }) => void>>();
+      constructor() {
+        (window as unknown as { __footprintMapState: typeof state }).__footprintMapState = state;
+        state.clickMap = (point, overlay) => {
+          (this.handlers.get("click") ?? []).forEach((handler) => handler({ point: point as Point, overlay }));
+        };
+        state.clickOverlay = (overlay) => (overlay as { click?: () => void }).click?.();
+      }
+      enableScrollWheelZoom() {}
+      addControl() {}
+      addOverlay(overlay: unknown) { state.overlays.push(overlay); }
+      removeOverlay(overlay: unknown) { state.overlays = state.overlays.filter((item) => item !== overlay); }
+      clearOverlays() { state.overlays = []; }
+      centerAndZoom(point: Point, zoom: number) {
+        state.center = { lat: point.lat, lng: point.lng };
+        state.zoom = zoom;
+      }
+      panTo(point: Point) { state.center = { lat: point.lat, lng: point.lng }; }
+      setViewport(points: Point[]) {
+        state.center = {
+          lat: points.reduce((sum, point) => sum + point.lat, 0) / points.length,
+          lng: points.reduce((sum, point) => sum + point.lng, 0) / points.length
+        };
+        state.zoom = 16;
+      }
+      getZoom() { return state.zoom; }
+      setZoom(zoom: number) { state.zoom = zoom; }
+      getBounds() {
+        return {
+          getSouthWest: () => new Point(state.center.lng - 0.01, state.center.lat - 0.01),
+          getNorthEast: () => new Point(state.center.lng + 0.01, state.center.lat + 0.01)
+        };
+      }
+      getDistance(start: Point, end: Point) { return Math.abs(end.lng - start.lng) * 90000; }
+      pointToPixel(point: Point) { return { x: (point.lng - state.center.lng) * 90000 + 180, y: (state.center.lat - point.lat) * 90000 + 140 }; }
+      addEventListener(name: string, handler: (event: { point: Point }) => void) {
+        this.handlers.set(name, [...(this.handlers.get(name) ?? []), handler]);
+      }
+      removeEventListener(name: string, handler: (event: { point: Point }) => void) {
+        this.handlers.set(name, (this.handlers.get(name) ?? []).filter((item) => item !== handler));
+      }
+    }
+    class FakeConvertor {
+      translate(points: Point[], from: number, to: number, callback: (result: { status: number; points: Point[] }) => void) {
+        const offset = from === to ? 0 : from === 1 ? 0.01 : -0.01;
+        callback({ status: 0, points: points.map((point) => new Point(point.lng + offset, point.lat + offset)) });
+      }
+    }
+    class FakeLocalSearch {
+      constructor(_map: FakeMap, private readonly options: { onSearchComplete: (result: unknown) => void }) {}
+      getStatus() { return 0; }
+      search(keyword: string) {
+        state.keyword = keyword;
+        state.keywords.push(keyword);
+        window.setTimeout(() => {
+          this.options.onSearchComplete({
+            getCurrentNumPois: () => 1,
+            getPoi: () => ({
+              uid: keyword === "旧查询" ? "poi-old-result" : "poi-cafe-1",
+              title: keyword === "旧查询" ? "旧结果咖啡" : "小街咖啡",
+              city: "杭州",
+              address: "河滨路 18 号",
+              point: new Point(120.17, 30.28)
+            })
+          });
+        }, keyword === "旧查询" ? 550 : 10);
+      }
+    }
+    class FakeGeocoder {
+      getLocation(_point: Point, callback: (result: unknown) => void) {
+        callback({
+          surroundingPois: [{
+            uid: "poi-nearby-1",
+            title: "点击附近的小花店",
+            city: "杭州",
+            address: "河滨路 20 号",
+            src_type: "life",
+            point: new Point(120.1802, 30.2702)
+          }]
+        });
+      }
+    }
+    class FakeLabel {
+      __footprintPlaceId?: string;
+      handlers = new Map<string, Array<(event: { overlay: FakeLabel }) => void>>();
+      constructor(public content: string, public point: Point) {}
+      setStyle() {}
+      addEventListener(name: string, handler: (event: { overlay: FakeLabel }) => void) {
+        this.handlers.set(name, [...(this.handlers.get(name) ?? []), handler]);
+      }
+      click() { (this.handlers.get("click") ?? []).forEach((handler) => handler({ overlay: this })); }
+    }
+    class FakeGeolocationControl {
+      handlers = new Map<string, Array<(event: { point: Point }) => void>>();
+      constructor(_options?: unknown) {}
+      addEventListener(name: string, handler: (event: { point: Point }) => void) {
+        this.handlers.set(name, [...(this.handlers.get(name) ?? []), handler]);
+      }
+      removeEventListener(name: string, handler: (event: { point: Point }) => void) {
+        this.handlers.set(name, (this.handlers.get(name) ?? []).filter((item) => item !== handler));
+      }
+      getContainer() { return null; }
+      location() {
+        (this.handlers.get("locationSuccess") ?? []).forEach((handler) => handler({ point: new Point(120.19, 30.29) }));
+      }
+    }
+    const api = {
+      Map: FakeMap,
+      Point,
+      LocalSearch: FakeLocalSearch,
+      Geocoder: FakeGeocoder,
+      Label: FakeLabel,
+      GeolocationControl: FakeGeolocationControl,
+      Convertor: FakeConvertor,
+      Marker: class { constructor(public point: Point, public options?: unknown) {} },
+      Circle: class { constructor(public point: Point, public radius: number) {} },
+      NavigationControl: class {},
+      Bounds: class {},
+      Size: class {},
+      BMAP_STATUS_SUCCESS: 0,
+      ANCHOR_TOP_LEFT: 0,
+      ANCHOR_BOTTOM_LEFT: 1,
+      ANCHOR_BOTTOM_RIGHT: 2
+    };
+    Object.defineProperty(window, "BMap", { configurable: true, value: api });
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        watchPosition(success: PositionCallback) {
+          success({
+            coords: { latitude: 30.27, longitude: 120.18, accuracy: 12 },
+            timestamp: Date.now()
+          } as GeolocationPosition);
+          return 1;
+        },
+        clearWatch() {}
+      }
+    });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await openPrototypeTab(page, "足迹");
+  await expect(page.locator(".footprint-baidu-map")).toBeVisible();
+  const locateButton = page.getByRole("button", { name: "定位到我的位置" });
+  await expect(locateButton).toBeVisible();
+  await locateButton.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { center: { lng: number } } }).__footprintMapState.center.lng)).toBe(120.19);
+
+  await page.evaluate(() => {
+    const state = (window as unknown as { __footprintMapState: { clickMap: (point: unknown) => void } }).__footprintMapState;
+    state.clickMap({ lat: 30.27, lng: 120.18 });
+  });
+  let placeDialog = page.getByRole("dialog", { name: "点击附近的小花店" });
+  await expect(placeDialog).toContainText("生活服务");
+  await page.locator(".footprint-dialog-backdrop").click({ position: { x: 4, y: 4 } });
+  await expect(placeDialog).toHaveCount(0);
+
+  await page.getByLabel("搜索地图位置").fill("旧查询");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { keyword: string } }).__footprintMapState.keyword))
+    .toBe("旧查询");
+  await page.getByLabel("搜索地图位置").fill("小街");
+  const searchResults = page.getByLabel("地图位置搜索结果");
+  await expect(searchResults).toContainText("小街咖啡");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { keyword: string } }).__footprintMapState.keyword))
+    .toBe("小街");
+  await page.waitForTimeout(600);
+  await expect(searchResults).not.toContainText("旧结果咖啡");
+  await page.locator(".footprint-baidu-map").click({ position: { x: 20, y: 210 } });
+  await expect(searchResults).toHaveCount(0);
+  await page.getByLabel("搜索地图位置").fill("小街");
+  await expect(page.getByLabel("地图位置搜索结果")).toContainText("小街咖啡");
+  await searchResults.getByRole("button", { name: /小街咖啡/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { center: { lng: number } } }).__footprintMapState.center.lng)).toBe(120.17);
+  placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(placeDialog).toContainText("杭州 河滨路 18 号");
+  await placeDialog.getByRole("button", { name: "收藏地点" }).click();
+  await expect(page.getByLabel("足迹地图地点标记")).toContainText("收藏");
+  await expect.poll(() => page.evaluate(() => {
+    const overlays = (window as unknown as { __footprintMapState: { overlays: Array<{ content?: string }> } }).__footprintMapState.overlays;
+    return overlays.some((overlay) => overlay.content === "★");
+  })).toBe(true);
+  await page.evaluate(() => {
+    const state = (window as unknown as {
+      __footprintMapState: {
+        overlays: Array<{ __footprintPlaceId?: string; click?: () => void }>;
+        clickMap: (point: unknown, overlay?: unknown) => void;
+        clickOverlay: (overlay: unknown) => void;
+      };
+    }).__footprintMapState;
+    const marker = state.overlays.find((overlay) => overlay.__footprintPlaceId?.startsWith("local-favorite:"));
+    if (marker) state.clickOverlay(marker);
+  });
+  placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(placeDialog).toContainText("小街咖啡");
+  await placeDialog.getByRole("button", { name: "取消收藏" }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const overlays = (window as unknown as { __footprintMapState: { overlays: Array<{ content?: string }> } }).__footprintMapState.overlays;
+    return overlays.some((overlay) => overlay.content === "★");
+  })).toBe(false);
+  await placeDialog.getByRole("button", { name: "收藏地点" }).click();
+  await placeDialog.getByRole("button", { name: "点亮足迹" }).click();
+
+  await expect(page.getByLabel("已点亮区域")).toContainText("小街咖啡");
+  await expect(page.getByRole("dialog", { name: "小街咖啡" })).toBeVisible();
+  await expect(page.getByLabel("足迹地图地点标记")).toContainText("小街咖啡");
+  await expect(page.getByLabel("已点亮区域").getByRole("button", { name: /小街咖啡/ }).locator(".footprint-cover-placeholder")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const overlays = (window as unknown as { __footprintMapState: { overlays: Array<{ content?: string }> } }).__footprintMapState.overlays;
+    return overlays.some((overlay) => overlay.content === "👣") && overlays.some((overlay) => overlay.content === "★");
+  })).toBe(true);
+  await page.evaluate(() => {
+    const state = (window as unknown as {
+      __footprintMapState: {
+        overlays: Array<{ __footprintPlaceId?: string; click?: () => void }>;
+        clickMap: (point: unknown, overlay?: unknown) => void;
+        clickOverlay: (overlay: unknown) => void;
+      };
+    }).__footprintMapState;
+    const marker = state.overlays.find((overlay) => overlay.__footprintPlaceId?.startsWith("local:"));
+    if (marker) state.clickOverlay(marker);
+  });
+  placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(placeDialog).toBeVisible();
+  await placeDialog.getByRole("button", { name: "关闭弹窗" }).click();
+  await expect(placeDialog).toHaveCount(0);
+  const litPlaceCard = page.getByLabel("已点亮区域").getByRole("button", { name: /小街咖啡/ });
+  await litPlaceCard.click();
+  const editorDialog = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(editorDialog.getByRole("button", { name: "取消", exact: true })).toBeVisible();
+  await expect(editorDialog.getByRole("button", { name: "保存", exact: true })).toBeVisible();
+  await page.locator(".footprint-dialog-backdrop").click({ position: { x: 4, y: 4 } });
+  await expect(editorDialog).toHaveCount(0);
+
+  await litPlaceCard.click();
+  let editor = page.getByRole("dialog", { name: "小街咖啡" });
+  await editor.getByLabel("足迹游玩备注").fill("取消后不应保存");
+  await editor.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await litPlaceCard.click();
+  editor = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(editor.getByLabel("足迹游玩备注")).toHaveValue("");
+  await editor.getByLabel("足迹游玩备注").fill("雨天坐在窗边，桂花拿铁很好喝。");
+  await editor.getByLabel("上传地点实拍封面").setInputFiles({
+    name: "coffee.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64")
+  });
+  await expect(editor.getByRole("img", { name: "小街咖啡待上传实拍封面" })).toHaveAttribute("src", /^blob:/);
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await litPlaceCard.click();
+  const savedEditor = page.getByRole("dialog", { name: "小街咖啡" });
+  await expect(savedEditor.getByLabel("足迹游玩备注")).toHaveValue("雨天坐在窗边，桂花拿铁很好喝。");
+  await expect(savedEditor.getByRole("img", { name: "小街咖啡代表图片" })).toHaveAttribute("src", /^blob:/);
+  page.once("dialog", (dialog) => dialog.accept());
+  await savedEditor.getByRole("button", { name: "转为共享" }).click();
+  await savedEditor.getByRole("button", { name: "关闭弹窗" }).click();
+
+  await expect(page.getByRole("button", { name: "定位到我的位置" })).toBeVisible();
+  await page.getByRole("button", { name: "定位到我的位置" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { center: { lng: number } } }).__footprintMapState.center.lng))
+    .toBeCloseTo(120.19, 5);
+});
+
+test("足迹本地体验只显示地图定位入口", async ({ page }) => {
+  await page.goto("/");
+  await openPrototypeTab(page, "足迹");
+  const view = page.getByLabel("足迹页面");
+  await expect(view.getByRole("button", { name: "定位到我的位置" })).toBeVisible();
+  await expect(view.getByRole("switch", { name: "共享我的位置" })).toHaveCount(0);
+  await expect(view.getByLabel("足迹模式")).toHaveCount(0);
+  await expect(view.getByText("地图 API", { exact: true })).toHaveCount(0);
+  await expect(view.getByText("服务端模式", { exact: true })).toHaveCount(0);
+  await expect(view.getByText("双方可看到当前最新位置")).toHaveCount(0);
+});
+
+test("双人足迹只在位置同步成功后显示共享，关闭就清除对方可见位置", async ({ page, browser }) => {
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 39.9, longitude: 116.4, accuracy: 20 });
+  const partner = await joinTwoPersonSpace(page, browser, "位置共享试用");
+  await openPrototypeTab(page, "足迹");
+  const sharing = page.getByRole("switch", { name: "共享我的位置" });
+  await expect(sharing).toBeVisible({ timeout: 2500 });
+  await expect(sharing).toHaveAttribute("aria-checked", "false");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await sharing.click();
+  await expect(sharing).toHaveAttribute("aria-checked", "false");
+  let releaseFirstLocation!: () => void;
+  const firstLocationGate = new Promise<void>((resolve) => { releaseFirstLocation = resolve; });
+  await page.route("**/api/v2/spaces/*/footprint-location", async (route) => {
+    await firstLocationGate;
+    await route.continue();
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await sharing.click();
+  await expect(page.getByText("正在定位和同步", { exact: true })).toBeVisible();
+  await expect(sharing).toHaveAttribute("aria-checked", "false");
+  releaseFirstLocation();
+  await expect(page.getByText("正在与 TA 共享位置", { exact: true })).toBeVisible();
+  await expect(sharing).toHaveAttribute("aria-checked", "true");
+
+  const { spaceId, token } = await partner.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+  const url = `/api/v2/spaces/${spaceId}/content`;
+  const readSharedLocations = async () => {
+    const response = await partner.request.get(url, { headers: { Authorization: `Bearer ${token}` } });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).content.footprintLocations;
+  };
+  expect(await readSharedLocations()).toEqual([expect.objectContaining({ lat: 39.9, lng: 116.4 })]);
+
+  await sharing.click();
+  await expect(sharing).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("位置共享已关闭", { exact: true })).toBeVisible();
+  expect(await readSharedLocations()).toEqual([]);
+  await partner.context().close();
+});
+
+test("全局主题沿用足迹配色且底部导航提示当前页面", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "空间视图" });
+  const tabs = [
+    ["记录", ".summary-card"],
+    ["想法", ".today-inspiration-panel"],
+    ["记忆", ".memory-editor"],
+    ["足迹", ".footprint-view"],
+    ["设置", ".v2-space-panel"]
+  ] as const;
+  const paper = "rgb(251, 242, 232)";
+  const selected = "rgb(249, 227, 215)";
+  for (const [name, selector] of tabs) {
+    const item = nav.getByRole("button", { name, exact: true });
+    await item.click();
+    await expect(page.locator(".phone-frame")).toHaveCSS("background-color", paper);
+    await expect(page.locator(selector).first()).toHaveCSS("background-color", "rgb(255, 250, 244)");
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(item).toHaveAttribute("aria-current", "page");
+    await expect(item).toHaveCSS("background-color", selected);
+    const bounds = await item.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("底部导航各页面保持同一手机视口高度", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  const phoneFrame = page.locator(".phone-frame");
+  const baselineHeight = await phoneFrame.evaluate((element) => element.getBoundingClientRect().height);
+  expect(Math.round(baselineHeight)).toBe(page.viewportSize()?.height);
+
+  for (const tab of ["记录", "想法", "记忆", "足迹", "设置"] as const) {
+    await openAppTab(page, tab);
+    const height = await phoneFrame.evaluate((element) => element.getBoundingClientRect().height);
+    expect(Math.round(height)).toBe(Math.round(baselineHeight));
+    const blackButtons = await page.locator("button").evaluateAll((buttons) =>
+      buttons
+        .filter((button) => getComputedStyle(button).backgroundColor === "rgb(47, 42, 37)")
+        .map((button) => button.textContent?.trim() || button.getAttribute("aria-label") || "未命名按钮")
+    );
+    expect(blackButtons).toEqual([]);
+  }
+
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 640 });
+  await openAppTab(page, "设置");
+  const scrollMetrics = await page.locator(".phone-content").evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY
+  }));
+  expect(scrollMetrics.clientHeight).toBeLessThan(640);
+  expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+  expect(scrollMetrics.overflowY).toMatch(/auto|scroll/);
+});

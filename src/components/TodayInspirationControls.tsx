@@ -1,0 +1,136 @@
+import { LocateFixed, RotateCcw, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { inspirationFarTravelMinutes, type InspirationEvidence, type InspirationGenerationOptions, type InspirationLocation } from "../../shared/partnerSpaceContracts";
+import { loadBaiduMapApi, resolveBaiduInspirationLocation } from "../services/baiduMapSdk";
+import { requestForegroundFootprintPosition } from "../services/footprintMapProvider";
+
+const preferenceKey = (scope: string) => `shared-memory-space:inspiration:${scope}`;
+
+export function TodayInspirationControls({
+  scope, hasCandidates, isBusy, onGenerate, onRevokeLocation
+}: {
+  scope: string;
+  hasCandidates: boolean;
+  isBusy?: boolean;
+  onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
+  onRevokeLocation?: () => Promise<unknown>;
+}) {
+  const key = preferenceKey(scope);
+  const [city, setCity] = useState(() => localStorage.getItem(`${key}:city`) ?? "");
+  const [useLocation, setUseLocation] = useState(() => localStorage.getItem(`${key}:location`) === "yes");
+  const [isRunning, setIsRunning] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
+  const running = useRef(false);
+  const busy = isBusy || isRunning;
+
+  async function generate(batchMode: "normal" | "more", locate = useLocation) {
+    if (running.current || isBusy) return;
+    running.current = true;
+    setIsRunning(true);
+    localStorage.setItem(`${key}:day`, new Date().toDateString());
+    try {
+      const location = locate ? await captureLocation() : undefined;
+      const searchCity = location?.city || city.trim();
+      if (searchCity) {
+        setCity(searchCity);
+        localStorage.setItem(`${key}:city`, searchCity);
+      }
+      setLocationMessage(locate && !location ? "暂时无法识别城市。可以手动填写城市后再搜索。" : "");
+      const less = localStorage.getItem(`${key}:less`);
+      await onGenerate({
+        batchMode, city: searchCity || undefined, location,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        preference: less ? `少推荐这些类别：${less}`.slice(0, 120) : undefined
+      });
+    } finally {
+      running.current = false;
+      setIsRunning(false);
+    }
+  }
+
+  useEffect(() => {
+    if (useLocation && localStorage.getItem(`${key}:day`) !== new Date().toDateString()) void generate("normal");
+  }, [useLocation, key]);
+
+  async function toggleLocation(enabled: boolean) {
+    setUseLocation(enabled);
+    localStorage.setItem(`${key}:location`, enabled ? "yes" : "no");
+    setLocationMessage("");
+    if (enabled) {
+      await generate("normal", true);
+    } else {
+      try {
+        await onRevokeLocation?.();
+      } catch {
+        setLocationMessage("已停止本机定位。服务端的临时位置会自动过期。");
+      }
+    }
+  }
+
+  return (
+    <div className="inspiration-controls">
+      <div className="inspiration-search-row">
+        <input
+          aria-label="搜索城市" placeholder="城市（可选）" value={city} maxLength={40} disabled={busy}
+          onChange={(event) => setCity(event.currentTarget.value)}
+        />
+        <button
+          className="inspiration-location-trigger" type="button" role="switch" aria-checked={useLocation}
+          aria-label="用我的位置找灵感" title="用我的位置找灵感" disabled={busy}
+          onClick={() => void toggleLocation(!useLocation)}
+        >
+          <LocateFixed size={16} aria-hidden="true" />
+        </button>
+        <button className="ghost-button" type="button" disabled={busy} onClick={() => void generate(hasCandidates ? "more" : "normal")}>
+          {hasCandidates ? <RotateCcw size={15} /> : <Search size={15} />}
+          {busy ? "搜索中" : hasCandidates ? "再看看" : "找周末灵感"}
+        </button>
+      </div>
+      {locationMessage ? <small role="status">{locationMessage}</small> : null}
+    </div>
+  );
+}
+
+export function InspirationSourceDetails({ inspiration, scope }: {
+  inspiration: InspirationEvidence & { source?: string; tags: string[] };
+  scope: string;
+}) {
+  const category = inspiration.source === "ai" ? inspiration.tags[0] : undefined;
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const minutes = inspiration.travelMinutes;
+  return (
+    <div className="inspiration-source-details">
+      {inspiration.source === "localRule" || inspiration.source === "aiFallback" ? <small className="inspiration-local-source">本地建议</small> : null}
+      {inspiration.sources?.map((source) => /^https?:\/\//i.test(source.url)
+        ? <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>
+        : null)}
+      {minutes !== undefined ? <small>较长单程约 {minutes} 分钟（地铁优先）{minutes >= inspirationFarTravelMinutes ? " · 路程较远" : ""}</small> : null}
+      {category ? <button className="ghost-button" type="button" disabled={feedbackSaved} onClick={() => {
+        const key = `${preferenceKey(scope)}:less`;
+        const tags = [...new Set([category, ...(localStorage.getItem(key) ?? "").split("、").filter(Boolean)])];
+        localStorage.setItem(key, tags.slice(0, 5).join("、"));
+        setFeedbackSaved(true);
+      }}>{feedbackSaved ? "已记下" : "少推荐这类"}</button> : null}
+    </div>
+  );
+}
+
+async function captureLocation(): Promise<InspirationLocation | undefined> {
+  const key = import.meta.env.VITE_FOOTPRINT_MAP_API_KEY?.trim();
+  if (!key && !window.BMap) return undefined;
+
+  let timer: number | undefined;
+  try {
+    const result = await requestForegroundFootprintPosition(navigator.geolocation);
+    const { center } = result;
+    if (result.mode !== "realtime" || !center) return undefined;
+    return await Promise.race([
+      loadBaiduMapApi(key ?? "").then((api) => resolveBaiduInspirationLocation(api, center)),
+      new Promise<undefined>((resolve) => { timer = window.setTimeout(resolve, 6_000); })
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}

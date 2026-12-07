@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm run test:server
+      - name: Verify trial documents stay local
+        run: |
+          npm run refresh:v2-trial-docs
+          npm run generate:v2-trial-retro
+          test -z "$(git status --porcelain)"
+      - run: npx playwright install --with-deps chromium
+      - name: Verify core browser flows
+        run: >-
+          npm run test:prototype --
+          --grep '伴侣各自加入|足迹同一家店记两次|移动端原型可以完成第一核心闭环|V2 主记忆卡片|今日灵感展示来源|全局主题|PWA 基础资源'

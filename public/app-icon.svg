@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="共享记忆空间图标">
+  <rect width="512" height="512" rx="112" fill="#f7f4ef"/>
+  <path d="M126 156c0-26 21-47 47-47h166c26 0 47 21 47 47v224c0 16-17 25-30 16l-75-50a45 45 0 0 0-50 0l-75 50c-13 9-30 0-30-16V156Z" fill="#6b8f92"/>
+  <path d="M183 185h146M183 239h146M183 293h88" stroke="#fffdf8" stroke-width="28" stroke-linecap="round"/>
+  <path d="M259 363c-31-25-79-60-79-103 0-25 19-43 43-43 17 0 29 8 36 20 7-12 19-20 36-20 24 0 43 18 43 43 0 43-48 78-79 103Z" fill="#fffdf8"/>
+</svg>

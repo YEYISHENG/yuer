@@ -1,0 +1,31 @@
+# ADR-0041 足迹地点搜索保存为私密纪念
+
+## 状态
+
+已采用。
+
+## 决策
+
+用户可以在百度地图中输入部分地点名称，或直接点击地图查询附近 POI。地图点选和搜索候选点击都打开同一个地点详情弹窗；用户可在弹窗收藏/取消收藏或点亮/取消点亮。收藏与已点亮状态作为同坐标的独立地图标记展示；成员收藏独立保存为私密地点，并显示黄色星标。
+
+已点亮地点列表项打开编辑弹窗，在同一表单中编辑当前成员备注和地点封面；点击遮罩/Escape/取消关闭时放弃未保存编辑，保存按钮统一提交修改。地点详情只展示地图 provider 返回的信息，不补写 provider 未提供的介绍或图片。当前百度 JSAPI POI 结果没有代表图 URL 字段，因此默认显示无图占位；用户上传实拍封面优先覆盖 provider 代表图。地点游玩备注分别按成员保存。私密地点通过既有共享操作转为双方可见，封面随地点可见性管理。地图右下角的定位按钮在实时共享关闭时也可用，点击后请求浏览器当前位置并重置地图视野。
+
+百度地点搜索返回的 BD-09 坐标必须显式标记为 BD-09。地图 adapter 按坐标系渲染和转换，不能将其当作浏览器 WGS-84 坐标。
+
+## 到访记录
+
+地点承载地图标记，每次到访承载当天的照片和感受。记录到访时明确选择共享，服务端复用同一空间内的共享地点，同时写入一条共享记录。地点的私密备注和封面沿用各自的权限。撤下共享地点时，从到访中解除地图关联，历史记录仍可回看。
+
+记录人可从到访详情编辑或确认删除。编辑保留同一条记录及其地点关联。共享到访删除后从双方的到访历史和共享记录中移除，清理专属照片并解除来源关联。
+
+一次出行可以包含跨日期的到访。到访未填写出行名时，「按出行」按日期归组。地点数按地点去重，平均评分只统计已评分到访。分组与排序见 [到访回看实现](../../src/services/footprintVisitReview.ts)。
+
+## 代码索引
+
+- 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`。
+- POI 收藏以空间、成员和 POI ID 唯一，服务端接口、成员过滤和备份校验位于 `server/partnerSpace.ts` 与 `server/v3JourneyHttp.ts`。
+- 本地 Demo 的照片 Blob 持久化位于 `src/services/localFootprintMedia.ts`；服务端照片复用 V2 媒体上传接口。
+- 地图交互和地点详情状态位于 `FootprintBaiduMap` / `FootprintView`，文件为 `src/App.tsx`；地点详情和已点亮区域编辑弹窗位于 `src/components/footprint/FootprintPlaceDetails.tsx`。
+- 地点纪念坐标系位于 `shared/partnerSpaceContracts.ts`。
+- 服务端地点、备注、封面权限和快照引用校验位于 `server/partnerSpace.ts`，HTTP 路由位于 `server/v3JourneyHttp.ts`。
+- 到访入口和回看位于 [FootprintVisits.tsx](../../src/components/footprint/FootprintVisits.tsx)，元数据随 [共享记录契约](../../shared/partnerSpaceContracts.ts) 保存。

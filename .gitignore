@@ -1,0 +1,12 @@
+node_modules
+dist
+test-results
+playwright-report
+data
+.dev-certs
+.venv
+.env
+.env.*
+!.env.example
+.DS_Store
+npm-debug.log*

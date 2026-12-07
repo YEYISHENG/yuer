@@ -1,0 +1,353 @@
+import { CalendarDays, Camera, ChevronRight, MapPin, Plus, Star, StarHalf, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import {
+  footprintRevisitValues,
+  footprintVisitPhotoLimit,
+  type FootprintRevisit,
+  type V2MediaAsset,
+  type V3CreateFootprintVisit,
+  type V3FootprintVisit
+} from "../../../shared/partnerSpaceContracts";
+import {
+  footprintCategoryLevels, formatFootprintVisitDay, resolveFootprintVisitCategory, reviewFootprintVisits, visitGroupOptions, visitSortOptions,
+  type FootprintVisitGrouping, type FootprintVisitPlace, type FootprintVisitSorting
+} from "../../services/footprintVisitReview";
+import { FootprintCoverImage, FootprintDialogShell } from "./FootprintPlaceDetails";
+
+export type FootprintVisitDraft = Omit<V3CreateFootprintVisit, "destination" | "mediaAssetIds" | "confirmShared">;
+
+export type FootprintVisitEntry = {
+  id: string;
+  visit: V3FootprintVisit;
+  author: string;
+  canDelete: boolean;
+  content: string;
+  photoIds: string[];
+  createdAt: string;
+};
+
+function FootprintStarRating({ value, onChange, disabled }: {
+  value?: number;
+  onChange: (value: number | undefined) => void;
+  disabled: boolean;
+}) {
+  const groupName = useId();
+  const score = value ?? 0;
+
+  return (
+    <fieldset className="footprint-star-rating" disabled={disabled}>
+      <legend>评分</legend>
+      <div className="footprint-rating-stars">
+        {[1, 2, 3, 4, 5].map((star) => (
+          <div className={score > star - 1 ? "footprint-rating-star selected" : "footprint-rating-star"} key={star}>
+            <span className="footprint-rating-glyph" aria-hidden="true">
+              <Star size={27} fill={score >= star ? "currentColor" : "none"} />
+              {score === star - 0.5 ? <StarHalf size={27} fill="currentColor" /> : null}
+            </span>
+            {[star - 0.5, star].map((option) => (
+              <label className="footprint-rating-hit" key={option}>
+                <input
+                  type="radio" name={groupName} value={option} aria-label={`${option} 星`}
+                  checked={value === option} onChange={() => onChange(option)}
+                />
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="footprint-rating-feedback">
+        <output>{value === undefined ? "选填，点星星左半边可以打半星" : `${value} 分 / 5 分`}</output>
+        {value !== undefined ? (
+          <button type="button" onClick={() => onChange(undefined)}>清除评分</button>
+        ) : null}
+      </div>
+    </fieldset>
+  );
+}
+
+export const revisitLabels: Record<FootprintRevisit, string> = {
+  yes: "想再去", maybe: "看情况", no: "不去了"
+};
+
+function NewVisitPhoto({ file }: { file: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const src = URL.createObjectURL(file);
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+
+  return url ? <img src={url} alt={file.name} /> : null;
+}
+
+export function FootprintVisitComposer({
+  placeName, category, shared, maxPhotoBytes, existing, outings, mediaAssets, onSave, onClose
+}: {
+  placeName: string;
+  category?: string;
+  shared: boolean;
+  maxPhotoBytes: number;
+  existing?: FootprintVisitEntry;
+  outings: readonly string[];
+  mediaAssets: V2MediaAsset[];
+  onSave: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [id] = useState(() => existing?.id ?? crypto.randomUUID());
+  const visit = existing?.visit;
+  const [date, setDate] = useState(() => {
+    if (visit) return visit.visitedOn;
+    const today = new Date();
+    return new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  const [time, setTime] = useState(visit?.visitedTime ?? "");
+  const [rating, setRating] = useState(visit?.rating);
+  const [primaryCategory, setPrimaryCategory] = useState(visit?.category ?? "");
+  const [subcategory, setSubcategory] = useState(visit?.subcategory ?? "");
+  const [cost, setCost] = useState(visit?.pricePerPerson?.toString() ?? "");
+  const [highlights, setHighlights] = useState(visit?.highlights ?? "");
+  const [content, setContent] = useState(existing?.content ?? "");
+  const [tags, setTags] = useState(visit?.tags?.join("、") ?? "");
+  const [shopUrl, setShopUrl] = useState(visit?.shopUrl ?? "");
+  const [revisit, setRevisit] = useState<FootprintRevisit | undefined>(visit?.revisit);
+  const [outingName, setOutingName] = useState(visit?.outingName ?? "");
+  const [retainedPhotoIds, setRetainedPhotoIds] = useState(existing?.photoIds ?? []);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const outingOptionsId = useId();
+  const revisitLabelId = useId();
+  const categories = footprintCategoryLevels(category);
+  const isFood = /美食|餐饮|餐厅|咖啡|小吃|茶饮|甜品|奶茶|酒吧|烘焙|饭店|coffee|café/i.test(`${primaryCategory || category || ""} ${placeName}`);
+  const photoCount = retainedPhotoIds.length + photos.length;
+
+  return (
+    <FootprintDialogShell title={existing ? "编辑到访" : "记一次到访"} onClose={onClose}>
+      {(close) => (
+        <form className="footprint-visit-form" onSubmit={async (event) => {
+          event.preventDefault();
+          if (saving) return;
+
+          const tagList = [...new Set(tags.split(/[、,，]/).map((tag) => tag.trim()).filter(Boolean))];
+          if (tagList.length > 8 || tagList.some((tag) => tag.length > 24)) {
+            setError("最多可填 8 个标签，每个不超过 24 个字符。");
+            return;
+          }
+          if (shopUrl.trim() && !/^https?:\/\//i.test(shopUrl.trim())) {
+            setError("店铺链接请填写以 http 或 https 开头的地址。");
+            return;
+          }
+
+          setSaving(true);
+          setError("");
+          try {
+            await onSave({
+              id, visitedOn: date, visitedTime: time || undefined, content: content.trim(), rating,
+              category: primaryCategory.trim() || undefined, subcategory: subcategory.trim() || undefined,
+              pricePerPerson: cost ? Number(cost) : undefined,
+              highlights: highlights.trim() || undefined,
+              tags: tagList.length ? tagList : undefined,
+              shopUrl: shopUrl.trim() || undefined, revisit, outingName: outingName.trim() || undefined
+            }, photos, retainedPhotoIds);
+            close();
+          } catch (caught) {
+            setError(caught instanceof Error ? caught.message : "暂时没保存成功，请再试一次。");
+          } finally {
+            setSaving(false);
+          }
+        }}>
+          <div className="visit-form-section">
+            <p className="footprint-visit-venue"><MapPin size={16} /> {placeName}</p>
+            <FootprintStarRating value={rating} onChange={setRating} disabled={saving} />
+            <div className="footprint-visit-form-grid">
+              <label>到访日期<input type="date" required value={date} onChange={(event) => setDate(event.currentTarget.value)} /></label>
+              <label>到访时间<input type="time" value={time} onChange={(event) => setTime(event.currentTarget.value)} /></label>
+              <label>分类<input value={primaryCategory} maxLength={40} placeholder={categories.category ?? "选填"} onChange={(event) => setPrimaryCategory(event.currentTarget.value)} /></label>
+              <label>细分<input value={subcategory} maxLength={40} placeholder={primaryCategory ? "选填" : categories.subcategory ?? "选填"} onChange={(event) => setSubcategory(event.currentTarget.value)} /></label>
+            </div>
+          </div>
+
+          <div className="visit-form-section">
+            <label className="footprint-visit-photo-picker">
+              <Camera size={17} />
+              <span>{photoCount ? `添加照片 · ${photoCount}/${footprintVisitPhotoLimit}` : "添加照片"}</span>
+              <input aria-label="添加到访照片" type="file" multiple accept="image/*" disabled={saving} onChange={(event) => {
+                const selected = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (photoCount + selected.length > footprintVisitPhotoLimit || selected.some((photo) => !photo.type.startsWith("image/") || photo.size > maxPhotoBytes)) {
+                  setError(`可选至多 ${footprintVisitPhotoLimit} 张图片，每张不超过 ${Math.floor(maxPhotoBytes / 1024)} KB。`);
+                  return;
+                }
+                setError("");
+                setPhotos((current) => [...current, ...selected]);
+              }} />
+            </label>
+            {photoCount ? (
+              <div className="visit-form-photo-grid">
+                {retainedPhotoIds.map((photoId, index) => (
+                  <div key={photoId}>
+                    <FootprintCoverImage localMediaId={shared ? undefined : photoId} serverMediaAssetId={shared ? photoId : undefined} mediaAssets={mediaAssets} alt={`已保存照片 ${index + 1}`} />
+                    <button className="icon-button" type="button" aria-label={`移除已保存照片 ${index + 1}`} disabled={saving}
+                      onClick={() => setRetainedPhotoIds((current) => current.filter((id) => id !== photoId))}><X size={13} /></button>
+                  </div>
+                ))}
+                {photos.map((photo, index) => (
+                  <div key={`${photo.name}-${photo.lastModified}-${index}`}>
+                    <NewVisitPhoto file={photo} />
+                    <button className="icon-button" type="button" aria-label={`移除新照片 ${index + 1}`} disabled={saving}
+                      onClick={() => setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={13} /></button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="visit-form-section">
+            <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
+            {isFood || cost || highlights ? (
+              <details className="footprint-visit-food">
+                <summary>人均和推荐菜</summary>
+                <div className="footprint-visit-form-grid">
+                  <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
+                  <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
+                </div>
+              </details>
+            ) : null}
+            <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
+            <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
+            <div>
+              <p className="visit-revisit-label" id={revisitLabelId}>还想再去吗</p>
+              <div className="visit-revisit-options" role="group" aria-labelledby={revisitLabelId}>
+                {footprintRevisitValues.map((option) => (
+                  <button type="button" className="ghost-button" key={option} aria-pressed={revisit === option}
+                    onClick={() => setRevisit(revisit === option ? undefined : option)}>{revisitLabels[option]}</button>
+                ))}
+              </div>
+            </div>
+            <label>归入出行<input value={outingName} maxLength={60} list={outingOptionsId} placeholder="选填，默认按同日回看" onChange={(event) => setOutingName(event.currentTarget.value)} /></label>
+            <datalist id={outingOptionsId}>{outings.map((name) => <option key={name} value={name} />)}</datalist>
+          </div>
+
+          {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
+          <button className="footprint-visit-primary" type="submit" disabled={saving}>
+            <Plus size={17} />{saving ? "保存中" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
+          </button>
+        </form>
+      )}
+    </FootprintDialogShell>
+  );
+}
+
+export function FootprintVisitPhotos({ photoIds, placeName, mediaAssets, local }: {
+  photoIds: string[];
+  placeName: string;
+  mediaAssets: V2MediaAsset[];
+  local: boolean;
+}) {
+  if (!photoIds.length) return null;
+  return (
+    <div className="footprint-visit-photos">
+      {photoIds.map((photoId, index) => (
+        <FootprintCoverImage
+          key={photoId} localMediaId={local ? photoId : undefined}
+          serverMediaAssetId={local ? undefined : photoId} mediaAssets={mediaAssets}
+          alt={`${placeName}到访照片 ${index + 1}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+export type FootprintVisitReviewControls = {
+  grouping: FootprintVisitGrouping;
+  sorting: FootprintVisitSorting;
+  onGroupingChange: (value: FootprintVisitGrouping) => void;
+  onSortingChange: (value: FootprintVisitSorting) => void;
+};
+
+export function FootprintVisitList({ entries, mediaAssets, local, showPlace = false, places = [], controls, onOpenVisit }: {
+  entries: FootprintVisitEntry[];
+  mediaAssets: V2MediaAsset[];
+  local: boolean;
+  showPlace?: boolean;
+  places?: readonly FootprintVisitPlace[];
+  controls?: FootprintVisitReviewControls;
+  onOpenVisit: (recordId: string) => void;
+}) {
+  const grouping = controls?.grouping ?? "day";
+  const sorting = controls?.sorting ?? "recent";
+  const review = reviewFootprintVisits(entries, places, grouping, sorting);
+  const placesById = new Map(places.map((place) => [place.id, place]));
+
+  return (
+    <section className="footprint-visit-list" aria-label={showPlace ? "全部到访" : "到访历史"}>
+      {controls ? (
+        <div className="footprint-visit-review-tools">
+          <div className="footprint-visit-grouping" role="group" aria-label="到访分组">
+            {visitGroupOptions.map(({ value, label }) => (
+              <button key={value} type="button" aria-pressed={grouping === value} onClick={() => controls.onGroupingChange(value)}>{label}</button>
+            ))}
+          </div>
+          <div className="footprint-visit-review-summary">
+            <p aria-label="到访统计">
+              {review.placeCount} 个地点 · {review.visitCount} 次到访 · {review.averageRating === undefined
+                ? "暂无评分"
+                : <>平均 <strong>{review.averageRating.toFixed(1)}</strong> 分</>}
+            </p>
+            <select aria-label="到访排序" value={sorting} onChange={(event) => {
+              const option = visitSortOptions.find(({ value }) => value === event.currentTarget.value);
+              if (option) controls.onSortingChange(option.value);
+            }}>
+              {visitSortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : <h3>到访历史</h3>}
+      {!review.groups.length ? <p className="footprint-visit-empty">还没有到访记录。</p> : null}
+      {review.groups.map((group) => (
+        <section key={group.key} className="footprint-visit-day" aria-label={group.label}>
+          <h4>
+            {group.dateTime ? <><CalendarDays size={14} /><time dateTime={group.dateTime}>{group.label}</time></> : group.label}
+            {showPlace && grouping === "outing" ? <span>{group.entries.length} 次到访</span> : null}
+          </h4>
+          {group.entries.map((entry) => {
+            const { visit } = entry;
+            const thumbnail = entry.photoIds[0];
+            const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
+            const levels = resolveFootprintVisitCategory(visit, place?.category);
+            const category = levels.subcategory ?? levels.category;
+            return (
+              <article key={entry.id} className="footprint-visit-card visit-compact-card">
+                <button
+                  className="visit-compact-row" type="button"
+                  aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
+                  onClick={() => onOpenVisit(entry.id)}
+                >
+                  <FootprintCoverImage
+                    localMediaId={local ? thumbnail : undefined}
+                    serverMediaAssetId={local ? undefined : thumbnail}
+                    mediaAssets={mediaAssets}
+                    alt={`${visit.placeName}到访照片`}
+                  />
+                  <span className="visit-compact-copy">
+                    <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
+                    <span className="footprint-visit-card-meta">
+                      <small>{entry.author}</small>
+                      {showPlace && (grouping !== "outing" || visit.outingName) ? (
+                        <time dateTime={visit.visitedOn}>{formatFootprintVisitDay(visit.visitedOn)}{visit.visitedTime ? ` ${visit.visitedTime}` : ""}</time>
+                      ) : null}
+                      {visit.rating !== undefined ? <small><Star size={12} />{visit.rating} 分</small> : null}
+                      {visit.pricePerPerson !== undefined ? <small>¥{visit.pricePerPerson}/人</small> : null}
+                      {category && showPlace ? <small>{category}</small> : null}
+                    </span>
+                  </span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </article>
+            );
+          })}
+        </section>
+      ))}
+    </section>
+  );
+}

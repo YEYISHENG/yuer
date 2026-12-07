@@ -1,0 +1,57 @@
+{
+  "name": "weixin-ext",
+  "private": true,
+  "version": "1.0.0-beta.1",
+  "type": "module",
+  "scripts": {
+    "prepare:https": "tsx scripts/prepare-dev-https.ts",
+    "dev": "npm run prepare:https && vite --host 0.0.0.0",
+    "dev:api": "tsx watch server/index.ts",
+    "dev:tunnel-proxy": "tsx scripts/dev-tunnel-proxy.ts",
+    "dev:all": "concurrently -n web,api -c cyan,magenta \"npm:dev\" \"npm:dev:api\"",
+    "build": "tsc -b && vite build",
+    "backup": "tsx scripts/partner-space-backup.ts",
+    "check:v2-beta": "tsx scripts/check-v2-beta-readiness.ts",
+    "check:v2-trial": "tsx scripts/check-v2-beta-readiness.ts --trial",
+    "prepare:v2-trial": "tsx scripts/prepare-v2-trial-env.ts",
+    "rehearse:v2-trial": "tsx scripts/rehearse-v2-trial.ts",
+    "refresh:v2-trial-docs": "npm run generate:v2-trial-packet && npm run generate:v2-trial-checkin",
+    "generate:v2-trial-packet": "tsx scripts/generate-v2-trial-packet.ts",
+    "generate:v2-trial-checkin": "tsx scripts/generate-v2-trial-checkin.ts",
+    "generate:v2-trial-retro": "tsx scripts/generate-v2-trial-retro.ts",
+    "capture:v2-visual": "tsx scripts/capture-v2-visual-audit.ts",
+    "eval:ai": "tsx scripts/evaluate-ai-memory.ts",
+    "test:server": "tsx --test server/aiMemory.test.ts server/partnerSpace.test.ts server/footprintLocation.test.ts server/todayInspirationProvider.test.ts server/v3JourneyStore.test.ts src/services/baiduMapSdk.test.ts src/services/footprintLocation.test.ts src/services/footprintMapProvider.test.ts src/services/partnerSpaceClient.test.ts src/services/v3JourneyFlow.test.ts",
+    "test:prototype": "playwright test",
+    "test:all": "npm run build && npm run test:server && npm run test:prototype",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-sc": "^5.2.9",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.3.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.561.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/leaflet": "^1.9.21",
+    "@types/node": "^25.0.3",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  }
+}

@@ -1,0 +1,1405 @@
+import "dotenv/config";
+import cors from "cors";
+import express from "express";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import { FileBackedPartnerSpaceStore } from "./filePartnerSpaceStore.js";
+import {
+  buildMessages,
+  buildWeeklyOrganizationMessages,
+  parseCandidates,
+  parseWeeklyOrganizationSuggestions,
+  type CandidatePayload,
+  type WeeklyOrganizationContextItem,
+  type WeeklyOrganizationPayload
+} from "./aiMemory.js";
+import {
+  buildQuestionMessages,
+  parseAiQuestionAnswer,
+  type AiQuestionContextItem,
+  type AiQuestionPayload
+} from "./aiQuestion.js";
+import {
+  acceptInvitationSchema,
+  createAccountSchema,
+  createDraftSchema,
+  createInvitationSchema,
+  createMediaAssetSchema,
+  createMemoryCardSchema,
+  createProposalSchema,
+  createReminderSchema,
+  createSpaceSchema,
+  createSuggestionSchema,
+  InMemoryPartnerSpaceStore,
+  PartnerSpaceError,
+  publishDraftSchema,
+  runWeeklyOrganizationJobSchema,
+  saveSuggestionSchema,
+  updateSummaryPreferenceSchema,
+  updateDraftSchema,
+  updateMemoryCardSchema,
+  updateMemoryDeleteRequestSchema,
+  updateProposalStatusSchema,
+  updateReminderSchema,
+  updateSuggestionSchema,
+  uploadMediaAssetSchema,
+  type V2MediaAsset,
+  type V2MemoryCard,
+  type V2SharedRecord,
+  type V2SheetId
+} from "./partnerSpace.js";
+import { registerTodayInspirationRoutes } from "./todayInspirationHttp.js";
+import { generateOnlineInspirations } from "./todayInspirationProvider.js";
+import { registerV3JourneyRoutes } from "./v3JourneyHttp.js";
+
+const organizeRequestSchema = z.object({
+  content: z.string().trim().min(1, "请输入需要整理的草稿内容。").max(4000, "草稿太长了，先拆成几段整理。")
+});
+
+const aiQuestionContextSchema = z.object({
+  type: z.enum(["sharedRecord", "privateMemory", "sharedMemory"]),
+  title: z.string().trim().max(80).optional(),
+  content: z.string().trim().min(1).max(600),
+  tags: z.array(z.string().trim().min(1).max(20)).max(6).optional()
+});
+
+const aiQuestionRequestSchema = z.object({
+  question: z.string().trim().min(1, "请输入想让 AI 整理的问题。").max(800, "问题太长了，先拆成几次问。"),
+  context: z.array(aiQuestionContextSchema).max(20).default([])
+});
+
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+export const defaultPartnerSpaceStore = new InMemoryPartnerSpaceStore();
+export const defaultFilePartnerSpaceStore =
+  process.env.V2_STORE_FILE && process.env.V2_STORE_FILE.trim()
+    ? new FileBackedPartnerSpaceStore(process.env.V2_STORE_FILE)
+    : null;
+const port = Number(process.env.API_PORT ?? 8787);
+const defaultV2MediaUploadConfig = {
+  directory: process.env.V2_MEDIA_UPLOAD_DIR ?? "data/v2-media",
+  directoryConfigured: Boolean(process.env.V2_MEDIA_UPLOAD_DIR?.trim()),
+  maxBytes: Number(process.env.V2_MEDIA_UPLOAD_MAX_BYTES ?? 2 * 1024 * 1024)
+};
+const organizeRequestCounts = new Map<string, { count: number; resetAt: number }>();
+const aiQuestionRequestCounts = new Map<string, { count: number; resetAt: number }>();
+
+export function createApp(
+  options: {
+    partnerSpaceStore?: InMemoryPartnerSpaceStore;
+    mediaUpload?: {
+      directory?: string;
+      directoryConfigured?: boolean;
+      maxBytes?: number;
+    };
+  } = {}
+) {
+  const app = express();
+  const partnerSpaceStore = options.partnerSpaceStore ?? defaultFilePartnerSpaceStore ?? defaultPartnerSpaceStore;
+  const mediaUploadConfig = {
+    ...defaultV2MediaUploadConfig,
+    ...options.mediaUpload
+  };
+
+  async function removeUploadedMediaFile(mediaAsset: V2MediaAsset) {
+    const { filename } = mediaAsset;
+    if (mediaAsset.storage !== "local" || !filename) return;
+    if (basename(filename) !== filename || filename === "." || filename === "..") throw new Error("媒体文件名无效。");
+    await rm(join(mediaUploadConfig.directory, filename), { force: true });
+  }
+
+  app.use(cors());
+  app.use(express.json({ limit: "5mb" }));
+
+  app.get("/api/health", (_request, response) => {
+    response.json({
+      ok: true,
+      aiConfigured: Boolean(process.env.AI_API_KEY),
+      model: process.env.AI_MODEL ?? "gpt-4.1-mini",
+      v2Store: buildStoreStatus(partnerSpaceStore),
+      v2MediaUpload: buildMediaUploadStatus(mediaUploadConfig)
+    });
+  });
+
+  app.post("/api/v2/accounts", (request, response) => {
+    const parsed = createAccountSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入你的称呼。"
+      });
+      return;
+    }
+
+    response.status(201).json(partnerSpaceStore.createAccount(parsed.data));
+  });
+
+  app.get("/api/v2/session", (request, response) => {
+    try {
+      response.json(partnerSpaceStore.getSession(requireBearerToken(request)));
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces", (request, response) => {
+    const parsed = createSpaceSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入你的称呼。"
+      });
+      return;
+    }
+
+    try {
+      const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+      const space = partnerSpaceStore.createSpace({
+        creatorName: account.displayName,
+        spaceName: parsed.data.spaceName,
+        accountId: account.id
+      });
+      response.status(201).json({
+        space,
+        currentMember: space.members[0]
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        space: partnerSpaceStore.getSpace(request.params.spaceId, memberId)
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/invitations", (request, response) => {
+    const parsed = createInvitationSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "邀请参数不完整。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, parsed.data.spaceId);
+      response.status(201).json({
+        invitation: partnerSpaceStore.createInvitation({
+          spaceId: parsed.data.spaceId,
+          memberId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/invitations/accept", (request, response) => {
+    const parsed = acceptInvitationSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入邀请信息。"
+      });
+      return;
+    }
+
+    try {
+      const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+      response.status(200).json(
+        partnerSpaceStore.acceptInvitation({
+          code: parsed.data.code,
+          displayName: account.displayName,
+          accountId: account.id
+        })
+      );
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/content", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        content: partnerSpaceStore.listContent(request.params.spaceId, memberId)
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/export", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const exported = partnerSpaceStore.exportMemberData(request.params.spaceId, memberId);
+      response
+        .status(200)
+        .setHeader("Content-Disposition", `attachment; filename="v2-my-data-${exported.exportedAt.slice(0, 10)}.json"`)
+        .json(exported);
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/summary", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        summary: partnerSpaceStore.generateWeeklySummary(request.params.spaceId, memberId)
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/summary-preference", (request, response) => {
+    const parsed = updateSummaryPreferenceSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "摘要偏好参数不完整。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        summaryPreference: partnerSpaceStore.updateSummaryPreference({
+          spaceId: request.params.spaceId,
+          memberId,
+          cadence: parsed.data.cadence,
+          paused: parsed.data.paused
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/reminders", (request, response) => {
+    const parsed = createReminderSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入提醒内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        reminder: partnerSpaceStore.createReminder({
+          spaceId: request.params.spaceId,
+          memberId,
+          title: parsed.data.title,
+          note: parsed.data.note,
+          remindAt: parsed.data.remindAt,
+          sourceMemoryId: parsed.data.sourceMemoryId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/reminders/:reminderId", (request, response) => {
+    const parsed = updateReminderSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请选择提醒操作。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        reminder: partnerSpaceStore.dismissReminder({
+          spaceId: request.params.spaceId,
+          memberId,
+          reminderId: request.params.reminderId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/media-assets", (request, response) => {
+    const parsed = createMediaAssetSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入媒体素材。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        mediaAsset: partnerSpaceStore.createMediaAsset({
+          spaceId: request.params.spaceId,
+          memberId,
+          kind: parsed.data.kind,
+          url: parsed.data.url,
+          title: parsed.data.title
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/media-assets/upload", async (request, response) => {
+    const parsed = uploadMediaAssetSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请选择要上传的素材。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const fileBuffer = decodeBase64File(parsed.data.dataBase64);
+      if (!fileBuffer.length) {
+        response.status(400).json({
+          code: "INVALID_INPUT",
+          message: "文件内容为空。"
+        });
+        return;
+      }
+      if (fileBuffer.byteLength > mediaUploadConfig.maxBytes) {
+        response.status(413).json({
+          code: "MEDIA_TOO_LARGE",
+          message: "素材文件先控制在 2MB 以内。"
+        });
+        return;
+      }
+
+      await mkdir(mediaUploadConfig.directory, { recursive: true });
+      const mediaAssetId = crypto.randomUUID();
+      const storedFilename = `${mediaAssetId}${safeFileExtension(parsed.data.filename, parsed.data.mimeType)}`;
+      await writeFile(join(mediaUploadConfig.directory, storedFilename), fileBuffer);
+
+      const mediaAsset = partnerSpaceStore.createMediaAsset({
+        id: mediaAssetId,
+        spaceId: request.params.spaceId,
+        memberId,
+        kind: parsed.data.kind,
+        url: `/api/v2/spaces/${request.params.spaceId}/media-assets/${mediaAssetId}/file`,
+        title: parsed.data.title || parsed.data.filename,
+        storage: "local",
+        filename: storedFilename,
+        mimeType: parsed.data.mimeType,
+        size: fileBuffer.byteLength
+      });
+
+      response.status(201).json({ mediaAsset });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/media-assets/:mediaAssetId/file", async (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const mediaAsset = partnerSpaceStore.getVisibleMediaAsset({
+        spaceId: request.params.spaceId,
+        memberId,
+        mediaAssetId: request.params.mediaAssetId
+      });
+      if (mediaAsset.storage !== "local" || !mediaAsset.filename) {
+        response.status(404).json({
+          code: "MEDIA_NOT_FOUND",
+          message: "媒体素材不存在或不可访问。"
+        });
+        return;
+      }
+
+      const file = await readFile(join(mediaUploadConfig.directory, mediaAsset.filename));
+      response.setHeader("Content-Type", mediaAsset.mimeType ?? "application/octet-stream");
+      response.setHeader("Cache-Control", "private, no-store");
+      response.send(file);
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.delete("/api/v2/spaces/:spaceId/media-assets/:mediaAssetId", async (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const mediaAsset = partnerSpaceStore.deleteUnattachedMediaAsset({
+        spaceId: request.params.spaceId,
+        memberId,
+        mediaAssetId: request.params.mediaAssetId
+      });
+      await removeUploadedMediaFile(mediaAsset);
+      response.status(204).send();
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/drafts", (request, response) => {
+    const parsed = createDraftSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入草稿内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        draft: partnerSpaceStore.createDraft({
+          spaceId: request.params.spaceId,
+          memberId,
+          content: parsed.data.content,
+          mediaAssetIds: parsed.data.mediaAssetIds
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/drafts/:draftId", (request, response) => {
+    const parsed = updateDraftSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入草稿内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        draft: partnerSpaceStore.updateDraft({
+          spaceId: request.params.spaceId,
+          memberId,
+          draftId: request.params.draftId,
+          content: parsed.data.content
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.delete("/api/v2/spaces/:spaceId/drafts/:draftId", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      partnerSpaceStore.deleteDraft({
+        spaceId: request.params.spaceId,
+        memberId,
+        draftId: request.params.draftId
+      });
+      response.status(204).end();
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/memories", (request, response) => {
+    const parsed = createMemoryCardSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入记忆卡片内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        memory: partnerSpaceStore.createMemoryCard({
+          spaceId: request.params.spaceId,
+          memberId,
+          visibility: parsed.data.visibility,
+          title: parsed.data.title,
+          content: parsed.data.content,
+          tags: parsed.data.tags,
+          sheetId: parsed.data.sheetId,
+          sourceDraftId: parsed.data.sourceDraftId,
+          mediaAssetIds: parsed.data.mediaAssetIds
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/memories/:memoryId", (request, response) => {
+    const parsed = updateMemoryCardSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入记忆卡片内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        memory: partnerSpaceStore.updateMemoryCard({
+          spaceId: request.params.spaceId,
+          memberId,
+          memoryId: request.params.memoryId,
+          title: parsed.data.title,
+          content: parsed.data.content,
+          tags: parsed.data.tags,
+          sheetId: parsed.data.sheetId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.delete("/api/v2/spaces/:spaceId/memories/:memoryId", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      partnerSpaceStore.deletePrivateMemoryCard({
+        spaceId: request.params.spaceId,
+        memberId,
+        memoryId: request.params.memoryId
+      });
+      response.status(204).end();
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/memories/:memoryId/delete-request", (request, response) => {
+    const parsed = updateMemoryDeleteRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请选择共享卡片删除操作。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const memory = partnerSpaceStore.updateSharedMemoryDeleteRequest({
+        spaceId: request.params.spaceId,
+        memberId,
+        memoryId: request.params.memoryId,
+        action: parsed.data.action
+      });
+      response.json({ memory, deleted: !memory });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/shared-card-notices/:noticeId/dismiss", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        notice: partnerSpaceStore.dismissSharedCardNotice({
+          spaceId: request.params.spaceId,
+          memberId,
+          noticeId: request.params.noticeId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/records", (request, response) => {
+    const parsed = publishDraftSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "发布参数不完整。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json(
+        partnerSpaceStore.publishDraft({
+          spaceId: request.params.spaceId,
+          memberId,
+          draftId: parsed.data.draftId,
+          memoryCardIds: parsed.data.memoryCardIds
+        })
+      );
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/suggestions", (request, response) => {
+    const parsed = createSuggestionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入整理建议内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        suggestion: partnerSpaceStore.createSuggestion({
+          spaceId: request.params.spaceId,
+          memberId,
+          source: parsed.data.source,
+          title: parsed.data.title,
+          content: parsed.data.content,
+          tags: parsed.data.tags,
+          sheetId: parsed.data.sheetId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/organization-jobs/weekly", async (request, response) => {
+    const parsed = runWeeklyOrganizationJobSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "整理任务参数不完整。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      let engine: "rule" | "ai" | "ruleFallback" = "rule";
+      let failureCode: string | undefined;
+      let failureMessage: string | undefined;
+      let suggestionSeeds:
+        | Array<{
+            title: string;
+            content: string;
+            tags: string[];
+            sheetId?: V2SheetId;
+          }>
+        | undefined;
+
+      if (parsed.data.useAi) {
+        const organizationInput = partnerSpaceStore.getWeeklyOrganizationInput({
+          spaceId: request.params.spaceId,
+          memberId,
+          authorizedPrivateMemoryIds: parsed.data.authorizedPrivateMemoryIds
+        });
+        const apiKey = process.env.AI_API_KEY;
+        const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
+        const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
+
+        if (!apiKey) {
+          engine = "ruleFallback";
+          failureCode = "MISSING_API_KEY";
+          failureMessage = "AI 未配置，已用本地规则完成本周整理。";
+        } else {
+          try {
+            const aiResult = await organizeWeeklyWithRetries({
+              apiKey,
+              baseUrl,
+              model,
+              suggestionLimit: parsed.data.batchMode === "more" ? 5 : 3,
+              context: buildWeeklyOrganizationContext(organizationInput)
+            });
+            engine = "ai";
+            suggestionSeeds = aiResult.suggestions;
+          } catch (error) {
+            engine = "ruleFallback";
+            failureCode = error instanceof ApiError ? error.code : "AI_ORGANIZATION_FAILED";
+            failureMessage =
+              error instanceof Error ? `AI 整理暂时不可用，已用本地规则回退：${error.message}` : "AI 整理暂时不可用，已用本地规则回退。";
+          }
+        }
+      }
+
+      response.status(201).json(
+        partnerSpaceStore.runWeeklyOrganizationJob({
+          spaceId: request.params.spaceId,
+          memberId,
+          authorizedPrivateMemoryIds: parsed.data.authorizedPrivateMemoryIds,
+          batchMode: parsed.data.batchMode,
+          engine,
+          failureCode,
+          failureMessage,
+          suggestionSeeds
+        })
+      );
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/suggestions/:suggestionId", (request, response) => {
+    const parsed = updateSuggestionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入要更新的整理建议内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        suggestion: partnerSpaceStore.updateSuggestion({
+          spaceId: request.params.spaceId,
+          memberId,
+          suggestionId: request.params.suggestionId,
+          title: parsed.data.title,
+          content: parsed.data.content,
+          tags: parsed.data.tags,
+          sheetId: parsed.data.sheetId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/suggestions", (request, response) => {
+    const status = typeof request.query.status === "string" ? request.query.status : undefined;
+    if (status && !["pending", "ignored", "saved"].includes(status)) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: "请选择正确的整理建议状态。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        suggestions: partnerSpaceStore.listSuggestions({
+          spaceId: request.params.spaceId,
+          memberId,
+          status: status as "pending" | "ignored" | "saved" | undefined
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/suggestions/:suggestionId/ignore", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        suggestion: partnerSpaceStore.ignoreSuggestion({
+          spaceId: request.params.spaceId,
+          memberId,
+          suggestionId: request.params.suggestionId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/suggestions/:suggestionId/restore", (request, response) => {
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        suggestion: partnerSpaceStore.restoreIgnoredSuggestion({
+          spaceId: request.params.spaceId,
+          memberId,
+          suggestionId: request.params.suggestionId
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/suggestions/:suggestionId/save", (request, response) => {
+    const parsed = saveSuggestionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请选择保存为私密卡片还是共享卡片。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json(
+        partnerSpaceStore.saveSuggestionAsMemory({
+          spaceId: request.params.spaceId,
+          memberId,
+          suggestionId: request.params.suggestionId,
+          visibility: parsed.data.visibility
+        })
+      );
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  const inspirationRequestCounts = new Map<string, { count: number; resetAt: number }>();
+  registerTodayInspirationRoutes(app, {
+    store: partnerSpaceStore,
+    resolveMember: resolveMemberId,
+    handleError: handlePartnerSpaceError,
+    allowGeneration: (key) => checkRateLimit(inspirationRequestCounts, key, 8).ok,
+    generate: (request) => {
+      const apiKey = process.env.AI_API_KEY ?? "";
+      const baseUrl = process.env.AI_BASE_URL ?? "";
+      const model = process.env.AI_MODEL ?? "deepseek-flash";
+      return generateOnlineInspirations({
+        ...request, apiKey, baseUrl,
+        complete: (messages) => callChatCompletions({
+          apiKey, baseUrl, model, messages, thinking: "disabled", temperature: 0.45, maxTokens: 2500, timeoutMs: 24_000
+        })
+      });
+    }
+  });
+
+  registerV3JourneyRoutes(app, {
+    partnerSpaceStore,
+    resolveMemberId,
+    removeUploadedMediaFile,
+    handlePartnerSpaceError
+  });
+
+  app.post("/api/v2/spaces/:spaceId/proposals", (request, response) => {
+    const parsed = createProposalSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入提案内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.status(201).json({
+        proposal: partnerSpaceStore.createProposal({
+          spaceId: request.params.spaceId,
+          memberId,
+          kind: parsed.data.kind,
+          title: parsed.data.title,
+          note: parsed.data.note
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/proposals/:proposalId/status", (request, response) => {
+    const parsed = updateProposalStatusSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请选择完成或放弃。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        proposal: partnerSpaceStore.updateProposalStatus({
+          spaceId: request.params.spaceId,
+          memberId,
+          proposalId: request.params.proposalId,
+          status: parsed.data.status
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/organize-memory", async (request, response) => {
+    const rateLimit = checkRateLimit(organizeRequestCounts, request.ip ?? "local");
+    if (!rateLimit.ok) {
+      response.status(429).json({
+        code: "RATE_LIMITED",
+        message: "整理请求太密集了，先等一小会儿再试。"
+      });
+      return;
+    }
+
+    const parsed = organizeRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入需要整理的草稿内容。"
+      });
+      return;
+    }
+
+    const apiKey = process.env.AI_API_KEY;
+    const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
+    const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
+
+    if (!apiKey) {
+      response.status(503).json({
+        code: "MISSING_API_KEY",
+        message: "缺少 AI_API_KEY，请先根据 .env.example 创建 .env。"
+      });
+      return;
+    }
+
+    try {
+      const normalized = await organizeWithRetries({
+        apiKey,
+        baseUrl,
+        model,
+        content: parsed.data.content
+      });
+
+      response.json({
+        candidates: normalized.candidates.map((candidate) => ({
+          id: crypto.randomUUID(),
+          ...candidate
+        }))
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        response.status(error.status).json({ code: error.code, message: error.message });
+        return;
+      }
+
+      response.status(500).json({
+        code: "ORGANIZE_FAILED",
+        message: error instanceof Error ? error.message : "整理失败。"
+      });
+    }
+  });
+
+  app.post("/api/ask-ai", async (request, response) => {
+    const rateLimit = checkRateLimit(aiQuestionRequestCounts, request.ip ?? "local", 30);
+    if (!rateLimit.ok) {
+      response.status(429).json({
+        code: "RATE_LIMITED",
+        message: "询问太密集了，先等一小会儿再试。"
+      });
+      return;
+    }
+
+    const parsed = aiQuestionRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入想让 AI 整理的问题。"
+      });
+      return;
+    }
+
+    const apiKey = process.env.AI_API_KEY;
+    const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
+    const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
+
+    if (!apiKey) {
+      response.status(503).json({
+        code: "MISSING_API_KEY",
+        message: "缺少 AI_API_KEY，请先根据 .env.example 创建 .env。"
+      });
+      return;
+    }
+
+    try {
+      const normalized = await answerQuestionWithRetries({
+        apiKey,
+        baseUrl,
+        model,
+        question: parsed.data.question,
+        context: parsed.data.context
+      });
+
+      response.json({
+        answer: normalized.answer,
+        suggestion: normalized.suggestion
+          ? {
+              id: crypto.randomUUID(),
+              ...normalized.suggestion
+            }
+          : undefined
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        response.status(error.status).json({ code: error.code, message: error.message });
+        return;
+      }
+
+      response.status(500).json({
+        code: "AI_QUESTION_FAILED",
+        message: error instanceof Error ? error.message : "AI 问答失败。"
+      });
+    }
+  });
+
+  return app;
+}
+
+function handlePartnerSpaceError(error: unknown, response: express.Response) {
+  if (error instanceof PartnerSpaceError) {
+    const statusByCode: Record<PartnerSpaceError["code"], number> = {
+      SPACE_FULL: 409,
+      INVITE_NOT_FOUND: 404,
+      INVITE_NOT_PENDING: 409,
+      SESSION_NOT_FOUND: 401,
+      ACCOUNT_ALREADY_BOUND: 409,
+      NOT_MEMBER: 403,
+      DRAFT_NOT_FOUND: 404,
+      MEMORY_NOT_FOUND: 404,
+      MEDIA_NOT_FOUND: 404,
+      FORBIDDEN: 403,
+      INVALID_OPERATION: 409,
+      SUGGESTION_NOT_FOUND: 404,
+      PROPOSAL_NOT_FOUND: 404,
+      NOTICE_NOT_FOUND: 404,
+      REMINDER_NOT_FOUND: 404,
+      INSPIRATION_NOT_FOUND: 404,
+      FOOTPRINT_VISIT_NOT_FOUND: 404,
+      FOOTPRINT_AREA_NOT_FOUND: 404,
+      FOOTPRINT_FAVORITE_NOT_FOUND: 404,
+      FOOTPRINT_LOCATION_NOT_FOUND: 404
+    };
+    response.status(statusByCode[error.code]).json({
+      code: error.code,
+      message: error.message
+    });
+    return;
+  }
+
+  response.status(500).json({
+    code: "PARTNER_SPACE_FAILED",
+    message: error instanceof Error ? error.message : "伴侣空间操作失败。"
+  });
+}
+
+function resolveMemberId(
+  request: express.Request,
+  partnerSpaceStore: InMemoryPartnerSpaceStore,
+  spaceId: string
+): string {
+  const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+  return partnerSpaceStore.getMemberIdForAccount(spaceId, account.id);
+}
+
+function requireBearerToken(request: express.Request): string {
+  const token = getBearerToken(request);
+  if (!token) {
+    throw new PartnerSpaceError("SESSION_NOT_FOUND", "请先登录。");
+  }
+  return token;
+}
+
+function getBearerToken(request: express.Request): string | null {
+  const authorization = request.header("authorization");
+  const match = authorization?.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() || null;
+}
+
+function decodeBase64File(value: string): Buffer {
+  const base64 = value.includes(",") ? value.slice(value.indexOf(",") + 1) : value;
+  return Buffer.from(base64, "base64");
+}
+
+function safeFileExtension(filename: string, mimeType: string): string {
+  const extension = extname(filename).toLowerCase().replace(/[^a-z0-9.]/g, "");
+  if (extension) return extension.slice(0, 12);
+  const mimeExtension: Record<string, string> = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "video/mp4": ".mp4",
+    "audio/mpeg": ".mp3",
+    "audio/mp4": ".m4a",
+    "audio/wav": ".wav",
+    "audio/webm": ".webm"
+  };
+  return mimeExtension[mimeType.toLowerCase()] ?? ".bin";
+}
+
+function buildStoreStatus(partnerSpaceStore: InMemoryPartnerSpaceStore) {
+  const persistence =
+    partnerSpaceStore instanceof FileBackedPartnerSpaceStore
+      ? {
+          type: "file" as const,
+          enabled: true,
+          filePath: partnerSpaceStore.getFilePath()
+        }
+      : {
+          type: "memory" as const,
+          enabled: false
+        };
+
+  return {
+    persistence,
+    counts: partnerSpaceStore.getSnapshotCounts()
+  };
+}
+
+function buildMediaUploadStatus(mediaUploadConfig: {
+  directory: string;
+  directoryConfigured: boolean;
+  maxBytes: number;
+}) {
+  return {
+    directory: mediaUploadConfig.directory,
+    directoryConfigured: mediaUploadConfig.directoryConfigured,
+    maxBytes: mediaUploadConfig.maxBytes
+  };
+}
+
+async function organizeWithRetries(options: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  content: string;
+}): Promise<CandidatePayload> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const raw = await callChatCompletions({ ...options, attempt });
+      return parseCandidates(raw);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
+    }
+  }
+
+  throw new ApiError(
+    502,
+    "INVALID_MODEL_OUTPUT",
+    `大模型返回内容无法整理成候选记忆：${lastError?.message ?? "未知错误"}`
+  );
+}
+
+async function answerQuestionWithRetries(options: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  question: string;
+  context: AiQuestionContextItem[];
+}): Promise<AiQuestionPayload> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const raw = await callChatCompletions({
+        apiKey: options.apiKey,
+        baseUrl: options.baseUrl,
+        model: options.model,
+        maxTokens: 1200,
+        temperature: attempt === 1 ? 0.25 : 0.1,
+        messages: buildQuestionMessages({
+          question: options.question,
+          context: options.context,
+          attempt
+        })
+      });
+      return parseAiQuestionAnswer(raw);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
+    }
+  }
+
+  throw new ApiError(
+    502,
+    "INVALID_MODEL_OUTPUT",
+    `大模型返回内容无法整理成回答：${lastError?.message ?? "未知错误"}`
+  );
+}
+
+async function organizeWeeklyWithRetries(options: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  suggestionLimit: number;
+  context: WeeklyOrganizationContextItem[];
+}): Promise<WeeklyOrganizationPayload> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const raw = await callChatCompletions({
+        apiKey: options.apiKey,
+        baseUrl: options.baseUrl,
+        model: options.model,
+        maxTokens: 1200,
+        timeoutMs: 5_000,
+        temperature: attempt === 1 ? 0.25 : 0.1,
+        messages: buildWeeklyOrganizationMessages({
+          context: options.context,
+          suggestionLimit: options.suggestionLimit,
+          attempt
+        })
+      });
+      return parseWeeklyOrganizationSuggestions(raw);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
+    }
+  }
+
+  throw new ApiError(
+    502,
+    "INVALID_MODEL_OUTPUT",
+    `大模型返回内容无法整理成每周建议：${lastError?.message ?? "未知错误"}`
+  );
+}
+
+function buildWeeklyOrganizationContext(options: {
+  sharedRecords: V2SharedRecord[];
+  sharedMemories: V2MemoryCard[];
+  authorizedPrivateMemories: V2MemoryCard[];
+}): WeeklyOrganizationContextItem[] {
+  return [
+    ...options.authorizedPrivateMemories.slice(0, 5).map((memory) => ({
+      type: "authorizedPrivateMemory" as const,
+      title: memory.title,
+      content: memory.content,
+      tags: memory.tags
+    })),
+    ...options.sharedMemories.slice(0, 8).map((memory) => ({
+      type: "sharedMemory" as const,
+      title: memory.title,
+      content: memory.content,
+      tags: memory.tags
+    })),
+    ...options.sharedRecords.slice(0, 8).map((record) => ({
+      type: "sharedRecord" as const,
+      content: record.content
+    }))
+  ];
+}
+
+async function callChatCompletions(options: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  content?: string;
+  attempt?: number;
+  messages?: ReadonlyArray<{ role: string; content: string }>;
+  temperature?: number;
+  thinking?: "disabled";
+  maxTokens?: number;
+  timeoutMs?: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timeout = windowlessSetTimeout(() => controller.abort(), options.timeoutMs ?? 30_000);
+
+  try {
+    const result = await fetch(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${options.apiKey}`
+      },
+      body: JSON.stringify({
+        model: options.model,
+        thinking: options.thinking ? { type: options.thinking } : undefined,
+        temperature: options.temperature ?? (options.attempt === 1 ? 0.35 : 0.1),
+        max_tokens: options.maxTokens ?? 1200,
+        response_format: { type: "json_object" },
+        messages: options.messages ?? buildMessages(options.content ?? "", options.attempt ?? 1)
+      })
+    });
+
+    if (!result.ok) {
+      console.error("Model request failed", { status: result.status });
+      throw new ApiError(
+        502,
+        "MODEL_REQUEST_FAILED",
+        `大模型调用失败（HTTP ${result.status}），请检查模型名、额度或 API 地址。`
+      );
+    }
+
+    const completion = (await result.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = completion.choices?.[0]?.message?.content;
+
+    if (!content?.trim()) {
+      throw new ApiError(502, "EMPTY_MODEL_OUTPUT", "大模型没有返回可解析内容。");
+    }
+
+    return content;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new ApiError(504, "MODEL_TIMEOUT", "大模型响应超时，请稍后重试。");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function windowlessSetTimeout(callback: () => void, ms: number) {
+  return setTimeout(callback, ms);
+}
+
+function checkRateLimit(
+  counts: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  limit = 20
+): { ok: boolean } {
+  const now = Date.now();
+  const current = counts.get(key);
+
+  if (!current || current.resetAt <= now) {
+    counts.set(key, { count: 1, resetAt: now + 60_000 });
+    return { ok: true };
+  }
+
+  if (current.count >= limit) return { ok: false };
+  current.count += 1;
+  return { ok: true };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createApp().listen(port, "127.0.0.1", () => {
+    console.log(`API server listening on http://127.0.0.1:${port}`);
+    if (!process.env.AI_API_KEY) {
+      console.warn("AI_API_KEY is not configured. /api/organize-memory will return MISSING_API_KEY.");
+    }
+  });
+}

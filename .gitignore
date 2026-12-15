@@ -10,3 +10,7 @@ data
 !.env.example
 .DS_Store
 npm-debug.log*
+
+/supabase/.temp/
+/supabase/.branches/
+/supabase/functions/yuer/index.ts

@@ -12,6 +12,7 @@ export function PartnerSpaceSettings({
   inviteCode,
   recoveryToken,
   localSessionToken,
+  emailMode,
   status,
   error,
   onCreatorNameChange,
@@ -33,6 +34,7 @@ export function PartnerSpaceSettings({
   inviteCode: string;
   recoveryToken: string;
   localSessionToken?: string;
+  emailMode?: boolean;
   status: PartnerSpaceStatus;
   error: string | null;
   onCreatorNameChange: (name: string) => void;
@@ -89,7 +91,9 @@ export function PartnerSpaceSettings({
             <UserPlus size={16} />
             {status === "accepting" ? "加入中" : "用邀请码加入"}
           </button>
-          <div className="v2-recovery-box" aria-label="V2 本地会话恢复">
+          {emailMode ? (
+            <button type="button" className="ghost-button" disabled={isBusy} onClick={onLeaveLocalSession}>退出本设备</button>
+          ) : <div className="v2-recovery-box" aria-label="V2 本地会话恢复">
             <label>
               本地恢复码
               <input
@@ -109,7 +113,7 @@ export function PartnerSpaceSettings({
               {status === "recovering" ? "恢复中" : "恢复本设备会话"}
             </button>
             <small>本地 Beta 工具：恢复码只用于找回当前账号会话，不是正式登录密码。</small>
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="v2-space-state">
@@ -142,7 +146,7 @@ export function PartnerSpaceSettings({
               退出本设备
             </button>
           </div>
-          <p className="v2-local-session-note">退出只清除当前浏览器保存的账号会话，不会删除 V2 store 里的伴侣空间、共享记录或私密内容。</p>
+          <p className="v2-local-session-note">{emailMode ? "下次登录这个邮箱即可回到当前空间。" : "退出后可用恢复码回到当前空间。"}</p>
           {localSessionToken ? (
             <div className="v2-recovery-code" aria-label="V2 本地恢复码">
               <span>当前视角恢复码</span>

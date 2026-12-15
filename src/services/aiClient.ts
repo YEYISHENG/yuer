@@ -1,3 +1,4 @@
+import { apiFetch } from "./emailAuth";
 import type { CandidateMemory, SheetId } from "../domain";
 
 export type AiQuestionContextItem = {
@@ -30,7 +31,7 @@ export class AiClientError extends Error {
 }
 
 export async function organizeMemory(content: string): Promise<CandidateMemory[]> {
-  const response = await fetch("/api/organize-memory", {
+  const response = await apiFetch("/api/organize-memory", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -52,7 +53,7 @@ export async function organizeMemory(content: string): Promise<CandidateMemory[]
 }
 
 export async function askAi(question: string, context: AiQuestionContextItem[]): Promise<AiAnswer> {
-  const response = await fetch("/api/ask-ai", {
+  const response = await apiFetch("/api/ask-ai", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"

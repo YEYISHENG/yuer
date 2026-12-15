@@ -1,0 +1,9 @@
+project_id = "yuer"
+
+[auth]
+site_url = "https://yeyisheng.github.io/weixin-develop/"
+additional_redirect_urls = ["https://yeyisheng.github.io/weixin-develop/"]
+
+[functions.yuer]
+# 网关使用旧版 JWT 验证方式。函数内对每个请求调用 Auth 验证身份。
+verify_jwt = false

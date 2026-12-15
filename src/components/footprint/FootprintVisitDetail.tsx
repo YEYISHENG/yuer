@@ -6,7 +6,7 @@ import { FootprintCoverImage } from "./FootprintPlaceDetails";
 import { revisitLabels, type FootprintVisitEntry } from "./FootprintVisits";
 
 export function FootprintVisitDetail({
-  entry, address, category, placeUrl, mediaAssets, local, onBack, onOpenPlace, onEdit, onDelete
+  entry, address, category, placeUrl, mediaAssets, local, backLabel = "返回到访列表", onBack, onOpenPlace, onEdit, onDelete
 }: {
   entry: FootprintVisitEntry;
   address?: string;
@@ -14,6 +14,7 @@ export function FootprintVisitDetail({
   placeUrl?: string;
   mediaAssets: V2MediaAsset[];
   local: boolean;
+  backLabel?: string;
   onBack: () => void;
   onOpenPlace?: () => void;
   onEdit?: () => void;
@@ -49,7 +50,7 @@ export function FootprintVisitDetail({
   return (
     <section className="footprint-visit-detail-page" aria-label="到访详情">
       <div className="visit-detail-toolbar">
-        <button type="button" className="icon-button" aria-label="返回到访列表" onClick={onBack}><ArrowLeft size={18} /></button>
+        <button type="button" className="icon-button" aria-label={backLabel} onClick={onBack}><ArrowLeft size={18} /></button>
         {onEdit && entry.canDelete ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
       </div>
       {currentPhoto >= 0 ? (

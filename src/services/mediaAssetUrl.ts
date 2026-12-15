@@ -1,3 +1,4 @@
+import { apiFetch } from "./emailAuth";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { V2MediaAsset } from "../../shared/partnerSpaceContracts";
 
@@ -15,7 +16,7 @@ export function useV2MediaHref(asset?: V2MediaAsset): string | undefined {
     let href: string | undefined;
     void (async () => {
       try {
-        const response = await fetch(localUrl, {
+        const response = await apiFetch(localUrl, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal
         });

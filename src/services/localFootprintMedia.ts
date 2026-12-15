@@ -46,11 +46,21 @@ export async function loadLocalFootprintCover(id: string): Promise<Blob | null> 
   });
 }
 
-export async function deleteLocalFootprintCover(id: string): Promise<void> {
+export function deleteLocalFootprintCover(id: string): Promise<void> {
+  return removeLocalFootprintPhotos(id);
+}
+
+export function clearLocalFootprintPhotos(): Promise<void> {
+  return removeLocalFootprintPhotos();
+}
+
+async function removeLocalFootprintPhotos(id?: string): Promise<void> {
   const database = await openMediaDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(storeName, "readwrite");
-    transaction.objectStore(storeName).delete(id);
+    const photos = transaction.objectStore(storeName);
+    if (id) photos.delete(id);
+    else photos.clear();
     transaction.addEventListener("complete", () => resolve(), { once: true });
     transaction.addEventListener("error", () => reject(transaction.error ?? new Error("无法删除本地足迹照片。")), { once: true });
     transaction.addEventListener("abort", () => reject(transaction.error ?? new Error("本地足迹照片删除已取消。")), { once: true });

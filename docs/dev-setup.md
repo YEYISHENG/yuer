@@ -151,7 +151,7 @@ POST /api/v2/spaces/:spaceId/organization-jobs/weekly
 
 创建空间、生成邀请和读取空间内容均使用账号会话。会话入口见 [API 路由](../server/index.ts)，成员可见性由 [空间存储](../server/partnerSpace.ts) 判定。
 
-设置页的「导出我的数据」下载当前账号可见的内容。整库备份由服务管理员在主机上操作，命令见[整库备份与恢复](#整库备份与恢复)。
+设置页的「个人数据」导出当前成员可见的资料，ZIP 可选附上传照片。本机资料用「本机数据」独立备份和预览合并。格式见 [备份实现](../src/services/spaceBackup.ts)。双人空间迁移与整库恢复见[整库备份与恢复](#整库备份与恢复)。
 
 V2 每周整理任务通过 `POST /api/v2/spaces/:spaceId/organization-jobs/weekly` 手动触发，用来模拟后续真实周期性整理。当前实现会为当前成员生成个人整理建议，默认只读取双方共享记录和共享卡片，最多生成 3 条 `weekly` 来源建议，并按标题与内容做简单去重；不会读取私密草稿、TA 的个人整理建议箱或 TA 的私密内容。整理结果只进入当前成员的个人建议箱，用户保存为共享卡片前不会对 TA 可见。
 
@@ -211,6 +211,24 @@ npm run refresh:v2-trial-docs
 ```
 
 生成命令和输出位置见[试用材料](./v2-beta-trial-guide.md)。试用材料保存在 Git 忽略的本地目录。
+
+## 邮箱账号
+
+前端和 API 使用同一个 Supabase 项目的 URL 和发布密钥，变量见 [配置示例](../.env.example)。在 Supabase Auth 启用邮箱确认，并将实际网页入口（含项目子路径）加入 Redirect URLs。注册、登录和密码重置见 [EmailLogin](../src/components/EmailLogin.tsx)。服务端用已验证的用户 ID 关联空间，账号与本机恢复码分开使用。
+
+## 云端发布
+
+1. 将 Supabase CLI 链接到目标项目。新项目按文件名顺序应用[数据库迁移](../supabase/migrations/)，已有项目仅执行未应用脚本。核对[认证回调](../supabase/config.toml)与站点路径后执行 `supabase config diff` 和 `supabase config push`。
+2. 在仓库根目录运行 `npm ci && npm run build:edge && supabase functions deploy yuer --use-api`。[云函数入口](../server/edge.ts)负责认证和私有文件访问，[请求处理](../server/cloud.ts)复用现有空间规则。请勿在浏览器或 Pages 中配置服务端密钥。
+3. 按 [Pages 工作流](../.github/workflows/pages.yml) 的 vars 设置仓库变量，在 Settings → Pages 选择 GitHub Actions，手动运行工作流。邮箱投递范围取决于 [Auth 邮件服务](https://supabase.com/docs/guides/auth/auth-smtp)。本地记录不会随网页发布迁移。
+
+浏览器验收运行 `TEST_EMAIL_AUTH=1 npm run test:prototype -- tests/email-login.spec.ts`。
+
+## 私网网页试用
+
+在独立部署目录配置试用端口 `API_PORT` 和独立的 `V2_STORE_FILE`、`V2_MEDIA_UPLOAD_DIR`。使用 `npm run build` 构建，再运行 `npm start`，并通过 Tailscale Serve 转发同址提供的网页与 API。进程配置见[启动入口](../server/webTrial.ts)。
+
+也可以用受客户端信任的 HTTPS 证书直接监听私网地址。设置 `WEIXIN_WEB_LOCAL_HTTP_PORT` 后，服务器浏览器可用仅监听回环地址的本机入口。两个入口共用同一服务和数据。共享位置验收步骤见[双人试用指南](./v2-beta-trial-guide.md)。
 
 ## 构建检查
 

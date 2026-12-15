@@ -153,7 +153,17 @@ export type V3CreateFootprintVisit = V3FootprintVisitWrite & {
   confirmShared: true;
 };
 
+export type RecordComment = {
+  id: string;
+  recordId: string;
+  authorId: string;
+  authorLabel: string;
+  content: string;
+  createdAt: string;
+};
+
 export type V2SharedRecord = {
+  comments?: RecordComment[];
   id: string;
   spaceId: string;
   authorId: string;
@@ -355,10 +365,14 @@ export type V3FootprintVisitNote = {
   updatedAt: string;
 };
 
+export const footprintWishlistPriorities = ["want", "must"] as const;
+export type FootprintWishlistPriority = (typeof footprintWishlistPriorities)[number];
+
 export type V3FootprintFavorite = {
   id: string;
   spaceId: string;
   memberId: string;
+  wishlistPriority?: FootprintWishlistPriority;
   placeId: string;
   name: string;
   address: string;
@@ -375,6 +389,8 @@ export type V3FootprintFavorite = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type FootprintFavoritePlace = Omit<V3FootprintFavorite, "id" | "spaceId" | "memberId" | "createdAt" | "updatedAt">;
 
 export type V3FootprintArea = {
   id: string;

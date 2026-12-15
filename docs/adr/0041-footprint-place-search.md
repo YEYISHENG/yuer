@@ -18,12 +18,12 @@
 
 记录人可从到访详情编辑或确认删除。编辑保留同一条记录及其地点关联。共享到访删除后从双方的到访历史和共享记录中移除，清理专属照片并解除来源关联。
 
-一次出行可以包含跨日期的到访。到访未填写出行名时，「按出行」按日期归组。地点数按地点去重，平均评分只统计已评分到访。分组与排序见 [到访回看实现](../../src/services/footprintVisitReview.ts)。
+一次出行可以包含跨日期的到访。到访未填写出行名时，「按出行」按日期归组。地点数按地点去重，平均评分只统计已评分到访。想去清单可直接打开到访表单。回顾只读取当前空间真实到访，分组、排序和统计见 [到访回看实现](../../src/services/footprintVisitReview.ts)。
 
 ## 代码索引
 
 - 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`。
-- POI 收藏以空间、成员和 POI ID 唯一，服务端接口、成员过滤和备份校验位于 `server/partnerSpace.ts` 与 `server/v3JourneyHttp.ts`。
+- 私人收藏以成员和地点唯一。想去清单以空间和地点唯一，两位成员共用，状态及权限见 [地点收藏契约](../../shared/partnerSpaceContracts.ts) 与 [空间存储](../../server/partnerSpace.ts)。
 - 本地 Demo 的照片 Blob 持久化位于 `src/services/localFootprintMedia.ts`；服务端照片复用 V2 媒体上传接口。
 - 地图交互和地点详情状态位于 `FootprintBaiduMap` / `FootprintView`，文件为 `src/App.tsx`；地点详情和已点亮区域编辑弹窗位于 `src/components/footprint/FootprintPlaceDetails.tsx`。
 - 地点纪念坐标系位于 `shared/partnerSpaceContracts.ts`。

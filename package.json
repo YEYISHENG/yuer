@@ -1,7 +1,7 @@
 {
   "name": "weixin-ext",
   "private": true,
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "type": "module",
   "scripts": {
     "prepare:https": "tsx scripts/prepare-dev-https.ts",
@@ -10,6 +10,7 @@
     "dev:tunnel-proxy": "tsx scripts/dev-tunnel-proxy.ts",
     "dev:all": "concurrently -n web,api -c cyan,magenta \"npm:dev\" \"npm:dev:api\"",
     "build": "tsc -b && vite build",
+    "start": "tsx server/webTrial.ts",
     "backup": "tsx scripts/partner-space-backup.ts",
     "check:v2-beta": "tsx scripts/check-v2-beta-readiness.ts",
     "check:v2-trial": "tsx scripts/check-v2-beta-readiness.ts --trial",
@@ -21,17 +22,21 @@
     "generate:v2-trial-retro": "tsx scripts/generate-v2-trial-retro.ts",
     "capture:v2-visual": "tsx scripts/capture-v2-visual-audit.ts",
     "eval:ai": "tsx scripts/evaluate-ai-memory.ts",
-    "test:server": "tsx --test server/aiMemory.test.ts server/partnerSpace.test.ts server/footprintLocation.test.ts server/todayInspirationProvider.test.ts server/v3JourneyStore.test.ts src/services/baiduMapSdk.test.ts src/services/footprintLocation.test.ts src/services/footprintMapProvider.test.ts src/services/partnerSpaceClient.test.ts src/services/v3JourneyFlow.test.ts",
+    "test:server": "tsx --test server/cloud.test.ts server/aiMemory.test.ts server/partnerSpace.test.ts server/footprintLocation.test.ts server/todayInspirationProvider.test.ts server/v3JourneyStore.test.ts server/webTrial.test.ts server/emailAuth.test.ts src/services/baiduMapSdk.test.ts src/services/footprintLocation.test.ts src/services/footprintMapProvider.test.ts src/services/partnerSpaceClient.test.ts src/services/v3JourneyFlow.test.ts",
     "test:prototype": "playwright test",
     "test:all": "npm run build && npm run test:server && npm run test:prototype",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "build:edge": "node scripts/build-edge.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.2.9",
+    "@supabase/supabase-js": "^2.120.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.3.0",
+    "fflate": "^0.8.4",
     "leaflet": "^1.9.4",
+    "light-my-request": "6.6.0",
     "lucide-react": "^0.561.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
@@ -47,6 +52,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.2",
     "concurrently": "^9.2.1",
+    "esbuild": "^0.28.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"

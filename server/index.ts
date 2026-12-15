@@ -94,9 +94,18 @@ const defaultV2MediaUploadConfig = {
 const organizeRequestCounts = new Map<string, { count: number; resetAt: number }>();
 const aiQuestionRequestCounts = new Map<string, { count: number; resetAt: number }>();
 
+export interface MediaFiles {
+  write(name: string, data: Buffer, mimeType: string): Promise<void>;
+  read(name: string): Promise<Buffer>;
+  remove(name: string): Promise<void>;
+}
+
 export function createApp(
   options: {
     partnerSpaceStore?: InMemoryPartnerSpaceStore;
+    webRoot?: string;
+    files?: MediaFiles;
+    verifyUser?: (token: string) => Promise<string | null>;
     mediaUpload?: {
       directory?: string;
       directoryConfigured?: boolean;
@@ -111,23 +120,51 @@ export function createApp(
     ...options.mediaUpload
   };
 
+  const files: MediaFiles = options.files ?? {
+    async write(name, data) {
+      await mkdir(mediaUploadConfig.directory, { recursive: true });
+      await writeFile(join(mediaUploadConfig.directory, name), data);
+    },
+    read: name => readFile(join(mediaUploadConfig.directory, name)),
+    remove: name => rm(join(mediaUploadConfig.directory, name), { force: true })
+  };
+
   async function removeUploadedMediaFile(mediaAsset: V2MediaAsset) {
     const { filename } = mediaAsset;
     if (mediaAsset.storage !== "local" || !filename) return;
     if (basename(filename) !== filename || filename === "." || filename === "..") throw new Error("媒体文件名无效。");
-    await rm(join(mediaUploadConfig.directory, filename), { force: true });
+    await files.remove(filename);
   }
 
   app.use(cors());
   app.use(express.json({ limit: "5mb" }));
+
+  const verifyUser = options.verifyUser ?? supabaseVerifier();
+  if (verifyUser) {
+    app.use("/api", async (request, response, next) => {
+      if (request.path === "/health") return next();
+      const token = getBearerToken(request);
+      try {
+        const id = token && await verifyUser(token);
+        if (!id) {
+          response.status(401).json({ code: "SESSION_NOT_FOUND", message: "请使用邮箱重新登录。" });
+          return;
+        }
+        verifiedUsers.set(request, id);
+        next();
+      } catch {
+        response.status(503).json({ code: "AUTH_UNAVAILABLE", message: "登录服务暂时不可用，请稍后重试。" });
+      }
+    });
+  }
 
   app.get("/api/health", (_request, response) => {
     response.json({
       ok: true,
       aiConfigured: Boolean(process.env.AI_API_KEY),
       model: process.env.AI_MODEL ?? "gpt-4.1-mini",
-      v2Store: buildStoreStatus(partnerSpaceStore),
-      v2MediaUpload: buildMediaUploadStatus(mediaUploadConfig)
+      ...(!verifyUser && { v2Store: buildStoreStatus(partnerSpaceStore) }),
+      v2MediaUpload: verifyUser ? { maxBytes: mediaUploadConfig.maxBytes } : buildMediaUploadStatus(mediaUploadConfig)
     });
   });
 
@@ -141,12 +178,16 @@ export function createApp(
       return;
     }
 
-    response.status(201).json(partnerSpaceStore.createAccount(parsed.data));
+    if (verifiedUsers.has(request)) {
+      response.status(201).json(requestSession(request, partnerSpaceStore, parsed.data.displayName));
+    } else {
+      response.status(201).json(partnerSpaceStore.createAccount(parsed.data));
+    }
   });
 
   app.get("/api/v2/session", (request, response) => {
     try {
-      response.json(partnerSpaceStore.getSession(requireBearerToken(request)));
+      response.json(requestSession(request, partnerSpaceStore));
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
@@ -163,7 +204,7 @@ export function createApp(
     }
 
     try {
-      const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+      const { account } = requestSession(request, partnerSpaceStore);
       const space = partnerSpaceStore.createSpace({
         creatorName: account.displayName,
         spaceName: parsed.data.spaceName,
@@ -223,7 +264,7 @@ export function createApp(
     }
 
     try {
-      const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+      const { account } = requestSession(request, partnerSpaceStore);
       response.status(200).json(
         partnerSpaceStore.acceptInvitation({
           code: parsed.data.code,
@@ -401,10 +442,9 @@ export function createApp(
         return;
       }
 
-      await mkdir(mediaUploadConfig.directory, { recursive: true });
       const mediaAssetId = crypto.randomUUID();
       const storedFilename = `${mediaAssetId}${safeFileExtension(parsed.data.filename, parsed.data.mimeType)}`;
-      await writeFile(join(mediaUploadConfig.directory, storedFilename), fileBuffer);
+      await files.write(storedFilename, fileBuffer, parsed.data.mimeType);
 
       const mediaAsset = partnerSpaceStore.createMediaAsset({
         id: mediaAssetId,
@@ -441,7 +481,7 @@ export function createApp(
         return;
       }
 
-      const file = await readFile(join(mediaUploadConfig.directory, mediaAsset.filename));
+      const file = await files.read(mediaAsset.filename);
       response.setHeader("Content-Type", mediaAsset.mimeType ?? "application/octet-stream");
       response.setHeader("Cache-Control", "private, no-store");
       response.send(file);
@@ -635,6 +675,21 @@ export function createApp(
           noticeId: request.params.noticeId
         })
       });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/records/:recordId/comments", (request, response) => {
+    const parsed = z.string().trim().min(1).max(2000).safeParse(request.body?.content);
+    if (!parsed.success) {
+      response.status(400).json({ code: "INVALID_INPUT", message: "留言需要 1 到 2000 个字。" });
+      return;
+    }
+    try {
+      const { spaceId, recordId } = request.params;
+      const member = resolveMemberId(request, partnerSpaceStore, spaceId);
+      response.status(201).json({ record: partnerSpaceStore.addRecordComment(spaceId, member, recordId, parsed.data) });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
@@ -1072,6 +1127,19 @@ export function createApp(
     }
   });
 
+  if (options.webRoot) {
+    app.use("/api", (_request, response) => {
+      response.status(404).json({ code: "API_NOT_FOUND", message: "接口不存在。" });
+    });
+    app.use(express.static(options.webRoot, {
+      setHeaders(response, filePath) {
+        if (["index.html", "sw.js", "manifest.webmanifest"].includes(basename(filePath))) {
+          response.setHeader("Cache-Control", "no-cache");
+        }
+      }
+    }));
+  }
+
   return app;
 }
 
@@ -1112,12 +1180,44 @@ function handlePartnerSpaceError(error: unknown, response: express.Response) {
   });
 }
 
+const verifiedUsers = new WeakMap<express.Request, string>();
+
+function supabaseVerifier() {
+  const url = process.env.VITE_SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!url && !key) return undefined;
+  if (!url || !key || !key.startsWith("sb_publishable_")) throw new Error("请检查 Supabase 认证配置。");
+  return async (token: string) => {
+    const response = await fetch(new URL("/auth/v1/user", url), {
+      headers: { apikey: key, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) throw new Error("Supabase 认证暂不可用");
+    const user = z.object({ id: z.uuid(), email_confirmed_at: z.string().nullish() }).parse(await response.json());
+    return user.email_confirmed_at ? user.id : null;
+  };
+}
+
+function requestSession(request: express.Request, store: InMemoryPartnerSpaceStore, displayName?: string) {
+  const token = requireBearerToken(request);
+  const id = verifiedUsers.get(request);
+  if (!id) return store.getSession(token);
+  const account = store.getVerifiedAccount(id, displayName);
+  // 首次登录尚未创建空间，称呼由用户在创建或加入时填写。
+  return {
+    account: account ?? { id, displayName: "", createdAt: "" },
+    session: { token: "", accountId: id, createdAt: account?.createdAt ?? "" },
+    spaces: store.getSpacesForAccount(id)
+  };
+}
+
 function resolveMemberId(
   request: express.Request,
   partnerSpaceStore: InMemoryPartnerSpaceStore,
   spaceId: string
 ): string {
-  const { account } = partnerSpaceStore.getSession(requireBearerToken(request));
+  const { account } = requestSession(request, partnerSpaceStore);
   return partnerSpaceStore.getMemberIdForAccount(spaceId, account.id);
 }
 

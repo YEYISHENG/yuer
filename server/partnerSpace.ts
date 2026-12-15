@@ -9,6 +9,7 @@ import {
 import {
   footprintRevisitValues,
   footprintVisitPhotoLimit,
+  footprintWishlistPriorities,
   v2MemoryVisibilityValues,
   v2ProposalKindValues,
   legacyProposalStatusValues,
@@ -61,6 +62,7 @@ import type {
   V3FootprintAreaSource,
   V3FootprintAreaVisibility,
   V3FootprintFavorite,
+  FootprintFavoritePlace,
   V3FootprintCoordinateSystem,
   V3FootprintLocationState,
   V3FootprintMode,
@@ -326,6 +328,7 @@ function isExternalHttpUrl(value: string): boolean {
 const externalHttpUrlSchema = z.string().trim().url().refine(isExternalHttpUrl, "地点详情链接必须使用 HTTP 或 HTTPS。");
 
 export const saveFootprintFavoriteSchema = z.object({
+  wishlistPriority: z.enum(footprintWishlistPriorities).optional(),
   placeId: z.string().trim().min(1).max(160),
   name: z.string().trim().min(1).max(120),
   address: z.string().trim().max(500),
@@ -511,6 +514,10 @@ const memoryCardSchema = z.object({
 });
 
 const sharedRecordSchema = z.object({
+  comments: z.array(z.object({
+    id: z.string(), recordId: z.string(), authorId: z.string(), authorLabel: z.string(),
+    content: z.string().trim().min(1).max(2000), createdAt: z.string()
+  })).optional(),
   id: z.string().trim().min(1),
   spaceId: z.string().trim().min(1),
   authorId: z.string().trim().min(1),
@@ -699,23 +706,10 @@ const footprintAreaSchema = z.object({
   updatedAt: z.string().trim().min(1)
 });
 
-const footprintFavoriteSchema = z.object({
+const footprintFavoriteSchema = saveFootprintFavoriteSchema.extend({
   id: z.string().trim().min(1),
   spaceId: z.string().trim().min(1),
   memberId: z.string().trim().min(1),
-  placeId: z.string().trim().min(1).max(160),
-  name: z.string().trim().min(1).max(120),
-  address: z.string().max(500),
-  city: z.string().max(80),
-  category: z.string().max(80).optional(),
-  phoneNumber: z.string().max(80).optional(),
-  detailUrl: externalHttpUrlSchema.optional(),
-  representativeImageUrl: externalHttpUrlSchema.optional(),
-  center: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    coordinateSystem: z.literal("bd09")
-  }),
   createdAt: z.string().trim().min(1),
   updatedAt: z.string().trim().min(1)
 });
@@ -791,7 +785,7 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
   reportDuplicateIds("足迹收藏", (snapshot.footprintFavorites ?? []).map((favorite) => favorite.id), issues);
   reportDuplicateIds(
     "成员地点收藏",
-    (snapshot.footprintFavorites ?? []).map((favorite) => `${favorite.spaceId}:${favorite.memberId}:${favorite.placeId}`),
+    (snapshot.footprintFavorites ?? []).map((favorite) => footprintFavoriteKey(favorite)),
     issues
   );
 
@@ -1280,6 +1274,21 @@ export class InMemoryPartnerSpaceStore {
     };
   }
 
+  getVerifiedAccount(accountId: string, displayName?: string) {
+    let account = this.accounts.get(accountId);
+    if (!account && displayName) {
+      account = { id: accountId, displayName, createdAt: new Date().toISOString() };
+      this.accounts.set(accountId, account);
+      try {
+        this.afterMutation();
+      } catch (error) {
+        this.accounts.delete(accountId);
+        throw error;
+      }
+    }
+    return account ? { ...account } : undefined;
+  }
+
   getSession(token: string): { account: V2Account; session: V2Session; spaces: V2PartnerSpace[] } {
     const session = this.sessions.get(token);
     if (!session) {
@@ -1658,6 +1667,24 @@ export class InMemoryPartnerSpaceStore {
     this.deleteSharedMemory(memory);
     this.afterMutation();
     return null;
+  }
+
+  addRecordComment(spaceId: string, memberId: string, recordId: string, content: string): V2SharedRecord {
+    const member = this.requireMember(spaceId, memberId);
+    const record = this.records.get(recordId);
+    if (!record || record.spaceId !== spaceId) throw new PartnerSpaceError("FORBIDDEN", "无法访问这条记录。");
+    const updated = { ...record, comments: [...(record.comments ?? []), {
+      id: crypto.randomUUID(), recordId, authorId: member.id, authorLabel: member.displayName,
+      content, createdAt: new Date().toISOString()
+    }] };
+    this.records.set(recordId, updated);
+    try {
+      this.afterMutation();
+    } catch (error) {
+      this.records.set(recordId, record);
+      throw error;
+    }
+    return cloneRecord(updated);
   }
 
   publishDraft(options: { spaceId: string; memberId: string; draftId: string; memoryCardIds: string[] }): {
@@ -2325,54 +2352,50 @@ export class InMemoryPartnerSpaceStore {
     return cloneFootprintLocationState(location);
   }
 
-  saveFootprintFavorite(options: {
-    spaceId: string;
-    memberId: string;
-    placeId: string;
-    name: string;
-    address: string;
-    city: string;
-    category?: string;
-    phoneNumber?: string;
-    detailUrl?: string;
-    representativeImageUrl?: string;
-    center: { lat: number; lng: number; coordinateSystem: "bd09" };
-  }): { footprintFavorite: V3FootprintFavorite; created: boolean } {
+  saveFootprintFavorite(options: FootprintFavoritePlace & { spaceId: string; memberId: string }): {
+    footprintFavorite: V3FootprintFavorite; created: boolean;
+  } {
     this.requireMember(options.spaceId, options.memberId);
-    const key = footprintFavoriteKey(options.spaceId, options.memberId, options.placeId);
+    const key = footprintFavoriteKey(options);
     const existing = this.footprintFavorites.get(key);
     const now = new Date().toISOString();
     const favorite: V3FootprintFavorite = {
+      ...options,
       id: existing?.id ?? crypto.randomUUID(),
-      spaceId: options.spaceId,
-      memberId: options.memberId,
-      placeId: options.placeId,
+      memberId: existing?.memberId ?? options.memberId,
       name: options.name.trim(),
       address: options.address.trim(),
       city: options.city.trim(),
-      category: options.category?.trim() || undefined,
-      phoneNumber: options.phoneNumber?.trim() || undefined,
-      detailUrl: options.detailUrl?.trim() || undefined,
-      representativeImageUrl: options.representativeImageUrl?.trim() || undefined,
-      center: { ...options.center, coordinateSystem: "bd09" },
+      center: { ...options.center },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     };
     this.footprintFavorites.set(key, favorite);
-    this.afterMutation();
+    try {
+      this.afterMutation();
+    } catch (error) {
+      if (existing) this.footprintFavorites.set(key, existing);
+      else this.footprintFavorites.delete(key);
+      throw error;
+    }
     return { footprintFavorite: cloneFootprintFavorite(favorite), created: !existing };
   }
 
   removeFootprintFavorite(options: { spaceId: string; memberId: string; favoriteId: string }): void {
     this.requireMember(options.spaceId, options.memberId);
-    const favoriteKey = Array.from(this.footprintFavorites.entries()).find(
-      ([, favorite]) => favorite.id === options.favoriteId && favorite.spaceId === options.spaceId && favorite.memberId === options.memberId
-    )?.[0];
-    if (!favoriteKey) {
-      throw new PartnerSpaceError("FOOTPRINT_FAVORITE_NOT_FOUND", "收藏地点不存在或不可访问。");
+    const match = Array.from(this.footprintFavorites.entries()).find(
+      ([, favorite]) => favorite.id === options.favoriteId && favorite.spaceId === options.spaceId &&
+        (favorite.wishlistPriority || favorite.memberId === options.memberId)
+    );
+    if (!match) throw new PartnerSpaceError("FOOTPRINT_FAVORITE_NOT_FOUND", "收藏地点不存在或不可访问。");
+    const [key, favorite] = match;
+    this.footprintFavorites.delete(key);
+    try {
+      this.afterMutation();
+    } catch (error) {
+      this.footprintFavorites.set(key, favorite);
+      throw error;
     }
-    this.footprintFavorites.delete(favoriteKey);
-    this.afterMutation();
   }
 
   createFootprintArea(options: {
@@ -3074,7 +3097,7 @@ export class InMemoryPartnerSpaceStore {
         .sort(sortByUpdatedAt)
         .map(cloneFootprintArea),
       footprintFavorites: Array.from(this.footprintFavorites.values())
-        .filter((favorite) => favorite.spaceId === spaceId && favorite.memberId === memberId)
+        .filter((favorite) => favorite.spaceId === spaceId && (favorite.wishlistPriority || favorite.memberId === memberId))
         .sort(sortByUpdatedAt)
         .map(cloneFootprintFavorite)
     };
@@ -3202,7 +3225,7 @@ export class InMemoryPartnerSpaceStore {
     );
     this.footprintAreas = new Map((snapshot.footprintAreas ?? []).map((area) => [area.id, cloneFootprintArea(area)]));
     this.footprintFavorites = new Map(
-      (snapshot.footprintFavorites ?? []).map((favorite) => [footprintFavoriteKey(favorite.spaceId, favorite.memberId, favorite.placeId), cloneFootprintFavorite(favorite)])
+      (snapshot.footprintFavorites ?? []).map((favorite) => [footprintFavoriteKey(favorite), cloneFootprintFavorite(favorite)])
     );
     this.afterMutation();
   }
@@ -3742,6 +3765,7 @@ function cloneDraft(draft: V2Draft): V2Draft {
 function cloneRecord(record: V2SharedRecord): V2SharedRecord {
   return {
     ...record,
+    ...(record.comments && { comments: record.comments.map(comment => ({ ...comment })) }),
     visit: record.visit ? { ...record.visit, tags: record.visit.tags ? [...record.visit.tags] : undefined } : undefined,
     memoryCardIds: [...record.memoryCardIds],
     mediaAssetIds: [...record.mediaAssetIds]
@@ -3811,6 +3835,6 @@ function footprintLocationKey(spaceId: string, memberId: string): string {
   return `${spaceId}:${memberId}`;
 }
 
-function footprintFavoriteKey(spaceId: string, memberId: string, placeId: string): string {
-  return `${spaceId}:${memberId}:${placeId}`;
+function footprintFavoriteKey({ spaceId, memberId, placeId, wishlistPriority }: Pick<V3FootprintFavorite, "spaceId" | "memberId" | "placeId" | "wishlistPriority">): string {
+  return JSON.stringify([spaceId, wishlistPriority ? null : memberId, placeId]);
 }

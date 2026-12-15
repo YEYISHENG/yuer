@@ -16,23 +16,23 @@ import type {
   TodayInspiration
 } from "../domain";
 import { normalizeProposalStatus, type V3FootprintCoordinateSystem } from "../../shared/partnerSpaceContracts";
-import { initialSpaceData } from "../seed";
+import { removeUntouchedLegacyExamples } from "../legacyExamples";
 
 export const STORAGE_KEY = "shared-memory-space:v1";
 
-export function loadSpaceData(): SpaceData {
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) return normalizeSpaceData(initialSpaceData);
+export function loadSpaceData(protectedRecordIds: readonly string[] = [], userId?: string): SpaceData {
+  const raw = window.localStorage.getItem(userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY);
+  if (!raw) return normalizeSpaceData({});
 
   try {
-    return normalizeSpaceData(JSON.parse(raw) as Partial<SpaceData>);
+    return removeUntouchedLegacyExamples(normalizeSpaceData(JSON.parse(raw) as Partial<SpaceData>), protectedRecordIds);
   } catch {
-    return normalizeSpaceData(initialSpaceData);
+    return normalizeSpaceData({});
   }
 }
 
-export function saveSpaceData(data: SpaceData): void {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+export function saveSpaceData(data: SpaceData, userId?: string): void {
+  window.localStorage.setItem(userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY, JSON.stringify(data));
 }
 
 export function replaceSpaceData(data: SpaceData): SpaceData {
@@ -254,8 +254,8 @@ function normalizeSpaceData(data: Partial<SpaceData>): SpaceData {
       : [],
     inspirations: Array.isArray(data.inspirations)
       ? data.inspirations.filter((item) => !/^inspiration-[123]$/.test(item.id)).map(normalizeInspiration)
-      : initialSpaceData.inspirations,
-    footprintAreas: Array.isArray(data.footprintAreas) ? data.footprintAreas.map(normalizeFootprintArea) : initialSpaceData.footprintAreas,
+      : [],
+    footprintAreas: Array.isArray(data.footprintAreas) ? data.footprintAreas.map(normalizeFootprintArea) : [],
     footprintFavorites: Array.isArray(data.footprintFavorites) ? data.footprintFavorites : []
   };
 }

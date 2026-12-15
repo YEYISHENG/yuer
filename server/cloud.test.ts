@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cloudHandler, type CloudState } from "./cloud.js";
+
+test("已验证的用户换请求恢复空间，冲突后重读，未登录请求不能访问数据库", async () => {
+  const id = crypto.randomUUID();
+  let state: CloudState = { revision: 0, snapshot: null };
+  let reads = 0;
+  let writes = 0;
+  const handle = cloudHandler({
+    files: { read: assert.fail, write: assert.fail, remove: assert.fail },
+    async authenticate(token) { return token === "a" ? id : null; },
+    async load(user) {
+      assert.equal(user, id);
+      reads++;
+      return structuredClone(state);
+    },
+    async commit(user, revision, snapshot) {
+      assert.equal(user, id);
+      assert.equal(snapshot.sessions.length, 0);
+      if (++writes === 2) return false;
+      state = { revision: revision + 1, snapshot };
+      return true;
+    }
+  });
+  const call = (path: string, body?: object, token = "a") => handle(new Request("https://example.org/yuer/api/v2/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: body && JSON.stringify(body)
+  }));
+  assert.equal((await call("session", undefined, "invalid")).status, 401);
+  assert.equal(reads, 0);
+  const health = await (await handle(new Request("https://example.org/yuer/api/health", { headers: { authorization: "Bearer a" } }))).json() as object;
+  assert.ok(!("v2Store" in health));
+  assert.equal(reads, 0);
+  assert.equal((await call("accounts", { displayName: "甲" })).status, 201);
+  assert.equal((await call("spaces", { spaceName: "周末" })).status, 201);
+  assert.equal(writes, 3);
+  const data = await (await call("session")).json() as { spaces: { members: { accountId: string }[] }[] };
+  assert.equal(data.spaces[0].members[0].accountId, id);
+  assert.equal(writes, 3);
+});
+
+test("上传冲突只保留已提交的照片，重新读取字节相同，删除后清理对象", async () => {
+  const id = crypto.randomUUID();
+  const objects = new Map<string, Buffer>();
+  let state: CloudState = { revision: 0, snapshot: null };
+  let conflict = true;
+  let retryRemoval = true;
+  const handle = cloudHandler({
+    authenticate: async () => id,
+    load: async () => state,
+    async commit(_, revision, snapshot) {
+      if (snapshot.mediaAssets.length && conflict) {
+        conflict = false;
+        return false;
+      }
+      state = { revision: revision + 1, snapshot };
+      if (snapshot.mediaAssets.length) throw new Error("lost commit response");
+      return true;
+    },
+    files: {
+      async write(name, data) { objects.set(name, data); },
+      async read(name) { return objects.get(name)!; },
+      async remove(name) {
+        if (retryRemoval) { retryRemoval = false; throw new Error("temporary storage outage"); }
+        objects.delete(name);
+      }
+    }
+  });
+  const call = (path: string, data?: object, method = data ? "POST" : "GET") =>
+    handle(new Request("https://example.org/yuer/api/v2/" + path, {
+      method, headers: { Authorization: "Bearer a" }, body: data && JSON.stringify(data)
+    }));
+  await call("accounts", { displayName: "乙" });
+  const { space } = await (await call("spaces", {})).json() as { space: { id: string } };
+  const path = "spaces/" + space.id + "/media-assets/";
+  const result = await call(path + "upload", {
+    kind: "image", filename: "photo.png", mimeType: "image/png", dataBase64: "AAEC/w=="
+  });
+  assert.equal(result.status, 201);
+  assert.equal(objects.size, 1);
+  const { mediaAsset } = await result.json() as { mediaAsset: { id: string } };
+  const file = await call(path + mediaAsset.id + "/file");
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([0, 1, 2, 255]));
+  assert.equal((await call(path + mediaAsset.id, undefined, "DELETE")).status, 204);
+  assert.equal(objects.size, 0);
+});

@@ -1,5 +1,5 @@
-import type { InspirationEvidence, V2ProposalStatus, V3FootprintVisit } from "../shared/partnerSpaceContracts";
-import type { V3FootprintCoordinateSystem, V3FootprintVisitNote } from "../shared/partnerSpaceContracts";
+import type { InspirationEvidence, V2ProposalStatus, V2SheetId, V3FootprintVisit } from "../shared/partnerSpaceContracts";
+import type { FootprintFavoritePlace, V3FootprintCoordinateSystem, V3FootprintVisitNote } from "../shared/partnerSpaceContracts";
 
 export type Actor = "me" | "partner";
 
@@ -7,7 +7,7 @@ export type ProposalKind = "main" | "side" | "dlc";
 
 export type ProposalStatus = V2ProposalStatus;
 
-export type SheetId = "preferences" | "plans" | "anniversaries" | "insideJokes";
+export type SheetId = V2SheetId;
 
 export type MemoryVisibility = "private" | "shared";
 
@@ -59,17 +59,8 @@ export type FootprintArea = {
   relatedMemoryId?: string;
 };
 
-export type FootprintFavorite = {
+export type FootprintFavorite = FootprintFavoritePlace & {
   id: string;
-  placeId: string;
-  name: string;
-  address: string;
-  city: string;
-  category?: string;
-  phoneNumber?: string;
-  detailUrl?: string;
-  representativeImageUrl?: string;
-  center: { lat: number; lng: number; coordinateSystem: "bd09" };
   createdBy: Actor;
   createdAt: string;
 };
@@ -81,6 +72,8 @@ export type Draft = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type { RecordComment } from "../shared/partnerSpaceContracts";
 
 export type SharedRecord = {
   id: string;

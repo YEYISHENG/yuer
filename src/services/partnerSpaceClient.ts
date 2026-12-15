@@ -1,3 +1,4 @@
+import { apiFetch } from "./emailAuth";
 import type { InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
 import type {
   V2Account,
@@ -30,6 +31,7 @@ import type {
   V3FootprintAreaSource,
   V3FootprintAreaVisibility,
   V3FootprintCoordinateSystem,
+  FootprintFavoritePlace,
   V3FootprintFavorite,
   V3FootprintLocationState,
   V3FootprintMode,
@@ -548,6 +550,14 @@ export async function dismissV2SharedCardNotice(
   return response.notice;
 }
 
+export async function postRecordComment(spaceId: string, recordId: string, content: string, sessionToken: string) {
+  const { record } = await requestJson<{ record: V2SharedRecord }>(
+    `/api/v2/spaces/${spaceId}/records/${encodeURIComponent(recordId)}/comments`,
+    { method: "POST", headers: authHeaders(sessionToken), body: JSON.stringify({ content }) }
+  );
+  return record;
+}
+
 export async function publishV2Draft(
   spaceId: string,
   draftId: string,
@@ -901,9 +911,7 @@ export async function createV3FootprintArea(
 
 export async function saveV3FootprintFavorite(
   spaceId: string,
-  place: Pick<V3FootprintFavorite,
-    "placeId" | "name" | "address" | "city" | "category" | "phoneNumber" | "detailUrl" | "representativeImageUrl" | "center"
-  >,
+  place: FootprintFavoritePlace,
   sessionToken?: string
 ): Promise<V3FootprintFavorite> {
   const response = await requestJson<SaveFootprintFavoriteResponse>(`/api/v2/spaces/${spaceId}/footprint-favorites`, {
@@ -1134,7 +1142,7 @@ function authHeaders(sessionToken?: string): Record<string, string> {
 }
 
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...init,
     headers: {
       "content-type": "application/json",

@@ -156,3 +156,34 @@ function identifyVisitRegion(place: FootprintVisitPlace | undefined): string {
   const district = address.match(/^[\p{Script=Han}]{1,8}?(?:自治县|自治旗|新区|区|县|旗)/u)?.[0];
   return district ? (city ? `${city} · ${district}` : district) : city || "未标区域";
 }
+
+export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
+  entries: readonly Entry[], places: readonly FootprintVisitPlace[], today = new Date()
+) {
+  const { groups, ...totals } = reviewFootprintVisits(entries, places, "month", "recent");
+  const counts = new Map(groups.map((group) => [group.key, group.entries.length]));
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const month = new Date(Date.UTC(today.getFullYear(), today.getMonth() - 11 + index, 1));
+    const key = month.toISOString().slice(0, 7);
+    return { key, label: monthFormat.format(month), count: counts.get(key) ?? 0 };
+  });
+  const topGroups = (grouping: "region" | "category") => reviewFootprintVisits(entries, places, grouping, "recent")
+    .groups.filter(({ key }) => key !== "未标区域" && key !== "未分类")
+    .sort((left, right) => right.entries.length - left.entries.length || left.label.localeCompare(right.label, "zh-CN"))
+    .slice(0, 5)
+    .map(({ label, entries: grouped }) => ({ label, count: grouped.length }));
+  const prices = entries.flatMap(({ visit }) => visit.pricePerPerson === undefined ? [] : [visit.pricePerPerson]);
+  const registeredPlaces = new Map(places.map(({ id, placeId }) => [id, placeId ?? id]));
+  const rankedPlaces = new Set<string>();
+  const bestRated = [...entries].sort((left, right) => compareVisits(left, right, "rating")).filter(({ visit }) => {
+    const place = visit.footprintAreaId ? registeredPlaces.get(visit.footprintAreaId) ?? visit.footprintAreaId : visit.placeName;
+    if (visit.rating === undefined || rankedPlaces.has(place)) return false;
+    rankedPlaces.add(place);
+    return true;
+  }).slice(0, 5);
+
+  return {
+    ...totals, months, regions: topGroups("region"), categories: topGroups("category"), bestRated,
+    averagePrice: prices.length ? prices.reduce((total, price) => total + price, 0) / prices.length : undefined
+  };
+}

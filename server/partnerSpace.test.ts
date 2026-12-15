@@ -4441,6 +4441,41 @@ describe("partner space v2 api", () => {
     assert.equal(ownerDelete.status, 204);
   });
 
+  it("同一空间共用想去清单，双方可以标为必去或移出", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const path = `/api/v2/spaces/${spaceId}/footprint-favorites`;
+    const place = {
+      placeId: "quiet-bookshop", name: "梧桐书店", address: "北京 海淀区", city: "北京",
+      center: { lat: 39.97, lng: 116.3, coordinateSystem: "bd09" }
+    };
+    type Favorite = { id: string; memberId: string; wishlistPriority?: string };
+    const added = await post<{ footprintFavorite: Favorite }>(path, { ...place, wishlistPriority: "want" }, ownerId);
+    assert.equal(added.status, 201);
+    const favorite = added.body.footprintFavorite;
+    assert.equal(favorite.wishlistPriority, "want");
+
+    const read = async (memberId: string) => {
+      const response = await request<{ content: { footprintFavorites: Favorite[] } }>(
+        `/api/v2/spaces/${spaceId}/content`, { headers: memberSession(memberId) }
+      );
+      return response.body.content.footprintFavorites;
+    };
+    assert.deepEqual((await read(partnerId)).map((entry) => entry.id), [favorite.id]);
+
+    const promoted = await post<{ footprintFavorite: Favorite }>(path, { ...place, wishlistPriority: "must" }, partnerId);
+    assert.equal(promoted.status, 200);
+    assert.equal(promoted.body.footprintFavorite.id, favorite.id);
+    assert.equal(promoted.body.footprintFavorite.memberId, ownerId);
+    assert.equal((await read(ownerId))[0].wishlistPriority, "must");
+    const backup = store.exportBackup();
+    assert.ok(store.restoreBackup({ ...backup, confirmReplace: true }).ok);
+    assert.equal((await read(ownerId))[0].wishlistPriority, "must");
+
+    const deleted = await request(`${path}/${favorite.id}`, { method: "DELETE", headers: memberSession(partnerId) });
+    assert.equal(deleted.status, 204);
+    assert.deepEqual(await read(ownerId), []);
+  });
+
   async function createTwoMemberSpace() {
     const created = await createTestSpace<{
       space: { id: string };

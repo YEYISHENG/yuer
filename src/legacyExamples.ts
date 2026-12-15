@@ -1,7 +1,6 @@
 import type { SpaceData } from "./domain";
 
-export const initialSpaceData: SpaceData = {
-  drafts: [],
+const legacyExamples: Pick<SpaceData, "records" | "memories" | "proposals" | "footprintAreas"> = {
   records: [
     {
       id: "record-1",
@@ -24,8 +23,6 @@ export const initialSpaceData: SpaceData = {
       updatedAt: "2026-06-28T10:31:00.000Z"
     }
   ],
-  suggestions: [],
-  inspirations: [],
   proposals: [
     {
       id: "proposal-1",
@@ -68,6 +65,35 @@ export const initialSpaceData: SpaceData = {
       source: "seed",
       relatedMemoryId: "memory-1"
     }
-  ],
-  footprintFavorites: []
+  ]
 };
+
+// 曾被写入本地数据的原始示例。只清理内容从未被修改且没有真实记录引用的条目。
+export function removeUntouchedLegacyExamples(data: SpaceData, protectedRecordIds: readonly string[]): SpaceData {
+  const examples = new Map(
+    Object.values(legacyExamples).flat().map((item) => [item.id, JSON.stringify(item)])
+  );
+  const entries = new Map<string, { item: { id: string }; links: readonly (string | undefined)[] }>([
+    ...data.records.map((item) => [item.id, { item, links: item.memoryCardIds }] as const),
+    ...data.memories.map((item) => [item.id, { item, links: [item.sourceRecordId] }] as const),
+    ...data.proposals.map((item) => [item.id, { item, links: [] }] as const),
+    ...data.footprintAreas.map((item) => [item.id, {
+      item, links: [item.relatedRecordId, item.relatedMemoryId, item.relatedProposalId]
+    }] as const)
+  ]);
+  const keep = new Set(protectedRecordIds);
+  for (const [id, { item }] of entries) {
+    if (examples.get(id) !== JSON.stringify(item)) keep.add(id);
+  }
+  for (const id of keep) {
+    for (const link of entries.get(id)?.links ?? []) if (link) keep.add(link);
+  }
+  const retained = ({ id }: { id: string }) => keep.has(id);
+  return {
+    ...data,
+    records: data.records.filter(retained),
+    memories: data.memories.filter(retained),
+    proposals: data.proposals.filter(retained),
+    footprintAreas: data.footprintAreas.filter(retained)
+  };
+}

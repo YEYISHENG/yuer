@@ -1,16 +1,16 @@
 {
-  "name": "共享记忆空间",
-  "short_name": "存档点",
-  "description": "一个低打扰的两人伴侣共享记忆空间原型。",
-  "start_url": "/",
-  "scope": "/",
+  "name": "与尔",
+  "short_name": "与尔",
+  "description": "一个低打扰的两人伴侣共享记忆空间。",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f7f4ef",
   "theme_color": "#f6eee6",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/app-icon.svg",
+      "src": "./app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

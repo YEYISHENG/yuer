@@ -1,7 +1,15 @@
+import { useSpaceComposer } from "./services/useSpaceComposer";
+import { apiFetch, emailAuth } from "./services/emailAuth";
+import { v2SheetIdValues as sheetIds } from "../shared/partnerSpaceContracts";
 import { describeSharedRecord, describeSharedRecordForInspiration } from "../shared/footprintVisit";
-import type { V3FootprintVisit, V3FootprintVisitDestination } from "../shared/partnerSpaceContracts";
+import type { FootprintFavoritePlace, FootprintWishlistPriority, V3FootprintVisit, V3FootprintVisitDestination } from "../shared/partnerSpaceContracts";
 import { FootprintVisitComposer, FootprintVisitList, FootprintVisitPhotos, type FootprintVisitDraft, type FootprintVisitEntry } from "./components/footprint/FootprintVisits";
 import { FootprintVisitDetail } from "./components/footprint/FootprintVisitDetail";
+import { FootprintWishlist } from "./components/footprint/FootprintWishlist";
+import { SheetCategoryPicker, sheetLabels } from "./components/SheetCategoryPicker";
+import { OnboardingExample } from "./components/OnboardingExample";
+import { useOnboardingExamples } from "./services/useOnboardingExamples";
+import { FootprintReview } from "./components/footprint/FootprintReview";
 import type { FootprintVisitGrouping, FootprintVisitSorting } from "./services/footprintVisitReview";
 import { InspirationSourceDetails, TodayInspirationControls } from "./components/TodayInspirationControls";
 import { assembleInspirationBatch, buildTodayInspirationSeeds } from "../shared/todayInspirationRules";
@@ -11,6 +19,8 @@ import {
   Archive,
   ArrowLeft,
   BookOpen,
+  Bookmark,
+  BarChart3,
   Bot,
   Check,
   ChevronDown,
@@ -37,7 +47,7 @@ import {
   X
 } from "lucide-react";
 import L, { type LatLngExpression, type Map as LeafletMap } from "leaflet";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { useRef } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type {
@@ -52,6 +62,7 @@ import type {
   OrganizationSuggestion,
   ProposalKind,
   ProposalStatus,
+  RecordComment,
   SheetId,
   SharedRecord,
   SuggestionSource,
@@ -105,6 +116,7 @@ import {
   listV2Suggestions,
   lightV3PlannedFootprintArea,
   publishV2Draft,
+  postRecordComment,
   restoreV2Suggestion,
   runV2WeeklyOrganizationJob,
   saveV3FootprintAreaAsMemory,
@@ -193,6 +205,8 @@ import {
   FootprintPlaceDetailDialog
 } from "./components/footprint/FootprintPlaceDetails";
 
+const SettingsDataTools = lazy(() => import("./components/SettingsDataTools"));
+
 const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lat: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LAT,
   lng: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LNG,
@@ -246,13 +260,6 @@ const actorLabels: Record<Actor, string> = {
   partner: "TA"
 };
 
-const sheetLabels: Record<SheetId, string> = {
-  preferences: "偏好",
-  plans: "计划",
-  anniversaries: "纪念日",
-  insideJokes: "我们的梗"
-};
-
 const sheetDescriptions: Record<SheetId, string> = {
   preferences: "口味、雷点、喜欢的小东西",
   plans: "下次见面、旅行、未来想法",
@@ -260,7 +267,6 @@ const sheetDescriptions: Record<SheetId, string> = {
   insideJokes: "只有你们懂的小暗号"
 };
 
-const sheetIds: SheetId[] = ["preferences", "plans", "anniversaries", "insideJokes"];
 const V2_MEDIA_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
 
 const suggestionSourceLabels: Record<SuggestionSource, string> = {
@@ -289,16 +295,6 @@ const mediaKindLabels: Record<V2MediaKind, string> = {
   audio: "语音",
   link: "链接"
 };
-
-function downloadTextFile(content: string, filename: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 type ViewMode = "records" | "drafts" | "memories" | "footprints" | "settings";
 type IdeasMode = "feed" | "compose";
@@ -330,14 +326,7 @@ type AiQuestionContextSummary = {
   privateMemories: number;
 };
 
-type RecordComment = {
-  id: string;
-  recordId: string;
-  authorId: string;
-  authorLabel: string;
-  content: string;
-  createdAt: string;
-};
+
 
 type V2ContentStatus = "idle" | "loading" | "saving" | "publishing" | "proposal" | "media" | "inspiration" | "footprint";
 type V2SuggestionAction =
@@ -404,8 +393,8 @@ function formatBytes(bytes: number) {
   return `${bytes}B`;
 }
 
-function loadRecordComments(): RecordComment[] {
-  const raw = window.localStorage.getItem(RECORD_COMMENTS_STORAGE_KEY);
+function loadRecordComments(key: string): RecordComment[] {
+  const raw = window.localStorage.getItem(key);
   if (!raw) return [];
 
   try {
@@ -426,8 +415,8 @@ function loadRecordComments(): RecordComment[] {
   }
 }
 
-function saveRecordComments(comments: RecordComment[]) {
-  window.localStorage.setItem(RECORD_COMMENTS_STORAGE_KEY, JSON.stringify(comments));
+function saveRecordComments(key: string, comments: RecordComment[]) {
+  window.localStorage.setItem(key, JSON.stringify(comments));
 }
 
 function formatMemoryTime(value?: string) {
@@ -549,10 +538,14 @@ function summarizeAiQuestionContext(context: AiQuestionContextItem[]): AiQuestio
   };
 }
 
-export default function App() {
-  const [spaceData, setSpaceData] = useState<SpaceData>(() => loadSpaceData());
+export default function App({ emailUserId }: { emailUserId?: string }) {
+  const commentsKey = emailUserId ? `${RECORD_COMMENTS_STORAGE_KEY}:${emailUserId}` : RECORD_COMMENTS_STORAGE_KEY;
+  const [recordComments, setRecordComments] = useState<RecordComment[]>(() => loadRecordComments(commentsKey));
+  const [spaceData, setSpaceData] = useState<SpaceData>(() => loadSpaceData(recordComments.flatMap((comment) =>
+    comment.recordId.startsWith("local:") ? [comment.recordId.slice(6)] : []
+  ), emailUserId));
   const [activeActor, setActiveActor] = useState<Actor>("me");
-  const [viewMode, setViewMode] = useState<ViewMode>("records");
+  const [viewMode, setViewMode] = useState<ViewMode>(emailUserId ? "settings" : "records");
   const [ideasMode, setIdeasMode] = useState<IdeasMode>("feed");
   const [ideasProposalCollapsed, setIdeasProposalCollapsed] = useState(false);
   const [ideasRecordsCollapsed, setIdeasRecordsCollapsed] = useState(false);
@@ -590,7 +583,6 @@ export default function App() {
   const [aiQuestionError, setAiQuestionError] = useState<string | null>(null);
   const [highlightRecordId, setHighlightRecordId] = useState<string | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
-  const [recordComments, setRecordComments] = useState<RecordComment[]>(() => loadRecordComments());
   const [recordCommentDraft, setRecordCommentDraft] = useState("");
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
   const [summaryNotice, setSummaryNotice] = useState("摘要会基于当前本地内容生成，不会推送给对方。");
@@ -642,20 +634,24 @@ export default function App() {
   const [selectedFootprintAreaId, setSelectedFootprintAreaId] = useState<string | null>(null);
 
   useEffect(() => {
-    saveSpaceData(spaceData);
-  }, [spaceData]);
+    saveSpaceData(spaceData, emailUserId);
+  }, [spaceData, emailUserId]);
 
   useEffect(() => {
     void refreshApiHealth();
   }, []);
 
   useEffect(() => {
+    if (emailUserId) {
+      void restoreV2Session(emailUserId);
+      return;
+    }
     const storedSession = readStoredV2Session();
     if (storedSession) void restoreV2Session(storedSession.token, storedSession.spaceId, storedSession.inviteCode);
   }, []);
 
   useEffect(() => {
-    if (!v2Space || !v2CurrentMember || !v2ActiveSessionToken) return;
+    if (emailUserId || !v2Space || !v2CurrentMember || !v2ActiveSessionToken) return;
     writeStoredV2Session({ spaceId: v2Space.id, token: v2ActiveSessionToken, inviteCode: v2Invitation?.code ?? (v2CurrentMember.role === "owner" ? v2InviteCode || undefined : undefined) });
   }, [v2Space, v2CurrentMember, v2ActiveSessionToken, v2Invitation?.code, v2InviteCode]);
 
@@ -723,6 +719,20 @@ export default function App() {
 
   const v2Members = useMemo(() => v2Space?.members ?? [], [v2Space]);
   const v2ActiveMember = v2CurrentMember;
+  const spaceComposer = useSpaceComposer(v2Space?.id, v2ActiveSessionToken);
+  const onboardingExamples = useOnboardingExamples(
+    v2ActiveMember && v2Space ? `space:${v2Space.id}` : "local",
+    v2Status !== "recovering" && (!v2ActiveMember || Boolean(v2Content)),
+    {
+      records: Boolean(v2ActiveMember ? v2Content?.records.length : spaceData.records.length),
+      proposals: Boolean(v2ActiveMember ? v2Content?.proposals.length : spaceData.proposals.length),
+      memories: Boolean(v2ActiveMember ? v2Content?.memories.length : spaceData.memories.length),
+      footprints: v2ActiveMember
+        ? Boolean(v2Content?.footprintAreas.some((area) => area.source !== "proposal") || v2Content?.records.some((record) => record.visit))
+        : spaceData.footprintAreas.some((area) => area.source !== "proposal") || spaceData.records.some((record) => record.visit)
+    }
+  );
+
 
   const sharing = useFootprintSharing(v2Space?.id, v2ActiveSessionToken, (snapshot) => {
     setFootprintMapCenter(resolveFootprintMapCenter({ ...snapshot, zoom: 15, source: "foreground" }));
@@ -783,7 +793,7 @@ export default function App() {
   const v2VisibleMediaAssets = useMemo(() => v2Content?.mediaAssets ?? [], [v2Content]);
 
   const currentDraftActor = activeDraft?.author ?? composerActor;
-  const currentDraftActorLabel = actorLabels[currentDraftActor];
+  const currentDraftActorLabel = v2ActiveMember?.displayName ?? actorLabels[currentDraftActor];
 
   const activeDraftMemories = useMemo(
     () =>
@@ -794,8 +804,10 @@ export default function App() {
   );
 
   const publishPreviewMemories = useMemo(
-    () => visibleMemories.filter((memory) => publishMemoryIds.has(memory.id)),
-    [publishMemoryIds, visibleMemories]
+    () => v2Space
+      ? v2VisiblePrivateMemories.filter(memory => spaceComposer.draft && memory.sourceDraftId === spaceComposer.draft.id)
+      : visibleMemories.filter((memory) => publishMemoryIds.has(memory.id)),
+    [publishMemoryIds, visibleMemories, v2Space, v2VisiblePrivateMemories, spaceComposer.draft]
   );
 
   const v2MemberNames = useMemo(() => new Map(v2Members.map((member) => [member.id, member.displayName])), [v2Members]);
@@ -819,6 +831,7 @@ export default function App() {
         authorSide: v2MemberSides.get(v2Record.authorId) ?? "invitee",
         content: describeSharedRecord(v2Record),
         visit: v2Record.visit,
+        comments: v2Record.comments ?? [],
         createdAt: v2Record.createdAt,
         memoryCount: v2Record.memoryCardIds.length,
         mediaAssets: v2Record.mediaAssetIds
@@ -848,7 +861,7 @@ export default function App() {
 
   async function refreshApiHealth() {
     try {
-      const response = await fetch("/api/health");
+      const response = await apiFetch("/api/health");
       if (!response.ok) throw new Error(`API 状态请求失败：HTTP ${response.status}`);
       setApiHealth((await response.json()) as ApiHealth);
     } catch {
@@ -867,20 +880,21 @@ export default function App() {
     setV2Error(null);
 
     try {
-      const accountSession = await createV2Account(v2CreatorName.trim());
+      const { session } = await createV2Account(v2CreatorName.trim());
+      const token = emailUserId ?? session.token;
       const response = await createPartnerSpace({
         spaceName: v2SpaceName.trim() || undefined,
-        sessionToken: accountSession.session.token
+        sessionToken: token
       });
       setV2Space(response.space);
       setV2CurrentMember(response.currentMember);
       setActiveActor("me");
-      setV2SessionToken(accountSession.session.token);
+      setV2SessionToken(token);
       setV2Content(null);
       setV2WeeklySummary(null);
       setV2Invitation(null);
       setV2InviteCode("");
-      await refreshV2Content(response.space.id, accountSession.session.token);
+      await refreshV2Content(response.space.id, token);
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "创建真实双人空间失败。");
     } finally {
@@ -911,13 +925,14 @@ export default function App() {
 
     try {
       const { session } = await createV2Account(v2CreatorName.trim());
-      const { space, member } = await acceptInvitation(v2InviteCode.trim(), session.token);
+      const token = emailUserId ?? session.token;
+      const { space, member } = await acceptInvitation(v2InviteCode.trim(), token);
       setV2Space(space);
       setV2CurrentMember(member);
-      setV2SessionToken(session.token);
+      setV2SessionToken(token);
       setActiveActor("partner");
       setV2InviteCode("");
-      await refreshV2Content(space.id, session.token);
+      await refreshV2Content(space.id, token);
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "加入邀请失败。");
     } finally {
@@ -933,12 +948,17 @@ export default function App() {
       const { account, spaces } = await getV2Session(token);
       const space = spaceId ? spaces.find((item) => item.id === spaceId) : spaces[0];
       const member = space?.members.find((item) => item.accountId === account.id);
+      if (emailUserId && !space) {
+        setViewMode("settings");
+        return;
+      }
       if (!space || !member) throw new Error("这个会话没有加入该伴侣空间。");
 
       setV2Space(space);
       setV2CurrentMember(member);
       setV2SessionToken(token);
       setActiveActor(member.role === "owner" ? "me" : "partner");
+      if (emailUserId) setViewMode("records");
       setV2CreatorName(member.displayName);
       setV2SpaceName(space.name);
       setV2Invitation(null);
@@ -946,6 +966,7 @@ export default function App() {
       setV2RecoveryToken("");
       await refreshV2Content(space.id, token);
     } catch (caught) {
+      if (emailUserId) setViewMode("settings");
       setV2Error(caught instanceof Error ? `会话恢复失败：${caught.message}` : "会话恢复失败。");
     } finally {
       setV2Status("idle");
@@ -966,7 +987,14 @@ export default function App() {
     }
   }
 
-  function handleLeaveV2LocalSession() {
+  async function handleLeaveV2LocalSession() {
+    if (emailAuth) {
+      if (!window.confirm("退出当前账号？下次可用邮箱和密码登录。")) return;
+      await sharing.stop();
+      const { error } = await emailAuth.signOut({ scope: "local" });
+      if (error) setV2Error("暂时无法退出，请稍后重试。");
+      return;
+    }
     if (!v2Space) return;
     const confirmed = window.confirm(
       "退出本设备只会清除当前浏览器保存的 V2 会话索引，不会删除本地 API 中的伴侣空间、共享记录、共享卡片或双方私密内容。请确认已经保存当前视角恢复码或 V2 备份。继续吗？"
@@ -1016,10 +1044,27 @@ export default function App() {
     }
   }
 
-  function addRecordComment() {
+  async function addRecordComment() {
     if (!selectedRecordDetail || !recordCommentDraft.trim()) return;
-    const authorId = selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.id : activeActor;
-    const authorLabel = selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.displayName : actorLabels[activeActor];
+    if (selectedRecordDetail.source === "v2") {
+      if (!v2Space || !v2ActiveSessionToken || v2ContentStatus === "saving") return;
+      setV2ContentStatus("saving");
+      setV2ContentError(null);
+      try {
+        const record = await postRecordComment(v2Space.id, selectedRecordDetail.id, recordCommentDraft.trim(), v2ActiveSessionToken);
+        setV2Content(current => current && {
+          ...current, records: current.records.map(item => item.id === record.id ? record : item)
+        });
+        setRecordCommentDraft("");
+      } catch (error) {
+        setV2ContentError(error instanceof Error ? error.message : "留言发送失败。");
+      } finally {
+        setV2ContentStatus("idle");
+      }
+      return;
+    }
+    const authorId = activeActor;
+    const authorLabel = actorLabels[activeActor];
     const nextComments = [
       ...recordComments,
       {
@@ -1032,7 +1077,7 @@ export default function App() {
       }
     ];
     setRecordComments(nextComments);
-    saveRecordComments(nextComments);
+    saveRecordComments(commentsKey, nextComments);
     setRecordCommentDraft("");
   }
 
@@ -1138,6 +1183,7 @@ export default function App() {
 
     try {
       await publishV2Draft(v2Space.id, draft.id, memoryCardIds, v2ActiveSessionToken);
+      clearComposerState();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
       setViewMode("drafts");
       setIdeasMode("feed");
@@ -2010,57 +2056,39 @@ export default function App() {
     setSummaryNotice(`已把「${place.name}」添加到你的私密足迹纪念。`);
   }
 
-  async function handleToggleFootprintFavorite(place: BaiduFootprintPlace) {
-    const currentServerFavorite = v2Content?.footprintFavorites.find((favorite) => favorite.placeId === place.id);
-    if (v2Space && v2ActiveMember) {
-      setV2ContentStatus("footprint");
-      setV2ContentError(null);
-      try {
-        if (currentServerFavorite) {
-          await removeV3FootprintFavorite(v2Space.id, currentServerFavorite.id, v2ActiveSessionToken);
-        } else {
-          await saveV3FootprintFavorite(v2Space.id, {
-            placeId: place.id,
-            name: place.name,
-            address: place.address,
-            city: place.city,
-            category: place.category,
-            phoneNumber: place.phoneNumber,
-            detailUrl: place.detailUrl,
-            representativeImageUrl: place.representativeImageUrl,
-            center: { lat: place.lat, lng: place.lng, coordinateSystem: "bd09" }
-          }, v2ActiveSessionToken);
-        }
-        await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      } catch (caught) {
-        setV2ContentError(caught instanceof Error ? caught.message : "更新地点收藏失败。");
-        throw caught;
-      } finally {
-        setV2ContentStatus("idle");
+  async function handleUpdateFootprintFavorite(
+    place: FootprintFavoritePlace, action: FootprintWishlistPriority | "remove" | "togglePrivate"
+  ) {
+    const isWishlist = action !== "togglePrivate";
+    const wishlistPriority = action === "want" || action === "must" ? action : undefined;
+    const matchesPlace = (favorite: FootprintFavoritePlace) =>
+      favorite.placeId === place.placeId && Boolean(favorite.wishlistPriority) === isWishlist;
+
+    if (v2Space && v2ActiveSessionToken) {
+      const favorite = v2Content?.footprintFavorites.find(matchesPlace);
+      if (action === "remove" || (action === "togglePrivate" && favorite)) {
+        if (favorite) await removeV3FootprintFavorite(v2Space.id, favorite.id, v2ActiveSessionToken);
+      } else {
+        await saveV3FootprintFavorite(v2Space.id, { ...place, wishlistPriority }, v2ActiveSessionToken);
       }
+      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
       return;
     }
 
-    const currentLocalFavorite = spaceData.footprintFavorites.find(
-      (favorite) => favorite.createdBy === activeActor && favorite.placeId === place.id
-    );
-    setSpaceData((current) => ({
-      ...current,
-      footprintFavorites: currentLocalFavorite
-        ? current.footprintFavorites.filter((favorite) => favorite.id !== currentLocalFavorite.id)
-        : [saveLocalFootprintFavorite({
-            placeId: place.id,
-            name: place.name,
-            address: place.address,
-            city: place.city,
-            category: place.category,
-            phoneNumber: place.phoneNumber,
-            detailUrl: place.detailUrl,
-            representativeImageUrl: place.representativeImageUrl,
-            center: { lat: place.lat, lng: place.lng, coordinateSystem: "bd09" },
-            createdBy: activeActor
-          }), ...current.footprintFavorites]
-    }));
+    setSpaceData((current) => {
+      const favorite = current.footprintFavorites.find((item) =>
+        matchesPlace(item) && (isWishlist || item.createdBy === activeActor)
+      );
+      if (action === "remove" || (action === "togglePrivate" && favorite)) {
+        return { ...current, footprintFavorites: current.footprintFavorites.filter((item) => item.id !== favorite?.id) };
+      }
+      return {
+        ...current,
+        footprintFavorites: favorite
+          ? current.footprintFavorites.map((item) => item.id === favorite.id ? { ...item, wishlistPriority } : item)
+          : [saveLocalFootprintFavorite({ ...place, createdBy: activeActor, wishlistPriority }), ...current.footprintFavorites]
+      };
+    });
   }
 
   async function handleUpdateLocalFootprintVisitNote(areaId: string, content: string) {
@@ -2238,6 +2266,7 @@ export default function App() {
   }
 
   function openComposer() {
+    spaceComposer.reset();
     setViewMode("drafts");
     setIdeasMode("compose");
     setSelectedRecordId(null);
@@ -2285,14 +2314,32 @@ export default function App() {
     return draft;
   }
 
-  function saveAndCloseDraft() {
+  async function saveAndCloseDraft(returnToFeed = false) {
+    if (v2Space && draftContent.trim()) {
+      await spaceComposer.run(async () => {
+        await spaceComposer.save(draftContent.trim());
+        clearComposerState();
+        if (returnToFeed) setIdeasMode("feed");
+        await refreshV2Content();
+      }, setV2ContentError);
+      return;
+    }
     if (draftContent.trim()) {
       ensureDraft();
     }
     clearComposerState();
+    if (returnToFeed) setIdeasMode("feed");
   }
 
   function discardCurrentDraft() {
+    if (v2Space) {
+      void spaceComposer.run(async () => {
+        await spaceComposer.discard();
+        clearComposerState();
+        await refreshV2Content();
+      }, setV2ContentError);
+      return;
+    }
     const draftId = activeDraft?.id;
     setSpaceData((current) => ({
       ...current,
@@ -2302,6 +2349,7 @@ export default function App() {
   }
 
   function clearComposerState() {
+    spaceComposer.reset();
     setActiveDraft(null);
     setDraftContent("");
     setCandidates([]);
@@ -2319,7 +2367,7 @@ export default function App() {
     setOrganizeStatus("正在把草稿整理成候选记忆...");
 
     try {
-      ensureDraft();
+      if (!v2Space) ensureDraft();
       const nextCandidates = dedupeCandidates(await organizeMemory(draftContent.trim()));
       setCandidates(nextCandidates);
       setSelectedCandidateIds(new Set(nextCandidates.map((candidate) => candidate.id)));
@@ -2335,12 +2383,24 @@ export default function App() {
 
   function confirmSelectedCandidates() {
     if (!selectedCandidateIds.size) return;
-    const draft = ensureDraft();
     const selectedCandidates = candidates.filter(
       (candidate) => selectedCandidateIds.has(candidate.id) && !confirmedCandidateIds.has(candidate.id)
     );
     if (!selectedCandidates.length) return;
 
+    if (v2Space) {
+      void spaceComposer.run(async () => {
+        const source = await spaceComposer.save(draftContent.trim());
+        for (const candidate of selectedCandidates) {
+          const memory = await spaceComposer.saveCandidate(source, candidate);
+          setConfirmedCandidateIds(current => new Set(current).add(candidate.id));
+          setV2Content(current => current && { ...current, memories: [memory, ...current.memories] });
+        }
+        setOrganizeStatus("选中的候选记忆已保存为私密卡片。发布记录时可以选择是否共享它们。");
+      }, setV2ContentError);
+      return;
+    }
+    const draft = ensureDraft();
     const memoryCards = selectedCandidates.map((candidate) => createMemoryCard(candidate, draft.id, draft.author));
     setSpaceData((current) => ({
       ...current,
@@ -2899,8 +2959,15 @@ export default function App() {
 
   function handlePublish() {
     if (!draftContent.trim()) return;
-    const draft = ensureDraft();
     const selectedMemoryIdList = Array.from(publishMemoryIds);
+    if (v2Space) {
+      void spaceComposer.run(async () => {
+        const draft = await spaceComposer.save(draftContent.trim());
+        await handlePublishV2Draft(draft, selectedMemoryIdList);
+      }, setV2ContentError);
+      return;
+    }
+    const draft = ensureDraft();
     let firstLinkedMemoryId: string | undefined;
     const privateCardsToShare = spaceData.memories.filter(
       (memory) => selectedMemoryIdList.includes(memory.id) && memory.visibility === "private"
@@ -2950,8 +3017,8 @@ export default function App() {
     }
   }
 
-  async function exportMyVisibleV2Data() {
-    if (!v2Space || !v2ActiveMember) {
+  async function exportMyVisibleV2Data(withPhotos = false) {
+    if (!v2Space || !v2ActiveMember || !v2ActiveSessionToken) {
       setV2StoreMessage("请先进入一个 V2 伴侣空间，再导出我的 V2 数据。");
       return;
     }
@@ -2959,11 +3026,18 @@ export default function App() {
     setV2StoreMessage(null);
 
     try {
-      const exported = await exportMyV2Data(v2Space.id, v2ActiveSessionToken);
-      downloadTextFile(JSON.stringify(exported, null, 2), `v2-my-data-${exported.exportedAt.slice(0, 10)}.json`, "application/json");
-      setV2StoreMessage(
-        `已导出当前视角可见的 V2/V3 数据：今日灵感 ${exported.content.todayInspirations.length} 条，足迹区域 ${exported.content.footprintAreas.length} 个；不包含 TA 的私密内容或私密足迹。`
-      );
+      const [exported, { createMemberBackup, downloadDataFile }] = await Promise.all([
+        exportMyV2Data(v2Space.id, v2ActiveSessionToken),
+        import("./services/spaceBackup")
+      ]);
+      const basename = `存档点-个人数据-${exported.exportedAt.slice(0, 10)}`;
+      if (withPhotos) {
+        downloadDataFile(await createMemberBackup(exported, v2ActiveSessionToken), `${basename}.zip`);
+        setV2StoreMessage("已导出个人数据和可见的上传照片。");
+      } else {
+        downloadDataFile(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }), `${basename}.json`);
+        setV2StoreMessage("已导出当前账号可见的数据。");
+      }
     } catch (caught) {
       setV2StoreMessage(caught instanceof Error ? caught.message : "导出我的 V2 数据失败。");
     } finally {
@@ -2978,7 +3052,7 @@ export default function App() {
           <p className="eyebrow">{currentDraftActorLabel}的私密草稿</p>
           <h2>{currentDraftActorLabel}先放进自己的背包</h2>
         </div>
-        <button className="icon-button" type="button" onClick={saveAndCloseDraft} aria-label="保存并关闭草稿">
+        <button className="icon-button" type="button" onClick={() => void saveAndCloseDraft()} aria-label="保存并关闭草稿">
           <Save size={18} />
         </button>
       </div>
@@ -2994,7 +3068,7 @@ export default function App() {
       />
 
       <div className="composer-actions triple-actions">
-        <button className="secondary-button" type="button" onClick={saveAndCloseDraft} disabled={!draftContent.trim()}>
+        <button className="secondary-button" type="button" onClick={() => void saveAndCloseDraft()} disabled={!draftContent.trim()}>
           <Save size={17} />
           保存草稿
         </button>
@@ -3124,7 +3198,7 @@ export default function App() {
   );
 
   const proposalCards = [
-    ...spaceData.proposals.map((proposal) => ({
+    ...(v2ActiveMember ? [] : spaceData.proposals).map((proposal) => ({
       status: proposal.status,
       isRemoving: removingProposalIds.has(proposal.id),
       card: <ProposalCard
@@ -3171,15 +3245,16 @@ export default function App() {
 
       {!ideasProposalCollapsed ? (
         <>
-          <div className="proposal-strip">
-            {activeProposalCards.map(({ card }) => card)}
-            {!activeProposalCards.length ? (
-              <ProposalEmptyCard
-                title="还没有新的冒险纸条"
-                description="可以先放一个很小的想法：想去的地方、想讲的故事，或者以后再补完的番外。"
-              />
-            ) : null}
-          </div>
+          {onboardingExamples.proposals ? <OnboardingExample kind="proposal" /> : (
+            <div className="proposal-strip">
+              {activeProposalCards.length ? activeProposalCards.map(({ card }) => card) : (
+                <ProposalEmptyCard
+                  title="还没有新的冒险纸条"
+                  description="可以先放一个很小的想法：想去的地方、想讲的故事，或者以后再补完的番外。"
+                />
+              )}
+            </div>
+          )}
           {completedProposalCards.length ? (
             <details className="proposal-history">
               <summary>已完成</summary>
@@ -3384,7 +3459,8 @@ export default function App() {
             spaceName={v2SpaceName}
             inviteCode={v2InviteCode}
             recoveryToken={v2RecoveryToken}
-            localSessionToken={v2ActiveSessionToken}
+            emailMode={Boolean(emailUserId)}
+            localSessionToken={emailUserId ? undefined : v2ActiveSessionToken}
             status={v2Status}
             error={v2Error}
             onCreatorNameChange={setV2CreatorName}
@@ -3407,8 +3483,27 @@ export default function App() {
               <Download size={16} />
               导出我的数据
             </button>
+            <button className="ghost-button" type="button" onClick={() => void exportMyVisibleV2Data(true)} disabled={isV2StoreBusy}>
+              <Download size={16} />
+              导出含照片的个人备份
+            </button>
             {v2StoreMessage ? <p role="status">{v2StoreMessage}</p> : null}
           </section>
+        ) : null}
+
+        {viewMode === "settings" ? (
+          <Suspense fallback={null}>
+            <SettingsDataTools
+              emailMode={Boolean(emailUserId)}
+              data={spaceData}
+              mapProvider={footprintMapProvider}
+              comments={recordComments.filter((comment) => comment.recordId.startsWith("local:"))}
+              onChange={(data, localComments) => {
+                setSpaceData(data);
+                setRecordComments((comments) => [...comments.filter((comment) => !comment.recordId.startsWith("local:")), ...localComments]);
+              }}
+            />
+          </Suspense>
         ) : null}
 
         {viewMode === "records" ? (
@@ -3508,6 +3603,7 @@ export default function App() {
               ) : null}
             </section>
 
+            {onboardingExamples.records ? <OnboardingExample kind="record" /> : null}
           </>
         ) : null}
 
@@ -3517,17 +3613,15 @@ export default function App() {
               <button
                 className="back-button"
                 type="button"
-                onClick={() => {
-                  saveAndCloseDraft();
-                  setIdeasMode("feed");
-                }}
+                disabled={spaceComposer.busy}
+                onClick={() => void saveAndCloseDraft(true)}
               >
                 <ArrowLeft size={17} />
                 返回想法
               </button>
-              {draftComposer}
+              <fieldset className="compose-fields" disabled={spaceComposer.busy}>{draftComposer}</fieldset>
               <DraftBox
-                drafts={spaceData.drafts}
+                drafts={v2Space ? [] : spaceData.drafts}
                 v2Drafts={v2PrivateDrafts}
                 v2Members={v2Members}
                 v2MediaAssets={v2VisibleMediaAssets}
@@ -3554,7 +3648,7 @@ export default function App() {
           ) : selectedRecordDetail ? (
             <RecordDetailView
               record={selectedRecordDetail}
-              comments={recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
+              comments={selectedRecordDetail.comments ?? recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
               commentDraft={recordCommentDraft}
               activeCommenterLabel={selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.displayName : actorLabels[activeActor]}
               onCommentDraftChange={setRecordCommentDraft}
@@ -3616,8 +3710,9 @@ export default function App() {
               <section className={`ideas-records-list ${ideasRecordsCollapsed ? "collapsed" : "expanded"}`} aria-label="共享记录列表">
                 {!ideasRecordsCollapsed ? (
                   <FeedSection
-                    records={spaceData.records}
+                    records={v2ActiveMember ? [] : spaceData.records}
                     v2Records={v2Content?.records ?? []}
+                    showExample={onboardingExamples.records}
                     v2Members={v2Members}
                     v2MemberSides={v2MemberSides}
                     v2MediaAssets={v2VisibleMediaAssets}
@@ -3634,6 +3729,7 @@ export default function App() {
         {viewMode === "memories" ? (
           <>
             <MemorySection
+              showExample={onboardingExamples.memories}
               memories={v2ActiveMember ? [] : visibleMemories}
               selectedMemory={v2ActiveMember ? null : selectedMemory}
               v2Memories={v2Content?.memories ?? []}
@@ -3747,7 +3843,8 @@ export default function App() {
 
         {viewMode === "footprints" ? (
           <FootprintView
-            areas={visibleFootprintAreas}
+            areas={v2ActiveMember ? [] : visibleFootprintAreas}
+            showExample={onboardingExamples.footprints}
             serverAreas={v2Content?.footprintAreas ?? []}
             serverProposals={v2Content?.proposals ?? []}
             serverRecords={v2Content?.records ?? []}
@@ -3766,7 +3863,7 @@ export default function App() {
             records={spaceData.records}
             memories={visibleMemories}
             proposals={spaceData.proposals}
-            selectedArea={selectedFootprintArea}
+            selectedArea={v2ActiveMember ? null : selectedFootprintArea}
             activeActor={activeActor}
             isServerFootprintBusy={v2ContentStatus === "footprint" || v2ContentStatus === "inspiration"}
             sharing={sharing}
@@ -3776,7 +3873,8 @@ export default function App() {
             onDeleteVisit={handleDeleteFootprintVisit}
             visitPhotoMaxBytes={apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES}
             onSaveSearchedFootprintPlace={handleSaveSearchedFootprintPlace}
-            onToggleFavorite={handleToggleFootprintFavorite}
+            onUpdateFavorite={handleUpdateFootprintFavorite}
+            onRefreshWishlist={() => void refreshV2Content()}
             onUpdateLocalVisitNote={handleUpdateLocalFootprintVisitNote}
             onUpdateServerVisitNote={handleUpdateServerFootprintVisitNote}
             onUpdateLocalCover={handleUpdateLocalFootprintCover}
@@ -3832,7 +3930,7 @@ export default function App() {
         {proposalCreationDialog}
         {proposalDetailDialog}
 
-        <nav className="view-tabs" aria-label="空间视图">
+        {(!emailUserId || v2CurrentMember) && <nav className="view-tabs" aria-label="空间视图">
           <button aria-current={viewMode === "records" ? "page" : undefined} type="button" onClick={() => openView("records")}>
             <Archive size={16} />
             记录
@@ -3853,7 +3951,7 @@ export default function App() {
             <Settings size={16} />
             设置
           </button>
-        </nav>
+        </nav>}
       </section>
     </main>
     </MediaSessionContext.Provider>
@@ -4427,6 +4525,7 @@ function ProposalCard({
 }
 
 function MemorySection({
+  showExample,
   memories,
   selectedMemory,
   v2Memories,
@@ -4509,6 +4608,7 @@ function MemorySection({
   onFocusSourceRecord,
   onFocusV2SourceRecord
 }: {
+  showExample: boolean;
   memories: MemoryCard[];
   selectedMemory: MemoryCard | null;
   v2Memories: V2MemoryCard[];
@@ -5064,21 +5164,12 @@ function MemorySection({
                     placeholder="写下这张卡片想保存的内容。"
                     aria-label="新建 V2 卡片内容"
                   />
-                  <label className="select-label">
-                    归入整理页
-                    <select
-                      value={v2MemorySheetId}
-                      onChange={(event) => onV2MemorySheetChange(event.target.value as SheetId | "")}
-                      aria-label="新建 V2 卡片归类"
-                    >
-                      <option value="">暂不归类</option>
-                      {sheetIds.map((sheetId) => (
-                        <option key={sheetId} value={sheetId}>
-                          {sheetLabels[sheetId]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SheetCategoryPicker
+                    label="新建 V2 卡片归类"
+                    value={v2MemorySheetId}
+                    onChange={onV2MemorySheetChange}
+                    disabled={v2MemoryBusy}
+                  />
                   <button
                     className="secondary-button full-width-button"
                     type="button"
@@ -5115,21 +5206,11 @@ function MemorySection({
                     placeholder="写下这张卡片想保存的内容。"
                     aria-label="新卡片内容"
                   />
-                  <label className="select-label">
-                    归入整理页
-                    <select
-                      value={formSheetId}
-                      onChange={(event) => onFormSheetChange(event.target.value as SheetId | "")}
-                      aria-label="新卡片归类"
-                    >
-                      <option value="">暂不归类</option>
-                      {sheetIds.map((sheetId) => (
-                        <option key={sheetId} value={sheetId}>
-                          {sheetLabels[sheetId]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SheetCategoryPicker
+                    label="新卡片归类"
+                    value={formSheetId}
+                    onChange={onFormSheetChange}
+                  />
                   <button
                     className="secondary-button full-width-button"
                     type="button"
@@ -5188,6 +5269,7 @@ function MemorySection({
               {renderMemoryGroup("共享卡片", sharedMemories, "发布共享记录时勾选的卡片，会出现在这里。")}
             </>
           )}
+          {showExample ? <OnboardingExample kind="memory" /> : null}
         </div>
 
         {selectedV2Memory ? (
@@ -5210,21 +5292,12 @@ function MemorySection({
                   onChange={(event) => onEditV2MemoryContentChange(event.target.value)}
                   aria-label="V2 记忆卡片内容"
                 />
-                <label className="select-label">
-                  归入整理页
-                  <select
-                    value={editingV2MemorySheetId}
-                    onChange={(event) => onEditV2MemorySheetChange(event.target.value as V2SheetId | "")}
-                    aria-label="V2 记忆卡片归类"
-                  >
-                    <option value="">暂不归类</option>
-                    {sheetIds.map((sheetId) => (
-                      <option key={sheetId} value={sheetId}>
-                        {sheetLabels[sheetId]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SheetCategoryPicker
+                  label="V2 记忆卡片归类"
+                  value={editingV2MemorySheetId}
+                  onChange={onEditV2MemorySheetChange}
+                  disabled={v2MemoryBusy}
+                />
               </>
             ) : (
               <>
@@ -5350,21 +5423,11 @@ function MemorySection({
               onChange={(event) => onUpdateMemory(selectedMemory.id, "content", event.target.value)}
               aria-label="记忆卡片内容"
             />
-            <label className="select-label">
-              归入整理页
-              <select
-                value={selectedMemory.sheetId ?? ""}
-                onChange={(event) => onUpdateMemory(selectedMemory.id, "sheetId", event.target.value)}
-                aria-label="记忆卡片归类"
-              >
-                <option value="">暂不归类</option>
-                {sheetIds.map((sheetId) => (
-                  <option key={sheetId} value={sheetId}>
-                    {sheetLabels[sheetId]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SheetCategoryPicker
+              label="记忆卡片归类"
+              value={selectedMemory.sheetId ?? ""}
+              onChange={(sheetId) => onUpdateMemory(selectedMemory.id, "sheetId", sheetId)}
+            />
               </>
             ) : (
               <>
@@ -5501,6 +5564,7 @@ function AppModal({
 }
 
 type FeedItem = {
+  comments?: RecordComment[];
   source: "local" | "v2";
   id: string;
   recordKey: string;
@@ -5523,6 +5587,7 @@ function FeedSection({
   v2MediaAssets,
   highlightRecordId,
   hideHeading = false,
+  showExample = false,
   onOpenRecord
 }: {
   records: SpaceData["records"];
@@ -5532,6 +5597,7 @@ function FeedSection({
   v2MediaAssets: V2MediaAsset[];
   highlightRecordId: string | null;
   hideHeading?: boolean;
+  showExample?: boolean;
   onOpenRecord: (recordKey: string) => void;
 }) {
   const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
@@ -5575,6 +5641,7 @@ function FeedSection({
         </div>
       )}
 
+      {showExample ? <OnboardingExample kind="record" /> : null}
       {feedItems.length ? feedItems.map((record) => (
         <article
           className={`record-card ${record.authorSide}-record-card ${record.source === "v2" ? "v2-record-card" : ""} ${
@@ -5622,7 +5689,7 @@ function FeedSection({
           </div>
         </article>
       )) : (
-        <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>
+        showExample ? null : <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>
       )}
     </section>
   );
@@ -7014,6 +7081,7 @@ function FootprintLeafletMap({
 
 function FootprintView({
   areas,
+  showExample,
   serverAreas,
   serverProposals,
   serverRecords,
@@ -7039,7 +7107,8 @@ function FootprintView({
   onUpdateVisit,
   onDeleteVisit,
   visitPhotoMaxBytes,
-  onToggleFavorite,
+  onUpdateFavorite,
+  onRefreshWishlist,
   onUpdateLocalVisitNote,
   onUpdateServerVisitNote,
   onUpdateLocalCover,
@@ -7066,6 +7135,7 @@ function FootprintView({
   onShareArea,
   onDeleteArea
 }: {
+  showExample: boolean;
   areas: FootprintArea[];
   serverAreas: V3FootprintArea[];
   serverProposals: V2GameProposal[];
@@ -7092,7 +7162,8 @@ function FootprintView({
   onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]) => Promise<void>;
   onDeleteVisit: (recordId: string) => Promise<void>;
   visitPhotoMaxBytes: number;
-  onToggleFavorite: (place: BaiduFootprintPlace) => Promise<void>;
+  onUpdateFavorite: (place: FootprintFavoritePlace, action: FootprintWishlistPriority | "remove" | "togglePrivate") => Promise<void>;
+  onRefreshWishlist: () => void;
   onUpdateLocalVisitNote: (areaId: string, content: string) => Promise<void>;
   onUpdateServerVisitNote: (areaId: string, content: string) => Promise<void>;
   onUpdateLocalCover: (areaId: string, file: File | null) => Promise<void>;
@@ -7124,9 +7195,21 @@ function FootprintView({
   const serverLitAreas = serverAreas.filter((area) => area.source !== "proposal");
   const serverPlannedAreas = serverAreas.filter((area) => area.source === "proposal");
   const activeFavorites = useMemo(
-    () => serverActiveMemberId ? serverFavorites : localFavorites.filter((favorite) => favorite.createdBy === activeActor),
+    () => (serverActiveMemberId ? serverFavorites : localFavorites.filter((favorite) => favorite.createdBy === activeActor))
+      .filter((favorite) => !favorite.wishlistPriority),
     [activeActor, localFavorites, serverActiveMemberId, serverFavorites]
   );
+  const wishlistPlaces = (serverActiveMemberId ? serverFavorites : localFavorites).filter((favorite) => favorite.wishlistPriority);
+
+  function placeForFavorite(place: BaiduFootprintPlace): FootprintFavoritePlace {
+    const { id, name, address, city, category, phoneNumber, detailUrl, representativeImageUrl, lat, lng, coordinateSystem } = place;
+    return { placeId: id, name, address, city, category, phoneNumber, detailUrl, representativeImageUrl, center: { lat, lng, coordinateSystem } };
+  }
+
+  function onToggleFavorite(place: BaiduFootprintPlace) {
+    return onUpdateFavorite(placeForFavorite(place), "togglePrivate");
+  }
+
   const mapPlaceMarkers = useMemo<FootprintMapPlaceMarker[]>(() => {
     const markersByPoi = new Map<string, FootprintMapPlaceMarker>();
     const addMarker = (key: string, marker: FootprintMapPlaceMarker) => {
@@ -7198,7 +7281,7 @@ function FootprintView({
   const serverMemoriesById = new Map(serverMemories.map((memory) => [memory.id, memory]));
   const serverMemberNames = new Map(serverMembers.map((member) => [member.id, member.displayName]));
   const [selectedServerMapAreaId, setSelectedServerMapAreaId] = useState<string | null>("");
-  const [footprintTab, setFootprintTab] = useState<"map" | "visits">("map");
+  const [footprintTab, setFootprintTab] = useState<"map" | "visits" | "wishlist" | "review">("map");
   const [visitGrouping, setVisitGrouping] = useState<FootprintVisitGrouping>("month");
   const [visitSorting, setVisitSorting] = useState<FootprintVisitSorting>("recent");
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
@@ -7259,13 +7342,12 @@ function FootprintView({
 
   const sharedSelectedPlace = selectedPlace && visitAreas.find((area) => area.placeId === selectedPlace.id && area.visibility === "shared");
 
-  function recordSelectedPlace(place: BaiduFootprintPlace) {
-    openVisitComposer(sharedSelectedPlace ? { areaId: sharedSelectedPlace.id } : {
-      place: {
-        placeId: place.id, name: place.name, address: place.address, city: place.city, category: place.category,
-        center: { lat: place.lat, lng: place.lng, coordinateSystem: place.coordinateSystem }
-      }
-    }, place.name, place.category);
+  function recordPlace(place: FootprintFavoritePlace) {
+    const sharedArea = visitAreas.find((area) => area.placeId === place.placeId && area.visibility === "shared");
+    const { placeId, name, address, city, category, center } = place;
+    openVisitComposer(sharedArea ? { areaId: sharedArea.id } : {
+      place: { placeId, name, address, city, category, center }
+    }, name, category);
   }
 
   const selectedServerMapArea = selectedServerMapAreaId
@@ -7460,6 +7542,14 @@ function FootprintView({
     </button>
   );
 
+  function changeFootprintTab(tab: typeof footprintTab) {
+    setSelectedPlace(null);
+    setEditingLocalAreaId(null);
+    setEditingServerAreaId(null);
+    setFootprintTab(tab);
+    if (tab === "wishlist" && serverActiveMemberId) onRefreshWishlist();
+  }
+
   if (selectedVisit) {
     return (
       <section className="footprint-view" aria-label="足迹页面">
@@ -7471,6 +7561,7 @@ function FootprintView({
           placeUrl={selectedVisitPlace?.detailUrl}
           mediaAssets={serverMediaAssets}
           local={useLocalVisits}
+          backLabel={footprintTab === "review" ? "返回回顾" : undefined}
           onBack={() => setSelectedVisitId(null)}
           onOpenPlace={selectedVisitPlace ? () => {
             setSelectedVisitId(null);
@@ -7509,15 +7600,23 @@ function FootprintView({
       </div>
 
       <div className="footprint-view-tabs" role="tablist" aria-label="足迹视图">
-        <button type="button" role="tab" aria-selected={footprintTab === "map"} onClick={() => setFootprintTab("map")}><MapPin size={15} />地图</button>
-        <button type="button" role="tab" aria-selected={footprintTab === "visits"} onClick={() => {
-          setSelectedPlace(null);
-          setEditingLocalAreaId(null);
-          setEditingServerAreaId(null);
-          setFootprintTab("visits");
-        }}><BookOpen size={15} />到访记录</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "map"} onClick={() => changeFootprintTab("map")}><MapPin size={15} />地图</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "visits"} onClick={() => changeFootprintTab("visits")}><BookOpen size={15} />到访记录</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "wishlist"} onClick={() => changeFootprintTab("wishlist")}><Bookmark size={15} />想去清单</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "review"} onClick={() => changeFootprintTab("review")}><BarChart3 size={15} />回顾</button>
       </div>
-      {footprintTab === "visits" ? (
+      {footprintTab === "wishlist" ? (
+        <FootprintWishlist
+          places={wishlistPlaces}
+          visitedPlaceIds={new Set(visitAreas.flatMap((area) => area.placeId && visitEntries.some(({ visit }) => visit.footprintAreaId === area.id) ? [area.placeId] : []))}
+          shared={!useLocalVisits}
+          onSelectOnMap={() => changeFootprintTab("map")}
+          onUpdate={onUpdateFavorite}
+          onRecordVisit={recordPlace}
+        />
+      ) : footprintTab === "review" ? (
+        <FootprintReview entries={visitEntries} places={visitAreas} onOpenVisit={setSelectedVisitId} />
+      ) : footprintTab === "visits" ? (
         <div className="footprint-visit-panel" role="tabpanel" aria-label="到访回看">
           <FootprintVisitList
             entries={visitEntries}
@@ -7531,6 +7630,7 @@ function FootprintView({
               onGroupingChange: setVisitGrouping, onSortingChange: setVisitSorting
             }}
           />
+          {showExample ? <OnboardingExample kind="visit" /> : null}
           {!visitEntries.length ? <button className="footprint-visit-primary" type="button" onClick={() => setFootprintTab("map")}>
             <MapPin size={16} /> 去地图选地点
           </button> : null}
@@ -7871,6 +7971,7 @@ function FootprintView({
             {litAreas.length ? (
               litAreas.map(renderAreaButton)
             ) : (
+              showExample ? <OnboardingExample kind="place" /> :
               <p className="footprint-empty">还没有共同区域。到访后可以手动点亮一个片区。</p>
             )}
           </div>
@@ -8051,7 +8152,9 @@ function FootprintView({
           busy={isServerFootprintBusy}
           onToggleFavorite={() => onToggleFavorite(selectedPlace)}
           onToggleLit={() => togglePlaceLight(selectedPlace)}
-          onRecordVisit={() => recordSelectedPlace(selectedPlace)}
+          onRecordVisit={() => recordPlace(placeForFavorite(selectedPlace))}
+          inWishlist={wishlistPlaces.some((favorite) => favorite.placeId === selectedPlace.id)}
+          onAddToWishlist={() => onUpdateFavorite(placeForFavorite(selectedPlace), "want")}
           onClose={() => setSelectedPlace(null)}
         >
           {sharedSelectedPlace ? <FootprintVisitList
@@ -8225,18 +8328,12 @@ function SheetBoard({
             aria-label="搜索整理页"
           />
         </label>
-        <select
+        <SheetCategoryPicker
+          mode="filter"
           value={sheetFilter}
-          onChange={(event) => setSheetFilter(event.target.value as SheetId | "all")}
-          aria-label="整理页归类筛选"
-        >
-          <option value="all">全部归类</option>
-          {sheetIds.map((sheetId) => (
-            <option key={sheetId} value={sheetId}>
-              {sheetLabels[sheetId]}
-            </option>
-          ))}
-        </select>
+          onChange={setSheetFilter}
+          label="整理页归类筛选"
+        />
       </div>
 
       {hasAnyResult ? null : (

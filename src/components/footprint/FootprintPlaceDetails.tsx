@@ -1,4 +1,4 @@
-import { ImageOff, MapPin, Save, Star, Upload, X } from "lucide-react";
+import { Bookmark, ImageOff, MapPin, Save, Star, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
@@ -104,6 +104,8 @@ export function FootprintPlaceDetailDialog({
   onToggleFavorite,
   onToggleLit,
   onRecordVisit,
+  inWishlist,
+  onAddToWishlist,
   children,
   onClose
 }: {
@@ -115,13 +117,15 @@ export function FootprintPlaceDetailDialog({
   onToggleFavorite: () => Promise<void>;
   onToggleLit: () => Promise<void>;
   onRecordVisit: () => void;
+  inWishlist: boolean;
+  onAddToWishlist: () => Promise<void>;
   children?: ReactNode;
   onClose: () => void;
 }) {
   const [actionError, setActionError] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<"favorite" | "lit" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"favorite" | "lit" | "wishlist" | null>(null);
 
-  async function runAction(action: "favorite" | "lit", callback: () => Promise<void>) {
+  async function runAction(action: "favorite" | "lit" | "wishlist", callback: () => Promise<void>) {
     if (busy || pendingAction) return;
     setPendingAction(action);
     setActionError(null);
@@ -153,6 +157,10 @@ export function FootprintPlaceDetailDialog({
               {isLit ? (litLabel ?? "取消点亮") : "点亮足迹"}
             </button>
           </div>
+          <button type="button" className="ghost-button" disabled={busy || Boolean(pendingAction) || inWishlist}
+            onClick={() => void runAction("wishlist", onAddToWishlist)}>
+            <Bookmark size={16} />{inWishlist ? "已加入想去清单" : "加入想去清单"}
+          </button>
           <button type="button" className="footprint-visit-primary" disabled={busy || Boolean(pendingAction)} onClick={onRecordVisit}>
             <MapPin size={16} />记一次到访
           </button>

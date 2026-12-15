@@ -1,8 +1,8 @@
-# 共享记忆空间 · V1 Beta
+# 与尔 · V1 Beta
 
 一个适合两人使用的移动端 Web 应用。两位成员可以各自记录、整理记忆、提出出游想法，并在地图上回看共同足迹。
 
-首个源码预发布版本为 `v1.0.0-beta.1`，面向本地运行与双人试用。
+[打开与尔](https://yeyisheng.github.io/weixin-develop/) · [云端部署](docs/dev-setup.md#云端发布)
 
 ## 本地运行
 

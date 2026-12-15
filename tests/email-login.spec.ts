@@ -45,6 +45,13 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await page.getByRole("button",{name:"注册新账号"}).click({ timeout:3000 });
   await page.getByLabel("邮箱", {exact:true}).fill(user.email);
   await page.getByLabel("密码", {exact:true}).fill("example-password");
+  const password = page.getByLabel("密码", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "显示密码" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveValue("example-password");
+  await page.getByRole("button", { name: "隐藏密码" }).click();
+  await expect(password).toHaveAttribute("type", "password");
   await page.getByRole("button",{name:"注册并验证邮箱"}).click();
   await expect(page.getByRole("status")).toContainText("邮箱");
   await page.getByLabel("密码", {exact:true}).fill("example-password");

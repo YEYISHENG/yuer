@@ -1,5 +1,5 @@
 import { apiFetch } from "./emailAuth";
-import type { InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
+import type { ImportSummary, InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
 import type {
   V2Account,
   V2Draft,
@@ -286,6 +286,13 @@ export async function getV2Session(sessionToken: string): Promise<AccountSession
   return requestJson<AccountSessionResponse>("/api/v2/session", {
     headers: authHeaders(sessionToken)
   });
+}
+
+export async function updateSpaceNames(spaceId: string, names: { spaceName?: string; displayName?: string }, token?: string) {
+  const { space } = await requestJson<GetSpaceResponse>(`/api/v2/spaces/${spaceId}`, {
+    method: "PATCH", headers: authHeaders(token), body: JSON.stringify(names)
+  });
+  return space;
 }
 
 export async function getPartnerSpace(spaceId: string, sessionToken?: string): Promise<V2PartnerSpace> {
@@ -1156,4 +1163,44 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   }
 
   return payload as T;
+}
+
+export function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("读取文件失败。"));
+      }
+    });
+    reader.addEventListener("error", () => reject(new Error("读取文件失败。")));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function importPersonalData(spaceId: string, token: string, exported: unknown, photos: Map<string, File>, preview?: ImportSummary) {
+  const uploads: Record<string, string> = {};
+  let result: ImportSummary | undefined;
+  try {
+    for (const id of preview?.photoIds ?? []) {
+      const photo = photos.get(id);
+      if (!photo) throw new Error("备份缺少照片。");
+      const asset = await uploadV2MediaAsset(spaceId, {
+        kind: "image", filename: photo.name, mimeType: photo.type, dataBase64: await readFileAsBase64(photo)
+      }, token);
+      uploads[id] = asset.id;
+    }
+    result = await requestJson<ImportSummary>(`/api/v2/spaces/${spaceId}/import`, {
+      method: "POST", headers: authHeaders(token),
+      body: JSON.stringify({ exported, photoIds: [...photos.keys()], uploads, previewId: preview?.previewId, confirm: Boolean(preview) })
+    });
+    return result;
+  } finally {
+    // 并发写入可能让部分预览项变成重复项。删除接口只允许清理尚未关联的本人素材。
+    const attached = new Set(result?.photoIds);
+    await Promise.allSettled(Object.entries(uploads).filter(([id]) => !attached.has(id))
+      .map(([, asset]) => deleteV2MediaAsset(spaceId, asset, token)));
+  }
 }

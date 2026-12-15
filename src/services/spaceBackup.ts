@@ -96,14 +96,30 @@ export async function createMemberBackup(exported: V2MemberDataExport, sessionTo
   return makeBackup({ kind: "weixin-member-export", version: 1, exported, images }, files);
 }
 
-export async function readLocalBackup(file: File): Promise<LocalBackup> {
+async function readArchive(file: File) {
+  if (file.size > 256 * 1024 * 1024) throw new Error("备份超过 256 MB，请拆分导入。");
   const bytes = new Uint8Array(await file.arrayBuffer());
+  let total = 0;
+  let exceeded = false;
   const files = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
-    unzip(bytes, { filter: ({ name }) => name === contentsName || /^media\/[0-9a-f-]{36}$/i.test(name) },
-      (error, data) => error ? reject(error) : resolve(data));
+    unzip(bytes, { filter: ({ name, originalSize }) => {
+      if (name !== contentsName && !/^media\/[0-9a-f-]{36}$/i.test(name)) return false;
+      total += originalSize;
+      if (total > 256 * 1024 * 1024 || (name === contentsName && originalSize > 5 * 1024 * 1024)) exceeded = true;
+      return !exceeded;
+    } }, (error, data) => error ? reject(error) : resolve(data));
   });
+  if (exceeded) throw new Error("备份内容过大。");
   if (!files[contentsName]) throw new Error("找不到备份的数据文件。");
-  const parsed = localManifest.safeParse(JSON.parse(strFromU8(files[contentsName])));
+  return { files, manifest: JSON.parse(strFromU8(files[contentsName])) as unknown };
+}
+
+export async function readLocalBackup(file: File): Promise<LocalBackup> {
+  return parseLocal(await readArchive(file));
+}
+
+function parseLocal({ files, manifest }: Awaited<ReturnType<typeof readArchive>>): LocalBackup {
+  const parsed = localManifest.safeParse(manifest);
   if (!parsed.success) throw new Error("请选择共享记忆空间导出的本机备份。");
   const { data, comments, images } = parsed.data;
   for (const collection of collections) {
@@ -116,6 +132,57 @@ export async function readLocalBackup(file: File): Promise<LocalBackup> {
     photos.set(id, new File([new Uint8Array(files[`media/${id}`])], id, { type: images[id] }));
   }
   return { data, comments, photos };
+}
+
+const memberManifest = z.object({
+  kind: z.literal("weixin-member-export"), version: z.literal(1),
+  images: localManifest.shape.images, exported: z.object({}).passthrough()
+});
+
+export async function readPersonalBackup(file: File, spaceId: string, memberId: string) {
+  if (/\.json$/i.test(file.name)) {
+    if (file.size > 5 * 1024 * 1024) throw new Error("数据文件超过 5 MB。");
+    return { exported: JSON.parse(await file.text()) as unknown, photos: new Map<string, File>(), omitted: 0 };
+  }
+  const archive = await readArchive(file);
+  const member = memberManifest.safeParse(archive.manifest);
+  if (member.success) {
+    const photos = new Map<string, File>();
+    for (const [id, type] of Object.entries(member.data.images)) {
+      const bytes = archive.files["media/" + id];
+      if (!bytes) throw new Error("备份中缺少照片。");
+      photos.set(id, new File([new Uint8Array(bytes)], id, { type }));
+    }
+    return { exported: member.data.exported, photos, omitted: 0 };
+  }
+
+  const { data, comments, photos } = parseLocal(archive);
+  const now = new Date().toISOString();
+  const areas = data.footprintAreas.filter(row => row.center && (row.visibility === "shared" || row.createdBy === "me"));
+  // 本机的“我”对应当前账号，模拟伴侣的私密内容不迁入。
+  const content = {
+    drafts: data.drafts.filter(d => d.author === "me").map(d => ({ ...d, spaceId, authorId: memberId, mediaAssetIds: [] })),
+    records: data.records.map(r => ({ ...r, spaceId, authorId: memberId, mediaAssetIds: r.mediaAssetIds ?? [],
+      comments: comments.filter(c => c.recordId === "local:" + r.id && c.authorId === "me")
+        .map(c => ({ ...c, authorId: memberId, recordId: r.id })) })),
+    memories: data.memories.filter(m => m.visibility === "shared" || m.owner !== "partner").map(m => ({ ...m, spaceId, ownerId: memberId,
+      mediaAssetIds: [], deleteRequestedBy: undefined, deleteRequestedAt: undefined })),
+    suggestions: data.suggestions.filter(s => s.owner === "me").map(s => ({ ...s, spaceId, ownerId: memberId })),
+    todayInspirations: data.inspirations.filter(i => i.owner === "me").map(i => ({ ...i, spaceId, ownerId: memberId, source: i.source ?? "localRule" })),
+    proposals: data.proposals.map(p => ({ ...p, spaceId, createdBy: memberId, createdAt: p.createdAt ?? now, statusChangedBy: undefined })),
+    footprintAreas: areas.map(a => ({ ...a, spaceId, creatorId: memberId,
+      source: a.source === "seed" ? "manual" : a.source, radiusMeters: 120, createdAt: a.litAt, updatedAt: a.litAt,
+      relatedMemoryCardId: a.relatedMemoryId, coverMediaAssetId: a.coverMediaId,
+      visitNotes: a.visitNotes?.filter(note => note.memberId === "me").map(note => ({ ...note, memberId })),
+      deleteRequestedBy: undefined, deleteRequestedAt: undefined })),
+    footprintFavorites: data.footprintFavorites.filter(f => f.wishlistPriority || f.createdBy === "me").map(f => ({ ...f, spaceId, memberId,
+      updatedAt: f.createdAt }))
+  };
+  const includedPhotos = localPhotoIds({ records: data.records, footprintAreas: areas });
+  return { exported: { version: 1, scope: "memberVisible", currentMemberId: memberId, space: { id: spaceId }, content },
+    photos: new Map([...photos].filter(([id]) => includedPhotos.has(id))),
+    omitted: collections.reduce((sum, key) => sum + data[key].length, 0)
+      - Object.values(content).reduce((sum, rows) => sum + rows.length, 0) };
 }
 
 export function previewLocalBackup(backup: LocalBackup, current: SpaceData, comments: RecordComment[]) {

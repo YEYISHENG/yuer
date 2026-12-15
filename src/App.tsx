@@ -106,6 +106,7 @@ import {
   createV2Proposal,
   getV2Session,
   getPartnerSpace,
+  updateSpaceNames,
   getSpaceContent,
   getV2WeeklySummary,
   generateV3FootprintAreaInspiration,
@@ -139,6 +140,7 @@ import {
   updateV3SharedFootprintAreaDeleteRequest,
   updateV2ProposalStatus,
   uploadV2MediaAsset,
+  readFileAsBase64,
   exportMyV2Data,
   type V2Draft,
   type V2ExplicitReminder,
@@ -205,6 +207,7 @@ import {
   FootprintPlaceDetailDialog
 } from "./components/footprint/FootprintPlaceDetails";
 
+const PersonalImport = lazy(() => import("./components/PersonalImport"));
 const SettingsDataTools = lazy(() => import("./components/SettingsDataTools"));
 
 const configuredFootprintMapCenter = resolveFootprintMapCenter({
@@ -369,21 +372,6 @@ function writeStoredV2Session(session: V2StoredSession) {
 function clearStoredV2Session() {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(V2_SESSION_STORAGE_KEY);
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("读取文件失败。"));
-      }
-    });
-    reader.addEventListener("error", () => reject(new Error("读取文件失败。")));
-    reader.readAsDataURL(file);
-  });
 }
 
 function formatBytes(bytes: number) {
@@ -973,15 +961,22 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleRefreshV2Space() {
-    if (!v2Space || !v2CurrentMember) return;
+  async function handleRefreshV2Space(names?: { spaceName?: string; displayName?: string }) {
+    if (!v2Space || !v2CurrentMember) return false;
     setV2Status("refreshing");
     setV2Error(null);
 
     try {
-      setV2Space(await getPartnerSpace(v2Space.id, v2ActiveSessionToken));
+      const updated = names
+        ? await updateSpaceNames(v2Space.id, names, v2ActiveSessionToken)
+        : await getPartnerSpace(v2Space.id, v2ActiveSessionToken);
+      setV2Space(updated);
+      setV2CurrentMember(updated.members.find(member => member.id === v2CurrentMember.id) ?? null);
+      if (!names) await refreshV2Content();
+      return true;
     } catch (caught) {
-      setV2Error(caught instanceof Error ? caught.message : "刷新空间失败。");
+      setV2Error(caught instanceof Error ? caught.message : "更新空间失败。");
+      return false;
     } finally {
       setV2Status("idle");
     }
@@ -3471,6 +3466,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onCreateInvitation={() => void handleCreateV2Invitation()}
             onAcceptInvitation={() => void handleAcceptV2Invitation()}
             onRecoverLocalSession={() => void restoreV2Session(v2RecoveryToken.trim())}
+            onRename={handleRefreshV2Space}
             onRefreshSpace={() => void handleRefreshV2Space()}
             onLeaveLocalSession={handleLeaveV2LocalSession}
           />
@@ -3487,6 +3483,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <Download size={16} />
               导出含照片的个人备份
             </button>
+            {v2Space && v2ActiveSessionToken && <Suspense fallback={null}>
+              <PersonalImport key={v2CurrentMember.id} spaceId={v2Space.id} memberId={v2CurrentMember.id}
+                token={v2ActiveSessionToken} onMerged={refreshV2Content} />
+            </Suspense>}
             {v2StoreMessage ? <p role="status">{v2StoreMessage}</p> : null}
           </section>
         ) : null}

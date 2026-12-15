@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import App from "../App";
@@ -7,12 +8,14 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
   const [mode, setMode] = useState<"login" | "signup" | "forgot" | "reset">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     const { data: { subscription } } = auth.onAuthStateChange((event, session) => {
+      setVisible(false);
       if (event === "PASSWORD_RECOVERY") setMode("reset");
       if (event === "SIGNED_OUT") {
         setMode("login");
@@ -25,6 +28,7 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
   }, [auth]);
 
   function switchMode(next: typeof mode) {
+    setVisible(false);
     setMode(next);
     setPassword("");
     setError("");
@@ -32,6 +36,7 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
   }
 
   async function submit() {
+    setVisible(false);
     setBusy(true);
     setError("");
     setFeedback("");
@@ -85,12 +90,17 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
             {mode !== "reset" && <label>邮箱
               <input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
             </label>}
-            {mode !== "forgot" && <label>密码
-              <input type="password" required minLength={mode === "login" ? 1 : 8}
+            {mode !== "forgot" && <div className="password-field">
+              <label htmlFor="account-password">密码</label>
+              <div>
+              <input id="account-password" type={visible ? "text" : "password"} required minLength={mode === "login" ? 1 : 8}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 placeholder={mode === "login" ? "" : "至少 8 位"}
                 value={password} onChange={event => setPassword(event.target.value)} />
-            </label>}
+              <button type="button" aria-label={visible ? "隐藏密码" : "显示密码"}
+                onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+              </div>
+            </div>}
             {feedback && <p role="status">{feedback}</p>}
             {error && <p className="v2-error" role="alert">{error}</p>}
             <button type="submit" disabled={busy} className="primary-button">{busy ? "请稍候…" : title}</button>

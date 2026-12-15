@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
-for (const base of ["/", "/weixin-develop/"]) {
+for (const base of ["/", "/yuer/"]) {
   test(`网页发布后刷新读取新版，离线时回看最近页面 ${base}`, async ({ page }) => {
     const script = await readFile("public/sw.js");
     let version = "第一版";

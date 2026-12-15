@@ -1353,6 +1353,28 @@ export class InMemoryPartnerSpaceStore {
     return cloneSpace(space);
   }
 
+  updateNames(spaceId: string, memberId: string, names: { spaceName?: string; displayName?: string }) {
+    const space = this.requireSpace(spaceId);
+    const member = this.requireMember(spaceId, memberId);
+    const account = member.accountId ? this.requireAccount(member.accountId) : undefined;
+    const oldName = space.name;
+    const oldLabel = member.displayName;
+    if (names.spaceName) space.name = names.spaceName;
+    if (names.displayName) {
+      member.displayName = names.displayName;
+      if (account) account.displayName = names.displayName;
+    }
+    try {
+      this.afterMutation();
+    } catch (error) {
+      space.name = oldName;
+      member.displayName = oldLabel;
+      if (account) account.displayName = oldLabel;
+      throw error;
+    }
+    return cloneSpace(space);
+  }
+
   createInvitation(options: { spaceId: string; memberId: string }): V2Invitation {
     const space = this.requireSpace(options.spaceId);
     if (!space.members.some((member) => member.id === options.memberId)) {
@@ -3835,6 +3857,6 @@ function footprintLocationKey(spaceId: string, memberId: string): string {
   return `${spaceId}:${memberId}`;
 }
 
-function footprintFavoriteKey({ spaceId, memberId, placeId, wishlistPriority }: Pick<V3FootprintFavorite, "spaceId" | "memberId" | "placeId" | "wishlistPriority">): string {
+export function footprintFavoriteKey({ spaceId, memberId, placeId, wishlistPriority }: Pick<V3FootprintFavorite, "spaceId" | "memberId" | "placeId" | "wishlistPriority">): string {
   return JSON.stringify([spaceId, wishlistPriority ? null : memberId, placeId]);
 }

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { mergeMemberData } from "./memberImport.js";
 import cors from "cors";
 import express from "express";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -219,6 +220,23 @@ export function createApp(
     }
   });
 
+  const names = createSpaceSchema.extend(createAccountSchema.partial().shape).strict()
+    .refine(value => value.spaceName || value.displayName);
+  app.patch("/api/v2/spaces/:spaceId", (request, response) => {
+    const parsed = names.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ message: "请输入有效的空间名称或称呼。" });
+      return;
+    }
+    try {
+      const { spaceId } = request.params;
+      const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
+      response.json({ space: partnerSpaceStore.updateNames(spaceId, memberId, parsed.data) });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
   app.get("/api/v2/spaces/:spaceId", (request, response) => {
     try {
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
@@ -283,6 +301,16 @@ export function createApp(
       response.json({
         content: partnerSpaceStore.listContent(request.params.spaceId, memberId)
       });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/import", (request, response) => {
+    try {
+      const { spaceId } = request.params;
+      const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
+      response.json(mergeMemberData(partnerSpaceStore, spaceId, memberId, request.body));
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }

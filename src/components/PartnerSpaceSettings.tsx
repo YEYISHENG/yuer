@@ -1,4 +1,5 @@
-import { Link, RotateCcw, UserPlus, Users, X } from "lucide-react";
+import { useState } from "react";
+import { Pencil, Link, RotateCcw, UserPlus, Users, X } from "lucide-react";
 import type { V2Invitation, V2Member, V2PartnerSpace } from "../../shared/partnerSpaceContracts";
 
 export type PartnerSpaceStatus = "idle" | "creating" | "inviting" | "accepting" | "refreshing" | "recovering";
@@ -23,6 +24,7 @@ export function PartnerSpaceSettings({
   onCreateInvitation,
   onAcceptInvitation,
   onRecoverLocalSession,
+  onRename,
   onRefreshSpace,
   onLeaveLocalSession
 }: {
@@ -45,10 +47,18 @@ export function PartnerSpaceSettings({
   onCreateInvitation: () => void;
   onAcceptInvitation: () => void;
   onRecoverLocalSession: () => void;
+  onRename: (names: { spaceName?: string; displayName?: string }) => Promise<boolean>;
   onRefreshSpace: () => void;
   onLeaveLocalSession: () => void;
 }) {
   const isBusy = status !== "idle";
+  const [editing, setEditing] = useState<"spaceName" | "displayName">();
+  const [value, setValue] = useState("");
+  function editButton(field: "spaceName" | "displayName", initial: string) {
+    return <button type="button" className="name-pencil" disabled={isBusy}
+      aria-label={field === "spaceName" ? "修改空间名称" : "修改我的称呼"}
+      onClick={() => { setEditing(field); setValue(initial); }}><Pencil size={14} /></button>;
+  }
 
   return (
     <section className="v2-space-panel" aria-label="V2 真实双人入口">
@@ -118,13 +128,13 @@ export function PartnerSpaceSettings({
       ) : (
         <div className="v2-space-state">
           <div className="v2-space-meta">
-            <strong>{space.name}</strong>
+            <strong>{space.name}{editButton("spaceName", space.name)}</strong>
             <span>{space.members.length}/2 位成员已在场</span>
           </div>
           <div className="v2-member-row" aria-label="V2 成员列表">
             {space.members.map((member) => (
               <span key={member.id}>
-                {member.displayName}
+                {member.displayName}{member.id === currentMember.id && editButton("displayName", member.displayName)}
                 <small>
                   {member.role === "owner" ? "创建者" : "伴侣"}
                   {member.accountId ? " · 账号会话" : ""}
@@ -132,6 +142,16 @@ export function PartnerSpaceSettings({
               </span>
             ))}
           </div>
+          {editing && <form className="name-editor" onSubmit={async event => {
+            event.preventDefault();
+            if (!isBusy && value.trim() && await onRename({ [editing]: value.trim() })) setEditing(undefined);
+          }}>
+            <input autoFocus required aria-label={editing === "spaceName" ? "新空间名称" : "新称呼"}
+              value={value} disabled={isBusy} maxLength={editing === "spaceName" ? 40 : 24}
+              onChange={event => setValue(event.target.value)} />
+            <button className="ghost-button" type="button" disabled={isBusy} onClick={() => setEditing(undefined)}>取消</button>
+            <button className="primary-button" disabled={isBusy || !value.trim()}>保存</button>
+          </form>}
           <div className="v2-actions">
             <button className="ghost-button" type="button" onClick={onCreateInvitation} disabled={isBusy || space.members.length >= 2}>
               <Link size={15} />

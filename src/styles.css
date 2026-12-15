@@ -6164,3 +6164,23 @@ button:disabled {
   font-size: var(--font-label);
 }
 .compose-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.password-field > div { position: relative; margin-top: var(--space-1); }
+.password-field input { width: 100%; padding-right: 44px; }
+.password-field button, .name-pencil {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+}
+.password-field button { position: absolute; inset: 0 0 0 auto; width: 44px; }
+.name-pencil { width: 32px; height: 32px; padding: 0; }
+.name-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.name-editor input { min-width: 0; }
+.v2-space-meta strong, .v2-member-row span { overflow-wrap: anywhere; }
+.personal-import { justify-content: center; gap: 6px; overflow: hidden; }
+.personal-import input { width: 100%; height: 100%; }
+.import-counts { font-size: 13px; text-align: right; }
+.import-counts :is(th, td):first-child { text-align: left; }

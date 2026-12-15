@@ -507,3 +507,15 @@ export type V2MediaUploadStatus = {
   directoryConfigured: boolean;
   maxBytes: number;
 };
+
+export const importLabels = {
+  drafts: "草稿", records: "记录与到访", memories: "记忆", proposals: "提案",
+  footprintAreas: "足迹", footprintFavorites: "收藏与想去", todayInspirations: "灵感",
+  suggestions: "整理建议", reminders: "提醒", photos: "照片"
+} as const;
+export type ImportSummary = {
+  previewId: string;
+  counts: Record<keyof typeof importLabels, { added: number; duplicates: number; skipped: number }>;
+  photoIds: string[];
+  shared: number;
+};

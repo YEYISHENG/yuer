@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, zipSync, unzipSync } from "fflate";
 import {
   acceptTodayInspirationAsProposal,
   dismissTodayInspiration,
@@ -1575,4 +1575,89 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
   } finally {
     await partner.context().close();
   }
+});
+
+test("空间改名与个人导入支持本机照片、重复预览和双方隔离", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "初名");
+  try {
+    const panel = page.getByLabel("V2 真实双人入口");
+    await panel.getByLabel("修改空间名称").click({ timeout: 3000 });
+    await panel.getByLabel("新空间名称").fill("春日");
+    await panel.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(panel).toContainText("春日");
+    await panel.getByLabel("修改我的称呼").click();
+    await panel.getByLabel("新称呼").fill("小树");
+    await panel.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(panel).toContainText("小树");
+    await partner.getByRole("button", { name: "刷新空间" }).click();
+    await expect(partner.getByLabel("V2 真实双人入口")).toContainText("春日");
+    const photo = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const content = {
+      drafts: [{ id: "draft-1", author: "me", content: "私密初稿", createdAt, updatedAt: createdAt },
+        { id: "draft-2", author: "partner", content: "不应发送的内容", createdAt, updatedAt: createdAt }],
+      records: [{ id: "record-1", author: "me", content: "合并的照片", mediaAssetIds: [photo], memoryCardIds: [], createdAt }],
+      memories: [], suggestions: [], proposals: [], inspirations: [{
+        id: "accepted-1", title: "旧灵感", content: "已接下", tags: [], owner: "me", status: "accepted",
+        kindHint: "side", reason: "周末", generatedAt: createdAt, updatedAt: createdAt
+      }], footprintAreas: [], footprintFavorites: []
+    };
+    const backup = { name: "本机.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({
+      "data.json": strToU8(JSON.stringify({ kind: "weixin-local-backup", version: 1, data: content, comments: [], images: { [photo]: "image/png" } })),
+      ["media/" + photo]: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64")
+    })) };
+    const tools = page.getByLabel("个人数据", { exact: true });
+    const previewRequest = page.waitForRequest(r => r.url().endsWith("/import"));
+    await tools.locator('input[type="file"]').setInputFiles(backup);
+    expect((await previewRequest).postData()).not.toContain("不应发送的内容");
+    await expect(tools.getByRole("row").filter({ hasText: "灵感" }).locator("td").last()).toHaveText("1");
+    await tools.getByRole("button", { name: "确认合并" }).click();
+    await expect(tools).toContainText("已合并");
+    await tools.locator('input[type="file"]').setInputFiles(backup);
+    await expect(tools).toContainText("没有可新增的内容");
+    await partner.reload();
+    await openAppTab(partner, "想法");
+    const card = partner.locator(".record-card").filter({ hasText: "合并的照片" });
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(partner.locator(".record-detail-card img").first()).toHaveAttribute("src", /^blob:/);
+    await openIdeaComposer(partner);
+    await expect(partner.getByText("私密初稿")).toHaveCount(0);
+  } finally { await partner.context().close(); }
+});
+
+test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "备份恢复");
+  try {
+    await openAppTab(page, "记忆");
+    await page.getByRole("button", { name: "新建卡片" }).click();
+    await page.getByLabel("新建 V2 卡片标题").fill("密封书签");
+    await page.getByLabel("新建 V2 卡片内容").fill("只给自己");
+    await page.getByRole("button", { name: "保存 V2 卡片" }).click();
+    const cards = page.getByLabel("记忆卡片列表", { exact: true });
+    for (const name of ["导出我的数据", "导出含照片的个人备份"]) {
+      await expect(cards).toContainText("密封书签");
+      await openAppTab(page, "设置");
+      const pending = page.waitForEvent("download");
+      await page.getByRole("button", { name, exact: true }).click();
+      const download = await pending;
+      await openAppTab(page, "记忆");
+      await cards.getByRole("button", { name: /密封书签/ }).click();
+      page.once("dialog", d => d.accept());
+      await page.getByRole("button", { name: "删除私密" }).click();
+      await expect(cards).not.toContainText("密封书签");
+      await openAppTab(page, "设置");
+      const tools = page.getByLabel("个人数据", { exact: true });
+      await tools.locator('input[type="file"]').setInputFiles({
+        name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: await readFile(await download.path())
+      });
+      await tools.getByRole("button", { name: "确认合并" }).click({ timeout: 4000 });
+      await expect(tools).toContainText("已合并");
+      await openAppTab(page, "记忆");
+      await expect(cards).toContainText("密封书签");
+    }
+    await partner.reload();
+    await openAppTab(partner, "记忆");
+    await expect(partner.getByLabel("记忆卡片列表", { exact: true })).not.toContainText("密封书签");
+  } finally { await partner.context().close(); }
 });

@@ -37,7 +37,7 @@ jobs:
       - name: Verify core browser flows
         run: >-
           npm run test:prototype --
-          --grep '双人空间从新建|伴侣各自加入|足迹同一家店记两次|移动端原型可以完成第一核心闭环|V2 主记忆卡片|今日灵感展示来源|全局主题|PWA 基础资源|网页发布后刷新|共同想去清单|首次使用的示例|本机备份可带照片'
+          --grep '空间改名与个人导入|个人 JSON|双人空间从新建|伴侣各自加入|足迹同一家店记两次|移动端原型可以完成第一核心闭环|V2 主记忆卡片|今日灵感展示来源|全局主题|PWA 基础资源|网页发布后刷新|共同想去清单|首次使用的示例|本机备份可带照片'
       - name: Verify email sign-in and session restoration
         env:
           TEST_EMAIL_AUTH: "1"

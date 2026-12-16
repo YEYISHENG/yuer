@@ -1,9 +1,11 @@
+import type { AiRepository } from "./aiSettings.js";
 import inject from "light-my-request";
-import { createApp, type MediaFiles } from "./index.js";
+import { createApp, type MediaFiles, type GenerationWork } from "./index.js";
 import { InMemoryPartnerSpaceStore, type V2StoreSnapshot } from "./partnerSpace.js";
 
 export type CloudState = { revision: number; snapshot: V2StoreSnapshot | Pick<V2StoreSnapshot, "accounts"> | null };
 type Cloud = {
+  aiRepository?: AiRepository;
   files: MediaFiles;
   authenticate(token: string): Promise<string | null>;
   load(user: string, invite: string | null): Promise<CloudState>;
@@ -41,9 +43,10 @@ export function cloudHandler(cloud: Cloud) {
       if (path === "/api/v2/invitations/accept" && request.method === "POST") {
         try { invite = JSON.parse(payload).code.trim(); } catch { return error(400, "请输入邀请码。"); }
       }
+      const work: GenerationWork = {};
       for (let attempt = 0; attempt < 3; attempt++) {
         const store = new RequestStore();
-        const { revision, snapshot } = path.toLowerCase().replace(/\/$/, "") === "/api/health"
+        const { revision, snapshot } = !path.startsWith("/api/v2/")
           ? { revision: 0, snapshot: null } : await cloud.load(user, invite);
         if (snapshot) store.importSnapshot({ ...store.exportSnapshot(), ...snapshot });
         store.changed = false;
@@ -51,7 +54,7 @@ export function cloudHandler(cloud: Cloud) {
         const uploaded: string[] = [];
         const removed: string[] = [];
         const app = createApp({
-          partnerSpaceStore: store, verifyUser: async () => user,
+          work, partnerSpaceStore: store, verifyUser: async () => user, aiRepository: cloud.aiRepository,
           files: {
             read: name => cloud.files.read(name),
             async write(name, data, mime) {
@@ -88,7 +91,7 @@ export function cloudHandler(cloud: Cloud) {
         }));
         if (cleanup.some(item => item.status === "rejected")) console.error("Media cleanup failed");
         if (changed && !committed) continue;
-        if (result.statusCode >= 500) return error(503, "云端服务暂不可用。");
+        if (result.statusCode >= 500 && !String(result.headers["content-type"]).startsWith("application/json")) return error(503, "云端服务暂不可用。");
         const headers = new Headers(cors);
         headers.set("Content-Type", String(result.headers["content-type"] ?? "application/json"));
         return new Response(result.statusCode === 204 ? null : new Uint8Array(result.rawPayload), { status: result.statusCode, headers });

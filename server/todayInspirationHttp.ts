@@ -22,7 +22,7 @@ export function registerTodayInspirationRoutes(app: express.Express, options: {
   store: InMemoryPartnerSpaceStore;
   resolveMember: (request: express.Request, store: InMemoryPartnerSpaceStore, spaceId: string) => string;
   handleError: (error: unknown, response: express.Response) => void;
-  generate: (options: Pick<Parameters<OnlineInspirationGenerator>[0], "context" | "generation" | "locations">) => ReturnType<OnlineInspirationGenerator>;
+  generate: (request: express.Request, options: Pick<Parameters<OnlineInspirationGenerator>[0], "context" | "generation" | "locations">) => ReturnType<OnlineInspirationGenerator>;
   allowGeneration: (key: string) => boolean;
 }) {
   const { store, resolveMember, handleError, generate, allowGeneration } = options;
@@ -42,7 +42,7 @@ export function registerTodayInspirationRoutes(app: express.Express, options: {
 
     const { context, location, ...generation } = parsed.data;
     if (location && !generation.city) generation.city = location.city;
-    response.json(await generate({ context, generation, locations: location ? [location] : [] }));
+    response.json(await generate(request, { context, generation, locations: location ? [location] : [] }));
   });
 
   app.post("/api/v2/spaces/:spaceId/today-inspirations/generate", async (request, response) => {
@@ -86,7 +86,7 @@ export function registerTodayInspirationRoutes(app: express.Express, options: {
       const context = store.getTodayInspirationInput(spaceId, memberId);
       generation.avoidTitles = store.listContent(spaceId, memberId).todayInspirations
         .slice(0, 12).map(({ title }) => title);
-      const onlineResult = await generate({
+      const onlineResult = await generate(request, {
         context: { ...context, sharedRecords: context.sharedRecords.map((record) => ({ content: describeSharedRecordForInspiration(record) })) },
         generation, locations: points
       });

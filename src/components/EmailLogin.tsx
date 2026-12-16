@@ -18,6 +18,7 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
       setVisible(false);
       if (event === "PASSWORD_RECOVERY") setMode("reset");
       if (event === "SIGNED_OUT") {
+        if (window.BMap) window.location.reload();
         setMode("login");
         setFeedback("");
         setPassword("");

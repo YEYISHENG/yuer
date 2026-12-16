@@ -1661,3 +1661,73 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
     await expect(partner.getByLabel("记忆卡片列表", { exact: true })).not.toContainText("密封书签");
   } finally { await partner.context().close(); }
 });
+
+test("两端各选自己的猫咪，足迹自动同步，刷新保留", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "猫咪同步");
+  try {
+    for (const p of [page, partner]) {
+      await openAppTab(p, "足迹");
+      await expect(p.getByRole("button", {name: /^TA 的头像/})).toHaveCount(0);
+    }
+    await page.getByLabel("我的头像：橘猫").click();
+    await partner.getByLabel("我的头像：黑猫").click();
+    await expect(page.getByLabel("TA 的头像：黑猫")).toBeVisible();
+    await expect(partner.getByLabel("TA 的头像：橘猫")).toBeVisible();
+    const cats = page.getByLabel("足迹猫咪头像选择");
+    expect(await cats.locator("svg").evaluateAll(icons => icons.every(icon => {
+      const parent = icon.parentElement!.getBoundingClientRect();
+      const rect = icon.getBoundingClientRect();
+      return rect.width > 0 && rect.left >= parent.left && rect.right <= parent.right &&
+        rect.top >= parent.top && rect.bottom <= parent.bottom;
+    }))).toBe(true);
+    await page.reload();
+    await openAppTab(page, "足迹");
+    await expect(page.getByLabel("我的头像：橘猫")).toHaveAttribute("aria-pressed", "true");
+  } finally { await partner.context().close(); }
+});
+
+test("地图服务使用本机百度浏览器密钥，能清除并恢复默认底图", async ({ page }) => {
+  await page.goto("/");
+  await openAppTab(page, "设置");
+  const panel = page.getByLabel("地图服务", {exact:true});
+  await panel.getByText("使用自己的百度地图 Key").click({timeout:3000});
+  await panel.getByLabel("百度地图浏览器 AK").fill("fixture-personal-map");
+  await panel.getByRole("button",{name:"保存并刷新"}).click();
+  await page.waitForLoadState("domcontentloaded");
+  await openAppTab(page, "设置");
+  await expect(panel).toContainText("已使用本机密钥");
+  await panel.getByText("使用自己的百度地图 Key").click();
+  await panel.getByRole("button",{name:"清除并刷新"}).click();
+  await page.waitForLoadState("domcontentloaded");
+  await openAppTab(page, "设置");
+  await expect(panel).not.toContainText("已使用本机密钥");
+});
+
+test("云端空间可从记忆进入问答和周回顾，问答不发送私密卡片", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "问答验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    for (const visibility of ["private", "shared"]) {
+      await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
+        headers: { Authorization: "Bearer " + token },
+        data: { visibility, title: visibility, content: visibility + "-sentinel" }
+      });
+    }
+    await page.reload();
+    await openAppTab(page, "记忆");
+    await expect(page.getByLabel("记忆卡片列表", {exact:true})).toContainText("shared-sentinel");
+    await page.getByRole("button",{ name:"AI 整理", exact:true }).click({timeout:3000});
+    await expect(page.getByLabel("主体验 V2 每周整理", {exact:true})).toBeVisible();
+    await page.route("**/api/ask-ai", route => route.fulfill({json:{
+      answer:"来自共享卡片",suggestion:{title:"一起读书",content:"周末读书",tags:[]}
+    }}));
+    const request = page.waitForRequest(req => req.url().endsWith("/api/ask-ai"));
+    await page.getByLabel("AI 整理问题").fill("回看近期记录");
+    await page.getByRole("button",{name:"问 AI 整理一下"}).click();
+    const payload=(await request).postData();
+    expect(payload).toContain("shared-sentinel");
+    expect(payload).not.toContain("private-sentinel");
+    await page.getByRole("button",{name:"转为整理建议"}).click();
+    await expect(page.getByLabel("V2 整理建议：一起读书")).toBeVisible();
+  } finally { await partner.context().close(); }
+});

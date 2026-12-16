@@ -1,6 +1,7 @@
+import { MapServiceProvider, useMapService } from "./components/MapService";
 import { useSpaceComposer } from "./services/useSpaceComposer";
 import { apiFetch, emailAuth } from "./services/emailAuth";
-import { v2SheetIdValues as sheetIds } from "../shared/partnerSpaceContracts";
+import { type FootprintCatVariant, type MemberSettings, v2SheetIdValues as sheetIds } from "../shared/partnerSpaceContracts";
 import { describeSharedRecord, describeSharedRecordForInspiration } from "../shared/footprintVisit";
 import type { FootprintFavoritePlace, FootprintWishlistPriority, V3FootprintVisit, V3FootprintVisitDestination } from "../shared/partnerSpaceContracts";
 import { FootprintVisitComposer, FootprintVisitList, FootprintVisitPhotos, type FootprintVisitDraft, type FootprintVisitEntry } from "./components/footprint/FootprintVisits";
@@ -103,10 +104,11 @@ import {
   deleteV2PrivateMemoryCard,
   deleteV2Draft,
   createV2MemoryCard,
+  createV2Suggestion,
   createV2Proposal,
   getV2Session,
   getPartnerSpace,
-  updateSpaceNames,
+  updateMemberSettings, getPresence,
   getSpaceContent,
   getV2WeeklySummary,
   generateV3FootprintAreaInspiration,
@@ -188,7 +190,6 @@ import { generateWeeklySummary } from "./services/weeklySummary";
 import {
   convertPointsToBaidu,
   loadBaiduMapApi,
-  resolveFootprintMapProvider,
   searchBaiduPlacesAtPoint,
   searchBaiduPlaces,
   toBaiduPoint,
@@ -207,6 +208,7 @@ import {
   FootprintPlaceDetailDialog
 } from "./components/footprint/FootprintPlaceDetails";
 
+const AiServices = lazy(() => import("./components/AiServices"));
 const PersonalImport = lazy(() => import("./components/PersonalImport"));
 const SettingsDataTools = lazy(() => import("./components/SettingsDataTools"));
 
@@ -215,14 +217,6 @@ const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lng: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LNG,
   zoom: import.meta.env.VITE_FOOTPRINT_MAP_ZOOM
 });
-const footprintMapApiKey = import.meta.env.VITE_FOOTPRINT_MAP_API_KEY ?? "";
-const footprintMapProvider = resolveFootprintMapProvider({
-  provider: import.meta.env.VITE_FOOTPRINT_MAP_PROVIDER,
-  apiKey: footprintMapApiKey
-});
-
-type FootprintCatVariant = "calico" | "silver" | "orange" | "black" | "tuxedo";
-
 type FootprintMapPlaceMarker = {
   id: string;
   placeId?: string;
@@ -563,7 +557,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [todayInspirationStatus, setTodayInspirationStatus] = useState("");
   const [footprintMapCenter, setFootprintMapCenter] = useState<FootprintMapCenter>(configuredFootprintMapCenter);
   const [selfFootprintCatVariant, setSelfFootprintCatVariant] = useState<FootprintCatVariant>("calico");
-  const [partnerFootprintCatVariant, setPartnerFootprintCatVariant] = useState<FootprintCatVariant>("silver");
+
   const [aiQuestion, setAiQuestion] = useState("");
   const [aiAnswer, setAiAnswer] = useState<AiAnswer | null>(null);
   const [aiQuestionContextSummary, setAiQuestionContextSummary] = useState<AiQuestionContextSummary | null>(null);
@@ -707,6 +701,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   const v2Members = useMemo(() => v2Space?.members ?? [], [v2Space]);
   const v2ActiveMember = v2CurrentMember;
+  const otherMember = v2Members.find(member => member.id !== v2ActiveMember?.id);
+  const partnerFootprintCatVariant = otherMember?.cat ?? (v2ActiveMember?.role === "partner" ? "calico" : "silver");
   const spaceComposer = useSpaceComposer(v2Space?.id, v2ActiveSessionToken);
   const onboardingExamples = useOnboardingExamples(
     v2ActiveMember && v2Space ? `space:${v2Space.id}` : "local",
@@ -726,10 +722,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setFootprintMapCenter(resolveFootprintMapCenter({ ...snapshot, zoom: 15, source: "foreground" }));
   });
 
+  const activeSpaceId = v2Space?.id;
   useEffect(() => {
-    if (viewMode !== "footprints" || !v2Space || !v2ActiveSessionToken) return;
+    if (viewMode !== "footprints" || !activeSpaceId || !v2ActiveSessionToken || v2Status !== "idle") return;
     const token = v2ActiveSessionToken;
-    const { id: spaceId } = v2Space;
+    const spaceId = activeSpaceId;
     let disposed = false;
     let fetching = false;
 
@@ -737,8 +734,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       if (fetching) return;
       fetching = true;
       try {
-        const { footprintLocations } = await getSpaceContent(spaceId, token);
+        const { space, footprintLocations } = await getPresence(spaceId, token);
         if (!disposed && token === v2SessionTokenRef.current) {
+          setV2Space(space);
+          setV2CurrentMember(current => space.members.find(member => member.id === current?.id) ?? current);
           setV2Content((content) => content ? { ...content, footprintLocations } : content);
         }
       } catch {
@@ -754,7 +753,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [viewMode, v2Space, v2ActiveSessionToken]);
+  }, [viewMode, activeSpaceId, v2ActiveSessionToken, v2Status]);
   const v2PrivateDrafts = useMemo(() => v2Content?.drafts ?? [], [v2Content]);
   const v2VisiblePrivateMemories = useMemo(
     () => (v2Content?.memories ?? []).filter((memory) => memory.visibility === "private"),
@@ -961,14 +960,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleRefreshV2Space(names?: { spaceName?: string; displayName?: string }) {
+  async function handleRefreshV2Space(names?: MemberSettings) {
     if (!v2Space || !v2CurrentMember) return false;
     setV2Status("refreshing");
     setV2Error(null);
 
     try {
       const updated = names
-        ? await updateSpaceNames(v2Space.id, names, v2ActiveSessionToken)
+        ? await updateMemberSettings(v2Space.id, names, v2ActiveSessionToken)
         : await getPartnerSpace(v2Space.id, v2ActiveSessionToken);
       setV2Space(updated);
       setV2CurrentMember(updated.members.find(member => member.id === v2CurrentMember.id) ?? null);
@@ -2363,7 +2362,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       if (!v2Space) ensureDraft();
-      const nextCandidates = dedupeCandidates(await organizeMemory(draftContent.trim()));
+      const nextCandidates = dedupeCandidates(await organizeMemory(draftContent.trim(), emailUserId));
       setCandidates(nextCandidates);
       setSelectedCandidateIds(new Set(nextCandidates.map((candidate) => candidate.id)));
       setConfirmedCandidateIds(new Set());
@@ -2742,8 +2741,16 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setAiQuestionContextSummary(null);
 
     try {
-      const context = buildAiQuestionContext(spaceData, activeActor);
-      const answer = await askAi(aiQuestion.trim(), context);
+      const context = v2ActiveMember ? [
+        ...(v2Content?.memories ?? []).filter(item => item.visibility === "shared").slice(0, 12).map(item => ({
+          type: "sharedMemory" as const, title: item.title.slice(0, 80), content: item.content.slice(0, 600),
+          tags: item.tags.slice(0, 6).map(tag => tag.slice(0, 20))
+        })),
+        ...(v2Content?.records ?? []).slice(0, 6).map(item => ({
+          type: "sharedRecord" as const, content: describeSharedRecord(item).slice(0, 600)
+        }))
+      ] : buildAiQuestionContext(spaceData, activeActor);
+      const answer = await askAi(aiQuestion.trim(), context, emailUserId);
       setAiAnswer(answer);
       setAiQuestionContextSummary(summarizeAiQuestionContext(context));
     } catch (caught) {
@@ -2753,17 +2760,29 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  function convertAiAnswerToSuggestion(suggestion: AiAnswerSuggestion) {
-    const nextSuggestion = createSuggestion({
-      owner: activeActor,
-      source: "aiQuestion",
+  async function convertAiAnswerToSuggestion(suggestion: AiAnswerSuggestion) {
+    const input = {
+      source: "aiQuestion" as const,
       title: suggestion.title,
       content: suggestion.content,
       tags: suggestion.tags.length ? suggestion.tags : ["问 AI"],
       sheetId: suggestion.sheetId
-    });
-
-    setSpaceData((current) => ({ ...current, suggestions: [nextSuggestion, ...current.suggestions] }));
+    };
+    if (v2Space) {
+      setIsAskingAi(true);
+      try {
+        const saved = await createV2Suggestion(v2Space.id, input, v2ActiveSessionToken);
+        setV2Content(current => current && { ...current, suggestions: [saved, ...current.suggestions] });
+      } catch {
+        setAiQuestionError("建议保存失败，请重试。");
+        return;
+      } finally {
+        setIsAskingAi(false);
+      }
+    } else {
+      const nextSuggestion = createSuggestion({ ...input, owner: activeActor });
+      setSpaceData((current) => ({ ...current, suggestions: [nextSuggestion, ...current.suggestions] }));
+    }
     setAiAnswer((current) => (current ? { ...current, suggestion: undefined } : current));
   }
 
@@ -3440,6 +3459,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   ) : null;
 
   return (
+    <MapServiceProvider user={emailUserId}>
     <MediaSessionContext.Provider value={v2ActiveSessionToken}>
     <main className="app-shell">
       <section className="phone-frame">
@@ -3493,10 +3513,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
         {viewMode === "settings" ? (
           <Suspense fallback={null}>
+            {emailUserId && <AiServices user={emailUserId} onChange={refreshApiHealth} />}
             <SettingsDataTools
               emailMode={Boolean(emailUserId)}
               data={spaceData}
-              mapProvider={footprintMapProvider}
               comments={recordComments.filter((comment) => comment.recordId.startsWith("local:"))}
               onChange={(data, localComments) => {
                 setSpaceData(data);
@@ -3779,6 +3799,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               onV2MemorySheetChange={setV2MemorySheetId}
               onCreateV2Memory={() => void handleCreateV2Memory()}
               suggestionInboxOpen={suggestionInboxOpen}
+              onToggleInbox={() => setSuggestionInboxOpen(open => !open)}
               suggestions={visibleSuggestions}
               aiQuestion={aiQuestion}
               aiAnswer={aiAnswer}
@@ -3858,7 +3879,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             partnerLocation={
               (v2Content?.footprintLocations ?? []).find((location) => location.memberId !== v2ActiveMember?.id) ?? null
             }
-            selfCatVariant={selfFootprintCatVariant}
+            selfCatVariant={v2ActiveMember ? v2ActiveMember.cat ?? (v2ActiveMember.role === "owner" ? "calico" : "silver") : selfFootprintCatVariant}
             partnerCatVariant={partnerFootprintCatVariant}
             records={spaceData.records}
             memories={visibleMemories}
@@ -3889,8 +3910,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onUpdateServerAreaDeleteRequest={(area, action) =>
               void handleUpdateV3SharedFootprintAreaDeleteRequest(area, action)
             }
-            onSelfCatVariantChange={setSelfFootprintCatVariant}
-            onPartnerCatVariantChange={setPartnerFootprintCatVariant}
+            catSaving={v2Status === "refreshing"}
+            onSelfCatVariantChange={cat => v2ActiveMember ? void handleRefreshV2Space({ cat }) : setSelfFootprintCatVariant(cat)}
             onSaveAreaAsMemory={saveFootprintAreaAsMemory}
             onSaveAreaAsSharedRecord={saveFootprintAreaAsSharedRecord}
             onOpenRelatedRecord={(recordId) => {
@@ -3955,6 +3976,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       </section>
     </main>
     </MediaSessionContext.Provider>
+    </MapServiceProvider>
   );
 }
 
@@ -4559,6 +4581,7 @@ function MemorySection({
   formContent,
   formSheetId,
   suggestionInboxOpen,
+  onToggleInbox,
   suggestions,
   aiQuestion,
   aiAnswer,
@@ -4642,6 +4665,7 @@ function MemorySection({
   formContent: string;
   formSheetId: SheetId | "";
   suggestionInboxOpen: boolean;
+  onToggleInbox: () => void;
   suggestions: OrganizationSuggestion[];
   aiQuestion: string;
   aiAnswer: AiAnswer | null;
@@ -4830,6 +4854,7 @@ function MemorySection({
           <h2>记忆卡片库</h2>
         </div>
         <div className="section-actions">
+          <button className="ghost-button" type="button" aria-expanded={suggestionInboxOpen} onClick={onToggleInbox}>AI 整理</button>
           <button className="ghost-button" type="button" onClick={onToggleForm}>
             {formOpen ? <X size={15} /> : <Plus size={15} />}
             新建卡片
@@ -4851,8 +4876,8 @@ function MemorySection({
               </button>
             ) : null}
           </div>
-          {!hasV2MemoryContext ? (
             <div className="ai-question-box" aria-label="问 AI 整理">
+              {hasV2MemoryContext && <small>仅发送问题、近期共享卡片和共享记录给你选择的服务商。</small>}
               <textarea
                 value={aiQuestion}
                 onChange={(event) => onAiQuestionChange(event.target.value)}
@@ -4880,7 +4905,7 @@ function MemorySection({
                     </small>
                   ) : null}
                   {aiAnswer.suggestion ? (
-                    <button type="button" onClick={() => onConvertAiAnswerToSuggestion(aiAnswer.suggestion!)}>
+                    <button type="button" disabled={isAskingAi} onClick={() => onConvertAiAnswerToSuggestion(aiAnswer.suggestion!)}>
                       <Sparkles size={15} />
                       转为整理建议
                     </button>
@@ -4888,12 +4913,11 @@ function MemorySection({
                 </article>
               ) : null}
             </div>
-          ) : null}
           {v2ActiveMember ? (
             <div className="v2-main-suggestion-panel" aria-label="主体验 V2 账号整理建议">
               <div className="suggestion-group-heading">
                 <div>
-                  <p className="card-kicker">V2 账号建议 · {v2ActiveMember.displayName}</p>
+                  <p className="card-kicker">{v2ActiveMember.displayName}的周回顾</p>
                   <h4>低打扰整理</h4>
                 </div>
                 <span>{v2Suggestions.length} 条待处理</span>
@@ -4910,7 +4934,7 @@ function MemorySection({
                   ) : null}
                   {v2WeeklyOrganizationSchedule ? (
                     <small className="v2-schedule-note" aria-label="主体验 V2 每周整理节奏">
-                      每周一次模拟整理 · 下次建议：{formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
+                      下次建议整理时间 {formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
                       {v2WeeklyOrganizationSchedule.canRunNow ? " · 可手动运行" : " · 安静等待"}
                     </small>
                   ) : null}
@@ -4935,7 +4959,7 @@ function MemorySection({
                 <div className="v2-weekly-actions">
                   <button type="button" onClick={() => onRunV2WeeklyOrganizationJob("normal")} disabled={v2SuggestionBusy}>
                     <Sparkles size={15} />
-                    {v2SuggestionAction === "runningWeeklyJob" ? "整理中" : "运行 V2 整理"}
+                    {v2SuggestionAction === "runningWeeklyJob" ? "整理中" : "整理本周记录"}
                   </button>
                   <button className="ghost-button" type="button" onClick={() => onRunV2WeeklyOrganizationJob("more")} disabled={v2SuggestionBusy}>
                     <Sparkles size={15} />
@@ -4947,7 +4971,7 @@ function MemorySection({
                 <div className="suggestion-list">
                   {v2Suggestions.map((suggestion) => (
                     <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`V2 整理建议：${suggestion.title}`}>
-                      <span className="source-pill">V2 · {suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
+                      <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
                       <input
                         defaultValue={suggestion.title}
                         onBlur={(event) => {
@@ -5032,7 +5056,7 @@ function MemorySection({
                           key={suggestion.id}
                           aria-label={`V2 已忽略建议：${suggestion.title}`}
                         >
-                          <span className="source-pill">V2 · {suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
+                          <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
                           <strong>{suggestion.title}</strong>
                           <p>{suggestion.content}</p>
                           <button
@@ -5113,7 +5137,7 @@ function MemorySection({
             !v2Suggestions.length ? (
               <div className="empty-suggestion">
                 <Sparkles size={17} />
-                <span>当前 V2 建议箱先保持安静。可以运行一次 V2 整理。</span>
+                <span>暂无待处理建议。</span>
               </div>
             ) : null
           ) : !suggestions.length ? (
@@ -5500,7 +5524,7 @@ function AiAvailabilityHint({
   if (apiHealth?.aiConfigured) {
     return (
       <small className="v2-ai-availability" aria-label="V2 AI 可用性">
-        AI 状态：真实 AI 已配置，会优先使用 {apiHealth.model}；如果模型临时失败，会安静回退到本地规则。
+        本周使用 {apiHealth.model}，模型不可用时使用本地规则。
       </small>
     );
   }
@@ -5508,7 +5532,7 @@ function AiAvailabilityHint({
   if (apiHealth) {
     return (
       <small className="v2-ai-availability" aria-label="V2 AI 可用性">
-        AI 状态：未配置 API Key，本周整理会使用本地规则生成少量建议。
+        尚未配置模型，本周整理将使用本地规则。
       </small>
     );
   }
@@ -6189,6 +6213,7 @@ type FootprintInteractiveMapProps = {
 };
 
 function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
+  const { provider: footprintMapProvider, apiKey: footprintMapApiKey } = useMapService();
   if (footprintMapProvider === "baidu") {
     return <FootprintBaiduMap {...props} apiKey={footprintMapApiKey} />;
   }
@@ -7123,7 +7148,7 @@ function FootprintView({
   onDeleteServerPrivateArea,
   onUpdateServerAreaDeleteRequest,
   onSelfCatVariantChange,
-  onPartnerCatVariantChange,
+  catSaving,
   onSaveAreaAsMemory,
   onSaveAreaAsSharedRecord,
   onOpenRelatedRecord,
@@ -7178,7 +7203,7 @@ function FootprintView({
   onDeleteServerPrivateArea: (area: V3FootprintArea) => void;
   onUpdateServerAreaDeleteRequest: (area: V3FootprintArea, action: ServerFootprintDeleteAction) => void;
   onSelfCatVariantChange: (variant: FootprintCatVariant) => void;
-  onPartnerCatVariantChange: (variant: FootprintCatVariant) => void;
+  catSaving: boolean;
   onSaveAreaAsMemory: (area: FootprintArea) => void;
   onSaveAreaAsSharedRecord: (area: FootprintArea) => void;
   onOpenRelatedRecord: (recordId: string) => void;
@@ -7378,6 +7403,7 @@ function FootprintView({
   const partnerCatClass = catMotion.partner === "moving" ? "meeting" : "sleeping";
   const selfCatLabel = catMotion.self === "moving" ? "我的小猫咪：移动中" : "我的小猫咪：打瞌睡";
   const partnerCatLabel = catMotion.partner === "moving" ? "TA 的小猫咪：移动中" : "TA 的小猫咪：打瞌睡";
+  const { provider: footprintMapProvider } = useMapService();
   const mapProviderLabel = footprintMapProvider === "baidu" ? "百度地图" : "OpenStreetMap";
   const sharingStatusText = sharing.status === "starting" ? "正在定位和同步"
     : sharing.status === "stopping" ? "正在关闭位置共享"
@@ -7686,6 +7712,8 @@ function FootprintView({
                 type="button"
                 className={selfCatVariant === option.variant ? "active" : ""}
                 key={`self-${option.variant}`}
+                disabled={catSaving}
+                aria-pressed={selfCatVariant === option.variant}
                 onClick={() => onSelfCatVariantChange(option.variant)}
                 aria-label={`我的头像：${option.label}`}
               >
@@ -7695,22 +7723,9 @@ function FootprintView({
             ))}
           </div>
         </div>
-        <div>
-          <strong>TA 的小猫咪</strong>
-          <div className="footprint-cat-options">
-            {footprintCatVariantOptions.map((option) => (
-              <button
-                type="button"
-                className={partnerCatVariant === option.variant ? "active" : ""}
-                key={`partner-${option.variant}`}
-                onClick={() => onPartnerCatVariantChange(option.variant)}
-                aria-label={`TA 的头像：${option.label}`}
-              >
-                <IllustratedFootprintCat variant={option.variant} />
-                <span>{option.label}</span>
-              </button>
-            ))}
-          </div>
+        <div className="partner-cat" aria-label={`TA 的头像：${footprintCatVariantOptions.find(item => item.variant === partnerCatVariant)?.label}`}>
+          <IllustratedFootprintCat variant={partnerCatVariant} />
+          <small>TA</small>
         </div>
       </section>
 

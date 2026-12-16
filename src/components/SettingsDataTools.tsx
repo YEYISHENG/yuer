@@ -1,6 +1,6 @@
-import { Compass, Download, HardDrive, Sparkles, Trash2 } from "lucide-react";
+import { MapSettings } from "./MapService";
+import { Download, HardDrive, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
-import type { resolveFootprintMapProvider } from "../services/baiduMapSdk";
 import type { RecordComment, SpaceData } from "../domain";
 import {
   clearLocalBackupData, createLocalBackup, downloadDataFile, mergeLocalBackup, previewLocalBackup, readLocalBackup
@@ -14,12 +14,11 @@ const usageTips = [
   ["怎么加到手机桌面？", "在手机浏览器菜单中选择「添加到主屏幕」或「安装应用」。不同浏览器的菜单叫法可能不同。"]
 ] as const;
 
-export default function SettingsDataTools({ data, comments, onChange, mapProvider, emailMode }: {
+export default function SettingsDataTools({ data, comments, onChange, emailMode }: {
   emailMode: boolean;
   data: SpaceData;
   comments: RecordComment[];
   onChange: (next: SpaceData, comments: RecordComment[]) => void;
-  mapProvider: ReturnType<typeof resolveFootprintMapProvider>;
 }) {
   const [backup, setBackup] = useState<Awaited<ReturnType<typeof readLocalBackup>>>();
   const [busy, setBusy] = useState(false);
@@ -89,12 +88,7 @@ export default function SettingsDataTools({ data, comments, onChange, mapProvide
         {error ? <p className="v2-error" role="alert">{error}</p> : null}
       </section>}
 
-      <section className="v2-space-panel settings-data-tools" aria-label="地图服务">
-        <div className="section-heading"><Compass size={17} /><h2>地图服务</h2></div>
-        {mapProvider === "baidu"
-          ? <p>当前配置为百度地图，可在足迹里搜索地点并加入想去清单。</p>
-          : <p>当前使用 OpenStreetMap 底图。地点搜索需要站点配置百度地图。</p>}
-      </section>
+      <MapSettings />
 
       <section className="v2-space-panel settings-data-tools" aria-label="使用小贴士">
         <div className="section-heading"><Sparkles size={17} /><h2>使用小贴士</h2></div>

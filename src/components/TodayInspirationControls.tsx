@@ -1,3 +1,4 @@
+import { useMapService } from "./MapService";
 import { LocateFixed, RotateCcw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { inspirationFarTravelMinutes, type InspirationEvidence, type InspirationGenerationOptions, type InspirationLocation } from "../../shared/partnerSpaceContracts";
@@ -15,6 +16,7 @@ export function TodayInspirationControls({
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onRevokeLocation?: () => Promise<unknown>;
 }) {
+  const { apiKey } = useMapService();
   const key = preferenceKey(scope);
   const [city, setCity] = useState(() => localStorage.getItem(`${key}:city`) ?? "");
   const [useLocation, setUseLocation] = useState(() => localStorage.getItem(`${key}:location`) === "yes");
@@ -29,7 +31,7 @@ export function TodayInspirationControls({
     setIsRunning(true);
     localStorage.setItem(`${key}:day`, new Date().toDateString());
     try {
-      const location = locate ? await captureLocation() : undefined;
+      const location = locate ? await captureLocation(apiKey) : undefined;
       const searchCity = location?.city || city.trim();
       if (searchCity) {
         setCity(searchCity);
@@ -115,8 +117,7 @@ export function InspirationSourceDetails({ inspiration, scope }: {
   );
 }
 
-async function captureLocation(): Promise<InspirationLocation | undefined> {
-  const key = import.meta.env.VITE_FOOTPRINT_MAP_API_KEY?.trim();
+async function captureLocation(key: string): Promise<InspirationLocation | undefined> {
   if (!key && !window.BMap) return undefined;
 
   let timer: number | undefined;

@@ -1,5 +1,5 @@
 import { apiFetch } from "./emailAuth";
-import type { ImportSummary, InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
+import type { MemberSettings, ImportSummary, InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
 import type {
   V2Account,
   V2Draft,
@@ -288,7 +288,13 @@ export async function getV2Session(sessionToken: string): Promise<AccountSession
   });
 }
 
-export async function updateSpaceNames(spaceId: string, names: { spaceName?: string; displayName?: string }, token?: string) {
+export function getPresence(spaceId: string, token: string) {
+  return requestJson<{ space: V2PartnerSpace; footprintLocations: V2SpaceContent["footprintLocations"] }>(
+    `/api/v2/spaces/${spaceId}/presence`, { headers: authHeaders(token) }
+  );
+}
+
+export async function updateMemberSettings(spaceId: string, names: MemberSettings, token?: string) {
   const { space } = await requestJson<GetSpaceResponse>(`/api/v2/spaces/${spaceId}`, {
     method: "PATCH", headers: authHeaders(token), body: JSON.stringify(names)
   });

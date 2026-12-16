@@ -1,4 +1,8 @@
+import { registerAiSettings, resolveModel, type AiRepository } from "./aiSettings.js";
+import { completeModel, ApiError, type Connection } from "./modelClient.js";
+import type { Feature } from "../shared/aiSettings.js";
 import "dotenv/config";
+import { catVariants } from "../shared/partnerSpaceContracts.js";
 import { mergeMemberData } from "./memberImport.js";
 import cors from "cors";
 import express from "express";
@@ -8,7 +12,6 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { FileBackedPartnerSpaceStore } from "./filePartnerSpaceStore.js";
 import {
-  buildMessages,
   buildWeeklyOrganizationMessages,
   parseCandidates,
   parseWeeklyOrganizationSuggestions,
@@ -71,16 +74,6 @@ const aiQuestionRequestSchema = z.object({
   context: z.array(aiQuestionContextSchema).max(20).default([])
 });
 
-class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
 export const defaultPartnerSpaceStore = new InMemoryPartnerSpaceStore();
 export const defaultFilePartnerSpaceStore =
   process.env.V2_STORE_FILE && process.env.V2_STORE_FILE.trim()
@@ -95,6 +88,12 @@ const defaultV2MediaUploadConfig = {
 const organizeRequestCounts = new Map<string, { count: number; resetAt: number }>();
 const aiQuestionRequestCounts = new Map<string, { count: number; resetAt: number }>();
 
+// 仅由处理同一个 HTTP 请求的云端重试共用，不能跨请求、跨账号复用。
+export type GenerationWork = {
+  weekly?: Promise<WeeklyOrganizationPayload>;
+  inspiration?: ReturnType<typeof generateOnlineInspirations>;
+};
+
 export interface MediaFiles {
   write(name: string, data: Buffer, mimeType: string): Promise<void>;
   read(name: string): Promise<Buffer>;
@@ -106,6 +105,8 @@ export function createApp(
     partnerSpaceStore?: InMemoryPartnerSpaceStore;
     webRoot?: string;
     files?: MediaFiles;
+    aiRepository?: AiRepository;
+    work?: GenerationWork;
     verifyUser?: (token: string) => Promise<string | null>;
     mediaUpload?: {
       directory?: string;
@@ -143,7 +144,7 @@ export function createApp(
   const verifyUser = options.verifyUser ?? supabaseVerifier();
   if (verifyUser) {
     app.use("/api", async (request, response, next) => {
-      if (request.path === "/health") return next();
+      if (request.path === "/health" && !options.aiRepository) return next();
       const token = getBearerToken(request);
       try {
         const id = token && await verifyUser(token);
@@ -159,11 +160,26 @@ export function createApp(
     });
   }
 
-  app.get("/api/health", (_request, response) => {
+  const repo = options.aiRepository;
+  if (repo) registerAiSettings(app, repo, req => verifiedUsers.get(req));
+
+  async function modelFor(request: express.Request, feature: Feature): Promise<Connection | undefined> {
+    if (repo) {
+      const user = verifiedUsers.get(request);
+      if (!user) return;
+      return resolveModel(await repo.load(user), feature);
+    }
+    if (process.env.AI_API_KEY) return { apiKey: process.env.AI_API_KEY,
+      baseUrl: process.env.AI_BASE_URL ?? "https://api.openai.com/v1",
+      model: process.env.AI_MODEL ?? "gpt-4.1-mini", protocol: "chat" };
+  }
+
+  app.get("/api/health", async (request, response) => {
+    const target = await modelFor(request, "weekly");
     response.json({
       ok: true,
-      aiConfigured: Boolean(process.env.AI_API_KEY),
-      model: process.env.AI_MODEL ?? "gpt-4.1-mini",
+      aiConfigured: Boolean(target),
+      model: target?.model ?? "",
       ...(!verifyUser && { v2Store: buildStoreStatus(partnerSpaceStore) }),
       v2MediaUpload: verifyUser ? { maxBytes: mediaUploadConfig.maxBytes } : buildMediaUploadStatus(mediaUploadConfig)
     });
@@ -220,10 +236,10 @@ export function createApp(
     }
   });
 
-  const names = createSpaceSchema.extend(createAccountSchema.partial().shape).strict()
-    .refine(value => value.spaceName || value.displayName);
+  const settings = createSpaceSchema.extend({ ...createAccountSchema.partial().shape, cat: z.enum(catVariants).optional() }).strict()
+    .refine(value => value.spaceName || value.displayName || value.cat);
   app.patch("/api/v2/spaces/:spaceId", (request, response) => {
-    const parsed = names.safeParse(request.body);
+    const parsed = settings.safeParse(request.body);
     if (!parsed.success) {
       response.status(400).json({ message: "请输入有效的空间名称或称呼。" });
       return;
@@ -231,7 +247,7 @@ export function createApp(
     try {
       const { spaceId } = request.params;
       const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
-      response.json({ space: partnerSpaceStore.updateNames(spaceId, memberId, parsed.data) });
+      response.json({ space: partnerSpaceStore.updateMemberSettings(spaceId, memberId, parsed.data) });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
@@ -290,6 +306,19 @@ export function createApp(
           accountId: account.id
         })
       );
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/presence", (request, response) => {
+    try {
+      const { spaceId } = request.params;
+      const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
+      response.json({
+        space: partnerSpaceStore.getSpace(spaceId, memberId),
+        footprintLocations: partnerSpaceStore.listVisibleFootprintLocations(spaceId, memberId)
+      });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
@@ -806,23 +835,19 @@ export function createApp(
           memberId,
           authorizedPrivateMemoryIds: parsed.data.authorizedPrivateMemoryIds
         });
-        const apiKey = process.env.AI_API_KEY;
-        const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
-        const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
-
-        if (!apiKey) {
+        const target = await modelFor(request, "weekly");
+        if (!target) {
           engine = "ruleFallback";
           failureCode = "MISSING_API_KEY";
           failureMessage = "AI 未配置，已用本地规则完成本周整理。";
         } else {
           try {
-            const aiResult = await organizeWeeklyWithRetries({
-              apiKey,
-              baseUrl,
-              model,
+            const work = options.work ?? {};
+            const aiResult = await (work.weekly ??= organizeWeeklyWithRetries({
+              target,
               suggestionLimit: parsed.data.batchMode === "more" ? 5 : 3,
               context: buildWeeklyOrganizationContext(organizationInput)
-            });
+            }));
             engine = "ai";
             suggestionSeeds = aiResult.suggestions;
           } catch (error) {
@@ -964,15 +989,12 @@ export function createApp(
     resolveMember: resolveMemberId,
     handleError: handlePartnerSpaceError,
     allowGeneration: (key) => checkRateLimit(inspirationRequestCounts, key, 8).ok,
-    generate: (request) => {
-      const apiKey = process.env.AI_API_KEY ?? "";
-      const baseUrl = process.env.AI_BASE_URL ?? "";
-      const model = process.env.AI_MODEL ?? "deepseek-flash";
-      return generateOnlineInspirations({
-        ...request, apiKey, baseUrl,
-        complete: (messages) => callChatCompletions({
-          apiKey, baseUrl, model, messages, thinking: "disabled", temperature: 0.45, maxTokens: 2500, timeoutMs: 24_000
-        })
+    generate: async (request, input) => {
+      const target = await modelFor(request, "inspiration");
+      const work = options.work ?? {};
+      return work.inspiration ??= generateOnlineInspirations({
+        ...input, apiKey: target?.apiKey, baseUrl: target?.baseUrl,
+        complete: messages => completeModel(target!, { messages, temperature: 0.45, maxTokens: 2500, timeoutMs: 24_000 })
       });
     }
   });
@@ -1036,7 +1058,7 @@ export function createApp(
   });
 
   app.post("/api/organize-memory", async (request, response) => {
-    const rateLimit = checkRateLimit(organizeRequestCounts, request.ip ?? "local");
+    const rateLimit = checkRateLimit(organizeRequestCounts, verifiedUsers.get(request) ?? request.ip ?? "local");
     if (!rateLimit.ok) {
       response.status(429).json({
         code: "RATE_LIMITED",
@@ -1054,23 +1076,18 @@ export function createApp(
       return;
     }
 
-    const apiKey = process.env.AI_API_KEY;
-    const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
-    const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
-
-    if (!apiKey) {
+    const target = await modelFor(request, "organize");
+    if (!target) {
       response.status(503).json({
         code: "MISSING_API_KEY",
-        message: "缺少 AI_API_KEY，请先根据 .env.example 创建 .env。"
+        message: "请在设置中添加个人 AI 服务。"
       });
       return;
     }
 
     try {
       const normalized = await organizeWithRetries({
-        apiKey,
-        baseUrl,
-        model,
+        target,
         content: parsed.data.content
       });
 
@@ -1094,7 +1111,7 @@ export function createApp(
   });
 
   app.post("/api/ask-ai", async (request, response) => {
-    const rateLimit = checkRateLimit(aiQuestionRequestCounts, request.ip ?? "local", 30);
+    const rateLimit = checkRateLimit(aiQuestionRequestCounts, verifiedUsers.get(request) ?? request.ip ?? "local", 30);
     if (!rateLimit.ok) {
       response.status(429).json({
         code: "RATE_LIMITED",
@@ -1112,23 +1129,18 @@ export function createApp(
       return;
     }
 
-    const apiKey = process.env.AI_API_KEY;
-    const baseUrl = process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
-    const model = process.env.AI_MODEL ?? "gpt-4.1-mini";
-
-    if (!apiKey) {
+    const target = await modelFor(request, "question");
+    if (!target) {
       response.status(503).json({
         code: "MISSING_API_KEY",
-        message: "缺少 AI_API_KEY，请先根据 .env.example 创建 .env。"
+        message: "请在设置中添加个人 AI 服务。"
       });
       return;
     }
 
     try {
       const normalized = await answerQuestionWithRetries({
-        apiKey,
-        baseUrl,
-        model,
+        target,
         question: parsed.data.question,
         context: parsed.data.context
       });
@@ -1317,18 +1329,17 @@ function buildMediaUploadStatus(mediaUploadConfig: {
 }
 
 async function organizeWithRetries(options: {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
+  target: Connection;
   content: string;
 }): Promise<CandidatePayload> {
   let lastError: Error | null = null;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const raw = await callChatCompletions({ ...options, attempt });
+      const raw = await completeModel(options.target, { content: options.content, attempt });
       return parseCandidates(raw);
     } catch (error) {
+      if (error instanceof ApiError) throw error;
       lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
     }
   }
@@ -1341,9 +1352,7 @@ async function organizeWithRetries(options: {
 }
 
 async function answerQuestionWithRetries(options: {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
+  target: Connection;
   question: string;
   context: AiQuestionContextItem[];
 }): Promise<AiQuestionPayload> {
@@ -1351,10 +1360,7 @@ async function answerQuestionWithRetries(options: {
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const raw = await callChatCompletions({
-        apiKey: options.apiKey,
-        baseUrl: options.baseUrl,
-        model: options.model,
+      const raw = await completeModel(options.target, {
         maxTokens: 1200,
         temperature: attempt === 1 ? 0.25 : 0.1,
         messages: buildQuestionMessages({
@@ -1365,6 +1371,7 @@ async function answerQuestionWithRetries(options: {
       });
       return parseAiQuestionAnswer(raw);
     } catch (error) {
+      if (error instanceof ApiError) throw error;
       lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
     }
   }
@@ -1377,9 +1384,7 @@ async function answerQuestionWithRetries(options: {
 }
 
 async function organizeWeeklyWithRetries(options: {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
+  target: Connection;
   suggestionLimit: number;
   context: WeeklyOrganizationContextItem[];
 }): Promise<WeeklyOrganizationPayload> {
@@ -1387,10 +1392,7 @@ async function organizeWeeklyWithRetries(options: {
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const raw = await callChatCompletions({
-        apiKey: options.apiKey,
-        baseUrl: options.baseUrl,
-        model: options.model,
+      const raw = await completeModel(options.target, {
         maxTokens: 1200,
         timeoutMs: 5_000,
         temperature: attempt === 1 ? 0.25 : 0.1,
@@ -1402,6 +1404,7 @@ async function organizeWeeklyWithRetries(options: {
       });
       return parseWeeklyOrganizationSuggestions(raw);
     } catch (error) {
+      if (error instanceof ApiError) throw error;
       lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
     }
   }
@@ -1436,73 +1439,6 @@ function buildWeeklyOrganizationContext(options: {
       content: record.content
     }))
   ];
-}
-
-async function callChatCompletions(options: {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-  content?: string;
-  attempt?: number;
-  messages?: ReadonlyArray<{ role: string; content: string }>;
-  temperature?: number;
-  thinking?: "disabled";
-  maxTokens?: number;
-  timeoutMs?: number;
-}): Promise<string> {
-  const controller = new AbortController();
-  const timeout = windowlessSetTimeout(() => controller.abort(), options.timeoutMs ?? 30_000);
-
-  try {
-    const result = await fetch(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${options.apiKey}`
-      },
-      body: JSON.stringify({
-        model: options.model,
-        thinking: options.thinking ? { type: options.thinking } : undefined,
-        temperature: options.temperature ?? (options.attempt === 1 ? 0.35 : 0.1),
-        max_tokens: options.maxTokens ?? 1200,
-        response_format: { type: "json_object" },
-        messages: options.messages ?? buildMessages(options.content ?? "", options.attempt ?? 1)
-      })
-    });
-
-    if (!result.ok) {
-      console.error("Model request failed", { status: result.status });
-      throw new ApiError(
-        502,
-        "MODEL_REQUEST_FAILED",
-        `大模型调用失败（HTTP ${result.status}），请检查模型名、额度或 API 地址。`
-      );
-    }
-
-    const completion = (await result.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = completion.choices?.[0]?.message?.content;
-
-    if (!content?.trim()) {
-      throw new ApiError(502, "EMPTY_MODEL_OUTPUT", "大模型没有返回可解析内容。");
-    }
-
-    return content;
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new ApiError(504, "MODEL_TIMEOUT", "大模型响应超时，请稍后重试。");
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function windowlessSetTimeout(callback: () => void, ms: number) {
-  return setTimeout(callback, ms);
 }
 
 function checkRateLimit(

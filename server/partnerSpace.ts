@@ -7,6 +7,7 @@ import {
   footprintModeNote
 } from "./v3JourneyStore.js";
 import {
+  catVariants, type MemberSettings,
   footprintRevisitValues,
   footprintVisitPhotoLimit,
   footprintWishlistPriorities,
@@ -460,6 +461,7 @@ const sessionSchema = z.object({
 });
 
 const memberSchema = z.object({
+  cat: z.enum(catVariants).optional(),
   id: z.string().trim().min(1),
   accountId: z.string().trim().min(1).optional(),
   displayName: z.string().trim().min(1),
@@ -1353,12 +1355,14 @@ export class InMemoryPartnerSpaceStore {
     return cloneSpace(space);
   }
 
-  updateNames(spaceId: string, memberId: string, names: { spaceName?: string; displayName?: string }) {
+  updateMemberSettings(spaceId: string, memberId: string, names: MemberSettings) {
     const space = this.requireSpace(spaceId);
     const member = this.requireMember(spaceId, memberId);
     const account = member.accountId ? this.requireAccount(member.accountId) : undefined;
     const oldName = space.name;
     const oldLabel = member.displayName;
+    const oldCat = member.cat;
+    if (names.cat) member.cat = names.cat;
     if (names.spaceName) space.name = names.spaceName;
     if (names.displayName) {
       member.displayName = names.displayName;
@@ -1369,6 +1373,7 @@ export class InMemoryPartnerSpaceStore {
     } catch (error) {
       space.name = oldName;
       member.displayName = oldLabel;
+      member.cat = oldCat;
       if (account) account.displayName = oldLabel;
       throw error;
     }
@@ -3413,7 +3418,7 @@ export class InMemoryPartnerSpaceStore {
     };
   }
 
-  private listVisibleFootprintLocations(spaceId: string, memberId: string): V3FootprintLocationState[] {
+  listVisibleFootprintLocations(spaceId: string, memberId: string): V3FootprintLocationState[] {
     this.requireMember(spaceId, memberId);
     return Array.from(this.footprintLocations.values())
       .filter((location) => {

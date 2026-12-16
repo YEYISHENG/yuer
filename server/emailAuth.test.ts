@@ -71,6 +71,10 @@ test("成员只能改自己的称呼，个人备份预览无写入，合并去�
   await call("", { displayName: "伪造", memberId: partner.id }, 400);
   await call("", { spaceName: "周末", displayName: "新称呼" });
   await call("", { spaceName: "我们" }, 200, b.session.token);
+  await call("", { cat: "orange" });
+  await call("", { cat: "black" }, 200, b.session.token);
+  await call("", { cat: "unknown" }, 400);
+  assert.deepEqual(store.getSpace(space.id, memberId).members.map(m => m.cat), ["orange", "black"]);
   assert.equal(store.getSession(a.session.token).account.displayName, "新称呼");
   assert.deepEqual(store.getSpace(space.id, memberId).members.map(m => m.displayName), ["新称呼", "乙"]);
   const before = store.exportSnapshot();

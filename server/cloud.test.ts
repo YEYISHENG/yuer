@@ -86,3 +86,43 @@ test("上传冲突只保留已提交的照片，重新读取字节相同，删�
   assert.equal((await call(path + mediaAsset.id, undefined, "DELETE")).status, 204);
   assert.equal(objects.size, 0);
 });
+
+test("空间提交遇到冲突时复用同一次灵感结果，不重复请求收费模型", async t => {
+  const id = crypto.randomUUID();
+  let state: CloudState = { revision:0, snapshot:null };
+  let calls = 0;
+  let conflict = true;
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json({choices:[{message:{content:JSON.stringify({candidates:[
+      { title:"共读", content:"交换一本书", tags:["书"] }
+    ]})}}]});
+  };
+  const handle = cloudHandler({
+    files: { read:assert.fail, write:assert.fail, remove:assert.fail },
+    authenticate: async () => id,
+    aiRepository: {
+      load: async () => ({ revision:1, defaultId:id, routes:{}, profiles:[
+        { id, name:"测试", model:"test", baseUrl:"https://api.openai.com/v1", apiKey:"test-credential", protocol:"chat" }
+      ] }),
+      save: assert.fail
+    },
+    load: async () => state,
+    async commit(_, revision, snapshot) {
+      if (snapshot.todayInspirations.length && conflict) { conflict = false; return false; }
+      state = { revision:revision + 1, snapshot };
+      return true;
+    }
+  });
+  const post = (path:string, data:object) => handle(new Request("https://example.org/yuer/api/v2/" + path, {
+    method:"POST", headers:{ Authorization:"Bearer test" }, body:JSON.stringify(data)
+  }));
+  await post("accounts",{displayName:"甲"});
+  const { space } = await (await post("spaces",{})).json() as {space:{id:string}};
+  const response = await post("spaces/" + space.id + "/today-inspirations/generate",{providerMode:"online"});
+  assert.equal(response.status,201);
+  assert.equal(conflict,false);
+  assert.equal(calls,1);
+});

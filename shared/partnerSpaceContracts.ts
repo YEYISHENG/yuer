@@ -53,7 +53,12 @@ export type V2Session = {
   createdAt: string;
 };
 
+export const catVariants = ["calico", "silver", "orange", "black", "tuxedo"] as const;
+export type FootprintCatVariant = typeof catVariants[number];
+export type MemberSettings = { spaceName?: string; displayName?: string; cat?: FootprintCatVariant };
+
 export type V2Member = {
+  cat?: FootprintCatVariant;
   id: string;
   accountId?: string;
   displayName: string;

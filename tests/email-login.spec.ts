@@ -29,10 +29,27 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
     }
   });
   let cloudRequests = 0;
+  const profiles: {id:string;name:string;model:string;protocol:string;baseUrl:string}[] = [];
+  let revision = 0;
+  let routes = {};
+  let defaultId: string | null = null;
   await page.route("http://127.0.0.1:8794/functions/v1/yuer/api/**", async route => {
     cloudRequests++;
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/functions/v1/yuer", "");
+    if (path === "/api/ai-settings") {
+      const data = request.postDataJSON();
+      if (data?.action === "models") return route.fulfill({ json: { models: ["model-a","model-b"] } });
+      if (data?.action === "test") return route.fulfill({ json: { ok: true } });
+      if (data?.action === "save") {
+        const { name, protocol, model, baseUrl } = data.profile;
+        profiles.push({ id: crypto.randomUUID(), name, protocol, model, baseUrl });
+        defaultId ??= profiles[0].id;
+      }
+      if (data?.action === "route") { routes = data.routes; defaultId = data.defaultId; }
+      if (data) revision++;
+      return route.fulfill({ json: { profiles, revision, routes, defaultId } });
+    }
     await route.continue({ url: "http://127.0.0.1:8788" + path });
   });
   await page.goto("/");
@@ -66,6 +83,22 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await page.getByRole("button",{name:"设置",exact:true}).click();
   await expect(page.getByLabel("V2 真实双人入口")).toContainText("试用空间");
   await expect(page.getByLabel("V2 当前恢复码")).toHaveCount(0);
+  const ai = page.getByLabel("AI 服务", {exact:true});
+  await ai.getByRole("button",{name:"新增配置"}).click({ timeout:3000 });
+  await ai.getByRole("button",{name:"Claude",exact:true}).click();
+  await ai.getByLabel("API Key", {exact:true}).fill("fixture-private-key");
+  await ai.getByRole("button",{name:"获取模型"}).click();
+  await ai.getByRole("button",{name:"model-b",exact:true}).click();
+  await ai.getByRole("button",{name:"测试连接"}).click();
+  await expect(ai).toContainText("连接成功");
+  await ai.getByRole("button",{name:"保存配置"}).click();
+  await expect(ai).toContainText("model-b");
+  await ai.getByText("按功能指定模型").click();
+  await ai.getByLabel("记忆问答配置").selectOption({label:"Claude"});
+  await ai.getByLabel("记忆问答模型").fill("qa-model");
+  await ai.getByRole("button",{name:"保存分配"}).click();
+  await expect.poll(() => JSON.stringify(routes)).toContain("qa-model");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("fixture-private-key");
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"退出本设备"}).click();
   await expect(page.getByRole("button",{name:"登录",exact:true})).toBeVisible();

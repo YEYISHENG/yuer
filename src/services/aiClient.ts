@@ -30,10 +30,11 @@ export class AiClientError extends Error {
   }
 }
 
-export async function organizeMemory(content: string): Promise<CandidateMemory[]> {
+export async function organizeMemory(content: string, user?: string): Promise<CandidateMemory[]> {
   const response = await apiFetch("/api/organize-memory", {
     method: "POST",
     headers: {
+      ...(user ? { Authorization: "Bearer " + user } : {}),
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ content })
@@ -52,10 +53,11 @@ export async function organizeMemory(content: string): Promise<CandidateMemory[]
   return payload.candidates;
 }
 
-export async function askAi(question: string, context: AiQuestionContextItem[]): Promise<AiAnswer> {
+export async function askAi(question: string, context: AiQuestionContextItem[], user?: string): Promise<AiAnswer> {
   const response = await apiFetch("/api/ask-ai", {
     method: "POST",
     headers: {
+      ...(user ? { Authorization: "Bearer " + user } : {}),
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ question, context })

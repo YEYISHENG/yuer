@@ -13,6 +13,13 @@ import {
   type FootprintVisitGrouping, type FootprintVisitPlace, type FootprintVisitSorting
 } from "../../services/footprintVisitReview";
 import { FootprintCoverImage, FootprintDialogShell } from "./FootprintPlaceDetails";
+import { OptionPicker } from "../OptionPicker";
+
+const visitSortDescriptions: Record<FootprintVisitSorting, string> = {
+  recent: "按到访日期从近到远排列",
+  rating: "把评分更高的好去处排在前面",
+  price: "按记录的人均消费从高到低排列"
+};
 
 export type FootprintVisitDraft = Omit<V3CreateFootprintVisit, "destination" | "mediaAssetIds" | "confirmShared">;
 
@@ -205,13 +212,13 @@ export function FootprintVisitComposer({
           <div className="visit-form-section">
             <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
             {isFood || cost || highlights ? (
-              <details className="footprint-visit-food">
-                <summary>人均和推荐菜</summary>
+              <div className="footprint-visit-food">
+                <p className="visit-revisit-label">人均和推荐菜（可选）</p>
                 <div className="footprint-visit-form-grid">
                   <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
                   <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
                 </div>
-              </details>
+              </div>
             ) : null}
             <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
             <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
@@ -294,12 +301,19 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                 ? "暂无评分"
                 : <>平均 <strong>{review.averageRating.toFixed(1)}</strong> 分</>}
             </p>
-            <select aria-label="到访排序" value={sorting} onChange={(event) => {
-              const option = visitSortOptions.find(({ value }) => value === event.currentTarget.value);
-              if (option) controls.onSortingChange(option.value);
-            }}>
-              {visitSortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <OptionPicker
+              compact
+              eyebrow="到访记录"
+              title="选择排序方式"
+              ariaLabel="到访排序"
+              value={sorting}
+              options={visitSortOptions.map(({ value, label }) => ({
+                value,
+                label,
+                description: visitSortDescriptions[value]
+              }))}
+              onChange={(next) => controls.onSortingChange(next)}
+            />
           </div>
         </div>
       ) : <h3>到访历史</h3>}

@@ -341,7 +341,7 @@ export const saveFootprintFavoriteSchema = z.object({
   center: z.object({
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
-    coordinateSystem: z.literal("bd09")
+    coordinateSystem: z.enum(v3FootprintCoordinateSystemValues)
   })
 });
 

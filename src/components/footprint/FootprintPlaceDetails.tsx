@@ -1,10 +1,11 @@
-import { Bookmark, ImageOff, MapPin, Save, Star, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Bookmark, ImageOff, MapPin, Save, Star, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
-import type { BaiduFootprintPlace } from "../../services/baiduMapSdk";
+import type { FootprintPlace } from "../../services/baiduMapSdk";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 import { loadLocalFootprintCover } from "../../services/localFootprintMedia";
+import { AppModal } from "../AppModal";
 
 export function FootprintCoverImage({
   localMediaId,
@@ -47,51 +48,19 @@ export function FootprintCoverImage({
 
 export function FootprintDialogShell({
   title,
+  eyebrow,
   onClose,
   children
 }: {
   title: string;
+  eyebrow?: string;
   onClose: () => void;
   children: (close: () => void) => ReactNode;
 }) {
-  const [isClosing, setIsClosing] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = originalOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  function close() {
-    if (isClosing) return;
-    setIsClosing(true);
-    timerRef.current = window.setTimeout(() => onCloseRef.current(), 150);
-  }
-
   return (
-    <div
-      className={isClosing ? "footprint-dialog-backdrop closing" : "footprint-dialog-backdrop"}
-      onPointerDown={(event) => { if (event.target === event.currentTarget) close(); }}
-    >
-      <section className="footprint-dialog" role="dialog" aria-modal="true" aria-label={title} onPointerDown={(event) => event.stopPropagation()}>
-        <header className="footprint-dialog-head">
-          <h3>{title}</h3>
-          <button className="footprint-dialog-close" type="button" aria-label="关闭弹窗" onClick={close}><X size={18} /></button>
-        </header>
-        {children(close)}
-      </section>
-    </div>
+    <AppModal label={title} title={title} eyebrow={eyebrow} closeLabel="关闭弹窗" className="footprint-dialog" onClose={onClose}>
+      {children}
+    </AppModal>
   );
 }
 
@@ -101,6 +70,7 @@ export function FootprintPlaceDetailDialog({
   isLit,
   busy,
   litLabel,
+  onRenamePlace,
   onToggleFavorite,
   onToggleLit,
   onRecordVisit,
@@ -109,11 +79,12 @@ export function FootprintPlaceDetailDialog({
   children,
   onClose
 }: {
-  place: BaiduFootprintPlace;
+  place: FootprintPlace;
   isFavorite: boolean;
   isLit: boolean;
   busy: boolean;
   litLabel?: string;
+  onRenamePlace?: (name: string) => void;
   onToggleFavorite: () => Promise<void>;
   onToggleLit: () => Promise<void>;
   onRecordVisit: () => void;
@@ -124,6 +95,8 @@ export function FootprintPlaceDetailDialog({
 }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"favorite" | "lit" | "wishlist" | null>(null);
+  const [draftName, setDraftName] = useState(place.name);
+  useEffect(() => setDraftName(place.name), [place.id, place.name]);
 
   async function runAction(action: "favorite" | "lit" | "wishlist", callback: () => Promise<void>) {
     if (busy || pendingAction) return;
@@ -139,14 +112,32 @@ export function FootprintPlaceDetailDialog({
   }
 
   return (
-    <FootprintDialogShell title={place.name} onClose={onClose}>
+    <FootprintDialogShell title={place.name} eyebrow={place.category ?? "地图地点"} onClose={onClose}>
       {(close) => (
         <div className="footprint-place-dialog-body">
           <FootprintCoverImage representativeImageUrl={place.representativeImageUrl} mediaAssets={[]} alt={`${place.name}代表图片`} />
-          {place.category ? <small>{place.category}</small> : null}
+          {onRenamePlace && (place.custom || (!isFavorite && !isLit)) ? (
+            <label className="footprint-place-rename">
+              <span>地点名称</span>
+              <input
+                value={draftName}
+                maxLength={80}
+                placeholder="给这个地点起个名字"
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  setDraftName(next);
+                  if (next.trim()) onRenamePlace(next.trim());
+                }}
+              />
+            </label>
+          ) : null}
           {place.address || place.city ? <p>{[place.city, place.address].filter(Boolean).join(" ")}</p> : null}
           {place.phoneNumber ? <small>电话：{place.phoneNumber}</small> : null}
-          {place.detailUrl ? <a href={place.detailUrl} target="_blank" rel="noreferrer">查看百度地图地点详情</a> : null}
+          {place.detailUrl ? (
+            <a href={place.detailUrl} target="_blank" rel="noreferrer">
+              {place.coordinateSystem === "wgs84" ? "在 OpenStreetMap 查看位置" : "查看百度地图地点详情"}
+            </a>
+          ) : null}
           <div className="footprint-place-dialog-actions">
             <button type="button" className={isFavorite ? "favorite active" : "favorite"} disabled={busy || Boolean(pendingAction)} onClick={() => void runAction("favorite", onToggleFavorite)}>
               <Star size={17} fill={isFavorite ? "currentColor" : "none"} />
@@ -166,7 +157,9 @@ export function FootprintPlaceDetailDialog({
           </button>
           {children}
           {actionError ? <small className="footprint-cover-error">{actionError}</small> : null}
-          <button className="footprint-dialog-dismiss" type="button" onClick={close}>关闭</button>
+          <footer className="modal-footer">
+            <button className="ghost-button" type="button" onClick={close}>返回</button>
+          </footer>
         </div>
       )}
     </FootprintDialogShell>

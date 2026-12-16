@@ -144,7 +144,6 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
       await fullStar.locator("..").click();
       await expect(fullStar).toBeChecked();
     }
-    await form.getByText("人均和推荐菜", { exact: true }).click();
     await form.getByLabel("人均（元）").fill(date === "2026-06-20" ? "120" : "40");
     await form.getByLabel("添加到访照片").setInputFiles({ name: `${date}.png`, mimeType: "image/png", buffer: png });
     await form.getByRole("button", { name: "保存并共享" }).click();
@@ -180,9 +179,11 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await expect(review.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
   await expect(review.getByLabel("到访统计")).toContainText("2 个地点 · 3 次到访 · 平均 4.8 分", { timeout: 2500 });
   await expect(review.getByRole("region", { name: "2026年6月", exact: true })).toHaveCount(1);
-  await review.getByLabel("到访排序").selectOption("price");
+  await review.getByLabel("到访排序").click();
+  await partner.getByRole("dialog", { name: "选择排序方式" }).getByRole("option", { name: /人均最高/ }).click();
   await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-20" })).toBeVisible();
-  await review.getByLabel("到访排序").selectOption("rating");
+  await review.getByLabel("到访排序").click();
+  await partner.getByRole("dialog", { name: "选择排序方式" }).getByRole("option", { name: /评分最高/ }).click();
   await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
   for (const [heading, groups] of [
     ["按区域", ["杭州市 · 西湖区", "杭州市 · 拱墅区"]],
@@ -282,7 +283,6 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await expect(form).toContainText("梧桐咖啡");
   await form.getByLabel("到访备注").fill("一起喝了咖啡");
   await form.getByRole("radio", { name: "4.5 星", exact: true }).locator("..").click();
-  await form.getByText("人均和推荐菜", { exact: true }).click();
   await form.getByLabel("人均（元）").fill("55");
   await form.getByLabel("添加到访照片").setInputFiles({
     name: "coffee.png", mimeType: "image/png",
@@ -347,7 +347,7 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   await expect(form).toHaveCount(0);
   await place.getByRole("button", { name: "关闭弹窗" }).click();
   await openAppTab(page, "设置");
-  const tools = page.getByLabel("本机数据");
+  const tools = page.getByLabel("本机数据", { exact: true });
   const download = page.waitForEvent("download");
   await tools.getByRole("button", { name: "导出本机备份" }).click({ timeout: 2500 });
   const file = await (await download).path();
@@ -356,14 +356,14 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   await expect(tools).toContainText("新增 0 条");
   await expect(tools.getByRole("button", { name: "确认合并" })).toBeDisabled();
   await tools.getByRole("button", { name: "取消导入" }).click();
-  page.once("dialog", (dialog) => dialog.dismiss());
   await tools.getByRole("button", { name: "清空本机数据" }).click();
+  await page.getByRole("dialog", { name: "清空这个浏览器的本机数据？" }).getByRole("button", { name: "取消" }).click();
 
   await tools.getByLabel("选择本机备份").setInputFiles({ name: "backup.zip", mimeType: "application/zip", buffer: await readFile(file!) });
   await expect(tools).toContainText("新增 0 条");
   await tools.getByRole("button", { name: "取消导入" }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await tools.getByRole("button", { name: "清空本机数据" }).click();
+  await page.getByRole("dialog", { name: "清空这个浏览器的本机数据？" }).getByRole("button", { name: "确认清空" }).click();
   await expect(tools).toContainText("已清空");
   await tools.getByLabel("选择本机备份").setInputFiles({ name: "backup.zip", mimeType: "application/zip", buffer: await readFile(file!) });
   await expect(tools).toContainText("新增 2 条");
@@ -378,8 +378,12 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   await expect(detail.getByRole("img", { name: /到访照片/ })).toBeVisible();
   await openAppTab(page, "设置");
   await expect(page.getByLabel("地图服务")).toBeVisible();
-  await page.getByText("App 更新后记录还在吗？", { exact: true }).click();
-  await expect(page.getByLabel("使用小贴士")).toContainText("同一个浏览器");
+  await page.getByLabel("使用小贴士").getByRole("button", { name: /使用小贴士/ }).click();
+  const tipsDialog = page.getByRole("dialog", { name: "使用小贴士弹窗" });
+  await expect(tipsDialog).toContainText("App 更新后记录还在吗？");
+  await expect(tipsDialog).toContainText("同一个浏览器");
+  await page.keyboard.press("Escape");
+  await expect(tipsDialog).toHaveCount(0);
 });
 
 test("从今日灵感接下提案后，两位成员可回看共同足迹", async ({ page, browser }) => {
@@ -393,8 +397,10 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await inspiration.getByLabel("搜索城市").fill("杭州");
   await inspiration.getByRole("button", { name: "找周末灵感" }).click();
   const candidate = inspiration.locator("article").filter({ hasText: "附近小店" });
-  const title = await candidate.getByLabel("想法页服务端提案标题").inputValue();
   await candidate.getByRole("button", { name: "接下" }).click();
+  const acceptDialog = page.getByRole("dialog", { name: /想法页服务端候选确认/ });
+  const title = await acceptDialog.getByLabel("想法页服务端提案标题").inputValue();
+  await acceptDialog.getByRole("button", { name: "确认接下" }).click();
   await expect(candidate).toHaveCount(0);
 
   await partner.reload();
@@ -478,7 +484,7 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await expect(page.locator(".candidate-card")).toHaveCount(1);
   await expect(page.getByLabel("记忆标题")).toHaveValue("项目压力需要被记住");
   await page.getByLabel("记忆标题").fill("项目评审前的压力");
-  await expect(page.getByLabel("候选记忆归类")).toHaveValue("plans");
+  await expect(page.getByRole("group", { name: "候选记忆归类" }).getByRole("radio", { name: "计划" })).toBeChecked();
   await page.getByRole("button", { name: /保存为私密卡片/ }).click();
   await expect(page.getByText("选中的候选记忆已保存为私密卡片")).toBeVisible();
   await expect(page.getByLabel("发布前确认")).toContainText("项目评审前的压力");
@@ -560,8 +566,8 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await expect(ownProposalDialog.getByRole("button", { name: "放弃", exact: true })).toBeEnabled();
   await ownProposalDialog.getByRole("button", { name: "完成", exact: true }).click();
   await expect(ownProposalDialog).toHaveCount(0);
-  await page.locator(".proposal-history summary").click();
-  await page.locator(".proposal-history").getByRole("button", { name: /周末散步支线/ }).click();
+  await page.getByRole("button", { name: /已完成提案/ }).click();
+  await page.getByRole("dialog", { name: "已完成提案弹窗" }).getByRole("button", { name: /周末散步支线/ }).click();
   await expect(ownProposalDialog).toContainText("已完成");
   await expect(ownProposalDialog.getByRole("button", { name: /完成|放弃/ })).toHaveCount(0);
 
@@ -1323,7 +1329,7 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   });
   let placeDialog = page.getByRole("dialog", { name: "点击附近的小花店" });
   await expect(placeDialog).toContainText("生活服务");
-  await page.locator(".footprint-dialog-backdrop").click({ position: { x: 4, y: 4 } });
+  await page.locator(".app-modal-backdrop").click({ position: { x: 4, y: 4 } });
   await expect(placeDialog).toHaveCount(0);
 
   await page.getByLabel("搜索地图位置").fill("旧查询");
@@ -1401,7 +1407,7 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   const editorDialog = page.getByRole("dialog", { name: "小街咖啡" });
   await expect(editorDialog.getByRole("button", { name: "取消", exact: true })).toBeVisible();
   await expect(editorDialog.getByRole("button", { name: "保存", exact: true })).toBeVisible();
-  await page.locator(".footprint-dialog-backdrop").click({ position: { x: 4, y: 4 } });
+  await page.locator(".app-modal-backdrop").click({ position: { x: 4, y: 4 } });
   await expect(editorDialog).toHaveCount(0);
 
   await litPlaceCard.click();
@@ -1667,12 +1673,14 @@ test("两端各选自己的猫咪，足迹自动同步，刷新保留", async ({
   try {
     for (const p of [page, partner]) {
       await openAppTab(p, "足迹");
-      await expect(p.getByRole("button", {name: /^TA 的头像/})).toHaveCount(0);
+      const picker = p.getByLabel("足迹猫咪头像选择");
+      await expect(picker.getByRole("button", { name: /^TA 的头像/ })).toHaveCount(0);
+      await expect(picker.locator(".partner-cat")).toHaveCount(0);
     }
     await page.getByLabel("我的头像：橘猫").click();
     await partner.getByLabel("我的头像：黑猫").click();
-    await expect(page.getByLabel("TA 的头像：黑猫")).toBeVisible();
-    await expect(partner.getByLabel("TA 的头像：橘猫")).toBeVisible();
+    await expect(page.locator(".cat-marker.partner .cat-illustration.black")).toBeVisible();
+    await expect(partner.locator(".cat-marker.partner .cat-illustration.orange")).toBeVisible();
     const cats = page.getByLabel("足迹猫咪头像选择");
     expect(await cats.locator("svg").evaluateAll(icons => icons.every(icon => {
       const parent = icon.parentElement!.getBoundingClientRect();
@@ -1689,15 +1697,16 @@ test("两端各选自己的猫咪，足迹自动同步，刷新保留", async ({
 test("地图服务使用本机百度浏览器密钥，能清除并恢复默认底图", async ({ page }) => {
   await page.goto("/");
   await openAppTab(page, "设置");
-  const panel = page.getByLabel("地图服务", {exact:true});
-  await panel.getByText("使用自己的百度地图 Key").click({timeout:3000});
-  await panel.getByLabel("百度地图浏览器 AK").fill("fixture-personal-map");
-  await panel.getByRole("button",{name:"保存并刷新"}).click();
+  const panel = page.getByLabel("地图服务", { exact: true });
+  await panel.getByRole("button", { name: /使用自己的百度地图 Key/ }).click({ timeout: 3000 });
+  const dialog = page.getByRole("dialog", { name: "配置百度地图 Key" });
+  await dialog.getByLabel("百度地图浏览器 AK").fill("fixture-personal-map");
+  await dialog.getByRole("button", { name: "保存并刷新" }).click();
   await page.waitForLoadState("domcontentloaded");
   await openAppTab(page, "设置");
   await expect(panel).toContainText("已使用本机密钥");
-  await panel.getByText("使用自己的百度地图 Key").click();
-  await panel.getByRole("button",{name:"清除并刷新"}).click();
+  await panel.getByRole("button", { name: /使用自己的百度地图 Key/ }).click();
+  await page.getByRole("dialog", { name: "配置百度地图 Key" }).getByRole("button", { name: "清除并刷新" }).click();
   await page.waitForLoadState("domcontentloaded");
   await openAppTab(page, "设置");
   await expect(panel).not.toContainText("已使用本机密钥");
@@ -1715,19 +1724,64 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
     }
     await page.reload();
     await openAppTab(page, "记忆");
-    await expect(page.getByLabel("记忆卡片列表", {exact:true})).toContainText("shared-sentinel");
-    await page.getByRole("button",{ name:"AI 整理", exact:true }).click({timeout:3000});
-    await expect(page.getByLabel("主体验 V2 每周整理", {exact:true})).toBeVisible();
-    await page.route("**/api/ask-ai", route => route.fulfill({json:{
-      answer:"来自共享卡片",suggestion:{title:"一起读书",content:"周末读书",tags:[]}
-    }}));
+    await expect(page.getByLabel("记忆卡片列表", { exact: true })).toContainText("shared-sentinel");
+    await page.getByRole("button", { name: "AI 整理", exact: true }).click({ timeout: 3000 });
+    const dialog = page.getByRole("dialog", { name: "整理建议箱" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("tab", { name: /整理建议箱/ }).click();
+    await expect(dialog.getByLabel("主体验 V2 每周整理", { exact: true })).toBeVisible();
+    await dialog.getByRole("tab", { name: "问 AI 回看" }).click();
+    await page.route("**/api/ask-ai", route => route.fulfill({ json: {
+      answer: "来自共享卡片", suggestion: { title: "一起读书", content: "周末读书", tags: [] }
+    } }));
     const request = page.waitForRequest(req => req.url().endsWith("/api/ask-ai"));
-    await page.getByLabel("AI 整理问题").fill("回看近期记录");
-    await page.getByRole("button",{name:"问 AI 整理一下"}).click();
-    const payload=(await request).postData();
+    await dialog.getByLabel("AI 整理问题").fill("回看近期记录");
+    await dialog.getByRole("button", { name: "问 AI 整理一下" }).click();
+    const payload = (await request).postData();
     expect(payload).toContain("shared-sentinel");
     expect(payload).not.toContain("private-sentinel");
-    await page.getByRole("button",{name:"转为整理建议"}).click();
-    await expect(page.getByLabel("V2 整理建议：一起读书")).toBeVisible();
+    await dialog.getByRole("button", { name: "转为整理建议" }).click();
+    await expect(dialog.getByLabel("V2 整理建议：一起读书")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   } finally { await partner.context().close(); }
+});
+
+test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加入想去与点亮", async ({ page }) => {
+  await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
+  await page.route("https://nominatim.openstreetmap.org/reverse**", (route) => route.fulfill({
+    json: {
+      place_id: 7788,
+      osm_type: "node",
+      osm_id: 7788,
+      lat: "31.2304",
+      lon: "121.4737",
+      name: "梧桐树下小馆",
+      category: "amenity",
+      type: "cafe",
+      address: { city: "上海市", suburb: "徐汇区", road: "安福路" }
+    }
+  }));
+  await page.goto("/");
+  await openAppTab(page, "足迹");
+  test.skip((await page.locator(".footprint-baidu-map").count()) > 0, "当前环境启用了百度地图，OpenStreetMap 模式单独验收");
+  await page.getByRole("tab", { name: "到访记录" }).click();
+  await page.getByRole("button", { name: "去地图选地点" }).click();
+  await expect(page.getByRole("status")).toContainText("点击任意位置");
+  const leafletMap = page.locator(".footprint-leaflet-map");
+  await expect(leafletMap).toBeVisible();
+  await leafletMap.click({ position: { x: 140, y: 160 } });
+  const dialog = page.getByRole("dialog", { name: "梧桐树下小馆" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("安福路");
+  await dialog.getByRole("button", { name: "收藏地点" }).click();
+  await expect(dialog.getByRole("button", { name: "取消收藏" })).toBeVisible();
+  await dialog.getByRole("button", { name: "加入想去清单" }).click();
+  await expect(dialog.getByRole("button", { name: "已加入想去清单" })).toBeVisible();
+  await dialog.getByRole("button", { name: "点亮足迹" }).click();
+  await expect(dialog.getByRole("button", { name: "取消点亮" })).toBeVisible();
+  await dialog.getByRole("button", { name: "返回" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("tab", { name: "想去清单" }).click();
+  await expect(page.getByText("梧桐树下小馆")).toBeVisible();
 });

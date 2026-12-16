@@ -389,7 +389,7 @@ export type V3FootprintFavorite = {
   center: {
     lat: number;
     lng: number;
-    coordinateSystem: "bd09";
+    coordinateSystem: V3FootprintCoordinateSystem;
   };
   createdAt: string;
   updatedAt: string;

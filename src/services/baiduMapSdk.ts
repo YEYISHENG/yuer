@@ -12,7 +12,7 @@ export type BaiduMapPoint = {
   coordinateSystem: "bd09";
 };
 
-export type BaiduFootprintPlace = {
+export type FootprintPlace = {
   id: string;
   name: string;
   address: string;
@@ -24,8 +24,33 @@ export type BaiduFootprintPlace = {
   lat: number;
   lng: number;
   distanceMeters?: number;
+  coordinateSystem: FootprintCoordinateSystem;
+  custom?: boolean;
+};
+
+export type BaiduFootprintPlace = FootprintPlace & {
   coordinateSystem: "bd09";
 };
+
+export function createCustomFootprintPlace(
+  lat: number,
+  lng: number,
+  coordinateSystem: FootprintCoordinateSystem,
+  options?: { name?: string; address?: string; city?: string }
+): FootprintPlace {
+  const fixedLat = Number(lat.toFixed(6));
+  const fixedLng = Number(lng.toFixed(6));
+  return {
+    id: `pin:${coordinateSystem}:${fixedLat}:${fixedLng}`,
+    name: options?.name?.trim() || "地图标记点",
+    address: options?.address?.trim() || `${fixedLat.toFixed(4)}, ${fixedLng.toFixed(4)}`,
+    city: options?.city?.trim() || "",
+    lat: fixedLat,
+    lng: fixedLng,
+    coordinateSystem,
+    custom: true
+  };
+}
 
 export type BaiduPoint = {
   lat: number;

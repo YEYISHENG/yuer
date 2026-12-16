@@ -25,6 +25,7 @@ import {
   Bot,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ClipboardList,
   Download,
@@ -189,6 +190,7 @@ import {
 import { generateWeeklySummary } from "./services/weeklySummary";
 import {
   convertPointsToBaidu,
+  createCustomFootprintPlace,
   loadBaiduMapApi,
   searchBaiduPlacesAtPoint,
   searchBaiduPlaces,
@@ -198,8 +200,11 @@ import {
   type BaiduMapApi,
   type BaiduGeolocationControl,
   type BaiduMapPoint,
-  type BaiduFootprintPlace
+  type FootprintPlace
 } from "./services/baiduMapSdk";
+import { lookupOsmPlaceAtPoint, searchOsmPlaces } from "./services/osmMapService";
+import { AppModal } from "./components/AppModal";
+import { OptionPicker } from "./components/OptionPicker";
 import { deleteLocalFootprintCover, saveLocalFootprintCover, saveLocalFootprintPhotos } from "./services/localFootprintMedia";
 import { MediaSessionContext, useV2MediaHref } from "./services/mediaAssetUrl";
 import {
@@ -569,6 +574,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
   const [summaryNotice, setSummaryNotice] = useState("摘要会基于当前本地内容生成，不会推送给对方。");
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
+  const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const [proposalKind, setProposalKind] = useState<ProposalKind>("side");
   const [proposalTitle, setProposalTitle] = useState("");
   const [proposalNote, setProposalNote] = useState("");
@@ -1985,7 +1991,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     await removeUnusedLocalVisitPhotos(recordId, record.mediaAssetIds ?? []);
   }
 
-  async function handleSaveSearchedFootprintPlace(place: BaiduFootprintPlace) {
+  async function handleSaveSearchedFootprintPlace(place: FootprintPlace) {
     const center = {
       lat: place.lat,
       lng: place.lng,
@@ -3144,22 +3150,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 aria-label="记忆内容"
                 disabled={confirmedCandidateIds.has(candidate.id)}
               />
-              <label className="select-label">
-                归入整理页
-                <select
-                  value={candidate.sheetId ?? ""}
-                  onChange={(event) => updateCandidate(candidate.id, "sheetId", event.target.value)}
-                  disabled={confirmedCandidateIds.has(candidate.id)}
-                  aria-label="候选记忆归类"
-                >
-                  <option value="">暂不归类</option>
-                  {sheetIds.map((sheetId) => (
-                    <option key={sheetId} value={sheetId}>
-                      {sheetLabels[sheetId]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SheetCategoryPicker
+                label="候选记忆归类"
+                value={candidate.sheetId ?? ""}
+                onChange={(value) => updateCandidate(candidate.id, "sheetId", value)}
+                disabled={confirmedCandidateIds.has(candidate.id)}
+              />
               <div className="tag-row">
                 {candidate.tags.map((tag) => (
                   <span key={tag}>{tag}</span>
@@ -3270,10 +3266,37 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             </div>
           )}
           {completedProposalCards.length ? (
-            <details className="proposal-history">
-              <summary>已完成</summary>
-              <div className="proposal-strip">{completedProposalCards.map(({ card }) => card)}</div>
-            </details>
+            <button
+              type="button"
+              className="settings-entry-row proposal-history-entry"
+              onClick={() => setProposalHistoryOpen(true)}
+            >
+              <span className="settings-entry-copy">
+                <strong>已完成提案</strong>
+                <small>共 {completedProposalCards.length} 条已完成的记录，点击回看</small>
+              </span>
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          ) : null}
+          {proposalHistoryOpen ? (
+            <AppModal
+              label="已完成提案弹窗"
+              eyebrow="主线 / 支线 / DLC"
+              title="已完成提案"
+              className="proposal-modal"
+              onClose={() => setProposalHistoryOpen(false)}
+            >
+              {(close) => (
+                <div className="proposal-history-modal-body">
+                  <div className="proposal-strip" onClick={close}>
+                    {completedProposalCards.map(({ card }) => card)}
+                  </div>
+                  <footer className="modal-footer">
+                    <button type="button" className="ghost-button" onClick={close}>返回</button>
+                  </footer>
+                </div>
+              )}
+            </AppModal>
           ) : null}
         </>
       ) : null}
@@ -4135,21 +4158,28 @@ function HomeV2ReminderPanel({
           placeholder="给自己留一句很短的说明，可选。"
           aria-label="首页 V2 安静提醒说明"
         />
-        <label className="select-label">
-          关联记忆，可选
-          <select
+        <div className="select-label">
+          <span>关联记忆，可选</span>
+          <OptionPicker
+            eyebrow="安静提醒"
+            title="选择关联记忆"
+            ariaLabel="首页 V2 安静提醒关联记忆"
             value={reminderSourceMemoryId}
-            onChange={(event) => onReminderSourceMemoryChange(event.target.value)}
-            aria-label="首页 V2 安静提醒关联记忆"
-          >
-            <option value="">不关联卡片</option>
-            {memories.map((memory) => (
-              <option key={memory.id} value={memory.id}>
-                {memory.title}
-              </option>
-            ))}
-          </select>
-        </label>
+            searchable={memories.length > 4}
+            searchPlaceholder="搜索记忆标题或内容"
+            disabled={disabled}
+            options={[
+              { value: "", label: "不关联卡片", description: "仅保留一条独立的安静提醒" },
+              ...memories.map((memory) => ({
+                value: memory.id,
+                label: memory.title,
+                description: trimText(memory.content, 48),
+                meta: memory.sheetId ? sheetLabels[memory.sheetId] : undefined
+              }))
+            ]}
+            onChange={(nextValue) => onReminderSourceMemoryChange(nextValue)}
+          />
+        </div>
         <button
           className="secondary-button full-width-button"
           type="button"
@@ -4731,6 +4761,8 @@ function MemorySection({
   const v2SuggestionBusy = Boolean(v2SuggestionAction);
   const v2MemoryBusy = v2ContentStatus !== "idle";
   const [mobileDetailId, setMobileDetailId] = useState<string | null>(null);
+  const [aiOrganizeTab, setAiOrganizeTab] = useState<"ask" | "inbox">("ask");
+  const pendingSuggestionCount = v2ActiveMember ? v2Suggestions.length : suggestions.length;
   const [editingLocalMemoryId, setEditingLocalMemoryId] = useState<string | null>(null);
   const memoryDetailId = selectedV2Memory?.id ?? selectedMemory?.id;
   const showMobileDetail = mobileDetailId !== null && mobileDetailId === memoryDetailId;
@@ -4854,7 +4886,17 @@ function MemorySection({
           <h2>记忆卡片库</h2>
         </div>
         <div className="section-actions">
-          <button className="ghost-button" type="button" aria-expanded={suggestionInboxOpen} onClick={onToggleInbox}>AI 整理</button>
+          <button
+            className="ghost-button"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={suggestionInboxOpen}
+            onClick={onToggleInbox}
+          >
+            <Sparkles size={15} />
+            AI 整理
+            {pendingSuggestionCount > 0 ? <span className="pill-badge">{pendingSuggestionCount}</span> : null}
+          </button>
           <button className="ghost-button" type="button" onClick={onToggleForm}>
             {formOpen ? <X size={15} /> : <Plus size={15} />}
             新建卡片
@@ -4863,290 +4905,318 @@ function MemorySection({
       </div>
 
       {suggestionInboxOpen ? (
-        <section className="suggestion-inbox" aria-label="整理建议箱">
-          <div className="suggestion-inbox-head">
-            <div>
-              <p className="card-kicker">个人建议箱</p>
-              <h3>{v2ActiveMember ? `${v2ActiveMember.displayName}的整理建议` : `${actorLabels[activeActor]}的整理建议`}</h3>
-            </div>
-            {!hasV2MemoryContext ? (
-              <button className="ghost-button" type="button" onClick={onGenerateWeeklySuggestions}>
-                <Sparkles size={15} />
-                生成整理建议
-              </button>
-            ) : null}
-          </div>
-            <div className="ai-question-box" aria-label="问 AI 整理">
-              {hasV2MemoryContext && <small>仅发送问题、近期共享卡片和共享记录给你选择的服务商。</small>}
-              <textarea
-                value={aiQuestion}
-                onChange={(event) => onAiQuestionChange(event.target.value)}
-                placeholder="比如：最近 TA 提到过哪些计划？"
-                aria-label="AI 整理问题"
-              />
-              {aiQuestionHasBoundaryHint ? (
-                <p className="ai-boundary-hint">
-                  这个问题可能带有关系判断。AI 会尽量改成记录回看，不判断谁对谁错。
-                </p>
-              ) : null}
-              <button className="secondary-button full-width-button" type="button" onClick={onAskAi} disabled={!aiQuestion.trim() || isAskingAi}>
-                <Search size={16} />
-                {isAskingAi ? "整理中" : "问 AI 整理一下"}
-              </button>
-              {aiQuestionError ? <p className="ai-question-error">{aiQuestionError}</p> : null}
-              {aiAnswer ? (
-                <article className="ai-answer-card">
-                  <p>{aiAnswer.answer}</p>
-                  {aiQuestionContextSummary ? (
-                    <small className="ai-context-summary">
-                      {aiQuestionContextSummary.total
-                        ? `本次只参考：共享记录 ${aiQuestionContextSummary.sharedRecords} 条、共享卡片 ${aiQuestionContextSummary.sharedMemories} 张、我的私密卡片 ${aiQuestionContextSummary.privateMemories} 张。`
-                        : "本次没有可引用材料，AI 只会按整理边界给出温和回应。"}
-                    </small>
-                  ) : null}
-                  {aiAnswer.suggestion ? (
-                    <button type="button" disabled={isAskingAi} onClick={() => onConvertAiAnswerToSuggestion(aiAnswer.suggestion!)}>
-                      <Sparkles size={15} />
-                      转为整理建议
-                    </button>
-                  ) : null}
-                </article>
-              ) : null}
-            </div>
-          {v2ActiveMember ? (
-            <div className="v2-main-suggestion-panel" aria-label="主体验 V2 账号整理建议">
-              <div className="suggestion-group-heading">
-                <div>
-                  <p className="card-kicker">{v2ActiveMember.displayName}的周回顾</p>
-                  <h4>低打扰整理</h4>
-                </div>
-                <span>{v2Suggestions.length} 条待处理</span>
+        <AppModal
+          label="整理建议箱"
+          eyebrow={v2ActiveMember ? `${v2ActiveMember.displayName}的卡片库` : `${actorLabels[activeActor]}的卡片库`}
+          title="AI 整理"
+          className="ai-organize-modal"
+          onClose={onToggleInbox}
+        >
+          {(close) => (
+            <div className="ai-organize-modal-body">
+              <div className="kind-selector ai-organize-tabs" role="tablist" aria-label="AI 整理模式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={aiOrganizeTab === "ask"}
+                  className={aiOrganizeTab === "ask" ? "active" : ""}
+                  onClick={() => setAiOrganizeTab("ask")}
+                >
+                  问 AI 回看
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={aiOrganizeTab === "inbox"}
+                  className={aiOrganizeTab === "inbox" ? "active" : ""}
+                  onClick={() => setAiOrganizeTab("inbox")}
+                >
+                  整理建议箱{pendingSuggestionCount > 0 ? ` (${pendingSuggestionCount})` : ""}
+                </button>
               </div>
-              <div className="v2-weekly-job main-v2-weekly-job" aria-label="主体验 V2 每周整理">
-                <div>
-                  <strong>本周整理</strong>
-                  <p>默认只整理共享记录和共享卡片；勾选私密卡片时，只授权本次整理。</p>
-                  {latestV2WeeklyJob ? (
-                    <small>
-                      最近生成 {latestV2WeeklyJob.generatedSuggestionIds.length} 条建议，范围：
-                      {latestV2WeeklyJob.inputScope === "sharedOnly" ? "共享内容" : "共享内容 + 本次授权私密卡片"}
-                    </small>
+
+              {aiOrganizeTab === "ask" ? (
+                <div className="ai-question-box" aria-label="问 AI 整理">
+                  {hasV2MemoryContext ? <small>仅发送问题、近期共享卡片和共享记录给你选择的服务商。</small> : null}
+                  <textarea
+                    value={aiQuestion}
+                    onChange={(event) => onAiQuestionChange(event.target.value)}
+                    placeholder="比如：最近 TA 提到过哪些计划？"
+                    aria-label="AI 整理问题"
+                  />
+                  {aiQuestionHasBoundaryHint ? (
+                    <p className="ai-boundary-hint">
+                      这个问题可能带有关系判断。AI 会尽量改成记录回看，不判断谁对谁错。
+                    </p>
                   ) : null}
-                  {v2WeeklyOrganizationSchedule ? (
-                    <small className="v2-schedule-note" aria-label="主体验 V2 每周整理节奏">
-                      下次建议整理时间 {formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
-                      {v2WeeklyOrganizationSchedule.canRunNow ? " · 可手动运行" : " · 安静等待"}
-                    </small>
+                  <button className="secondary-button full-width-button" type="button" onClick={onAskAi} disabled={!aiQuestion.trim() || isAskingAi}>
+                    <Search size={16} />
+                    {isAskingAi ? "整理中" : "问 AI 整理一下"}
+                  </button>
+                  {aiQuestionError ? <p className="ai-question-error">{aiQuestionError}</p> : null}
+                  {aiAnswer ? (
+                    <article className="ai-answer-card">
+                      <p>{aiAnswer.answer}</p>
+                      {aiQuestionContextSummary ? (
+                        <small className="ai-context-summary">
+                          {aiQuestionContextSummary.total
+                            ? `本次只参考：共享记录 ${aiQuestionContextSummary.sharedRecords} 条、共享卡片 ${aiQuestionContextSummary.sharedMemories} 张、我的私密卡片 ${aiQuestionContextSummary.privateMemories} 张。`
+                            : "本次没有可引用材料，AI 只会按整理边界给出温和回应。"}
+                        </small>
+                      ) : null}
+                      {aiAnswer.suggestion ? (
+                        <button
+                          type="button"
+                          disabled={isAskingAi}
+                          onClick={() => {
+                            onConvertAiAnswerToSuggestion(aiAnswer.suggestion!);
+                            setAiOrganizeTab("inbox");
+                          }}
+                        >
+                          <Sparkles size={15} />
+                          转为整理建议
+                        </button>
+                      ) : null}
+                    </article>
                   ) : null}
-                  <AiAvailabilityHint apiHealth={apiHealth} apiHealthError={apiHealthError} />
-                  {v2PrivateMemories.length ? (
-                    <div className="v2-private-authorization compact" aria-label="主体验 V2 一次性私密整理授权">
-                      <span>可选授权</span>
-                      {v2PrivateMemories.map((memory) => (
-                        <label key={memory.id}>
+                </div>
+              ) : (
+                <div className="ai-organize-inbox-pane">
+                  {!hasV2MemoryContext ? (
+                    <div className="suggestion-inbox-head">
+                      <div>
+                        <p className="card-kicker">个人建议箱</p>
+                        <h3>{actorLabels[activeActor]}的整理建议</h3>
+                      </div>
+                      <button className="ghost-button" type="button" onClick={onGenerateWeeklySuggestions}>
+                        <Sparkles size={15} />
+                        生成整理建议
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {v2ActiveMember ? (
+                    <div className="v2-main-suggestion-panel" aria-label="主体验 V2 账号整理建议">
+                      <div className="suggestion-group-heading">
+                        <div>
+                          <p className="card-kicker">{v2ActiveMember.displayName}的周回顾</p>
+                          <h4>低打扰整理</h4>
+                        </div>
+                        <span>{v2Suggestions.length} 条待处理</span>
+                      </div>
+                      <div className="v2-weekly-job main-v2-weekly-job" aria-label="主体验 V2 每周整理">
+                        <div>
+                          <strong>本周整理</strong>
+                          <p>默认只整理共享记录和共享卡片；勾选私密卡片时，只授权本次整理。</p>
+                          {latestV2WeeklyJob ? (
+                            <small>
+                              最近生成 {latestV2WeeklyJob.generatedSuggestionIds.length} 条建议，范围：
+                              {latestV2WeeklyJob.inputScope === "sharedOnly" ? "共享内容" : "共享内容 + 本次授权私密卡片"}
+                            </small>
+                          ) : null}
+                          {v2WeeklyOrganizationSchedule ? (
+                            <small className="v2-schedule-note" aria-label="主体验 V2 每周整理节奏">
+                              下次建议整理时间 {formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
+                              {v2WeeklyOrganizationSchedule.canRunNow ? " · 可手动运行" : " · 安静等待"}
+                            </small>
+                          ) : null}
+                          <AiAvailabilityHint apiHealth={apiHealth} apiHealthError={apiHealthError} />
+                          {v2PrivateMemories.length ? (
+                            <div className="v2-private-authorization compact" aria-label="主体验 V2 一次性私密整理授权">
+                              <span>可选授权</span>
+                              {v2PrivateMemories.map((memory) => (
+                                <label key={memory.id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={v2AuthorizedPrivateMemoryIds.includes(memory.id)}
+                                    onChange={() => onToggleV2PrivateMemoryAuthorization(memory.id)}
+                                    disabled={v2SuggestionBusy}
+                                  />
+                                  <span>{memory.title}</span>
+                                </label>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="v2-weekly-actions">
+                          <button type="button" onClick={() => onRunV2WeeklyOrganizationJob("normal")} disabled={v2SuggestionBusy}>
+                            <Sparkles size={15} />
+                            {v2SuggestionAction === "runningWeeklyJob" ? "整理中" : "整理本周记录"}
+                          </button>
+                          <button className="ghost-button" type="button" onClick={() => onRunV2WeeklyOrganizationJob("more")} disabled={v2SuggestionBusy}>
+                            <Sparkles size={15} />
+                            {v2SuggestionAction === "runningWeeklyMore" ? "再看看中" : "再看看"}
+                          </button>
+                        </div>
+                      </div>
+                      {v2Suggestions.length ? (
+                        <div className="suggestion-list">
+                          {v2Suggestions.map((suggestion) => (
+                            <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`V2 整理建议：${suggestion.title}`}>
+                              <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
+                              <input
+                                defaultValue={suggestion.title}
+                                onBlur={(event) => {
+                                  const nextValue = event.currentTarget.value.trim();
+                                  if (nextValue && nextValue !== suggestion.title) {
+                                    onUpdateV2Suggestion(suggestion, "title", nextValue);
+                                  }
+                                }}
+                                aria-label="主体验 V2 待处理建议标题"
+                                disabled={v2SuggestionBusy}
+                              />
+                              <textarea
+                                defaultValue={suggestion.content}
+                                onBlur={(event) => {
+                                  const nextValue = event.currentTarget.value.trim();
+                                  if (nextValue && nextValue !== suggestion.content) {
+                                    onUpdateV2Suggestion(suggestion, "content", nextValue);
+                                  }
+                                }}
+                                aria-label="主体验 V2 待处理建议内容"
+                                disabled={v2SuggestionBusy}
+                              />
+                              <SheetCategoryPicker
+                                label="主体验 V2 待处理建议归类"
+                                value={suggestion.sheetId ?? ""}
+                                onChange={(value) => onUpdateV2Suggestion(suggestion, "sheetId", value)}
+                                disabled={v2SuggestionBusy}
+                              />
+                              <div className="tag-row">
+                                {suggestion.tags.map((tag) => (
+                                  <span key={tag}>{tag}</span>
+                                ))}
+                              </div>
+                              <div className="suggestion-actions">
+                                <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "private")} disabled={v2SuggestionBusy}>
+                                  <Archive size={15} />
+                                  存私密
+                                </button>
+                                <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "shared")} disabled={v2SuggestionBusy}>
+                                  <Swords size={15} />
+                                  存共享
+                                </button>
+                                <button type="button" onClick={() => onIgnoreV2Suggestion(suggestion.id)} disabled={v2SuggestionBusy}>
+                                  <X size={15} />
+                                  忽略
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : null}
+                      <div className="ignored-suggestion-pocket" aria-label="主体验 V2 已忽略建议弱入口">
+                        <button
+                          className="ghost-button"
+                          type="button"
+                          onClick={onToggleV2IgnoredSuggestions}
+                          disabled={v2SuggestionBusy}
+                        >
+                          <Archive size={15} />
+                          {v2SuggestionAction === "loadingIgnoredSuggestions"
+                            ? "读取中"
+                            : v2IgnoredSuggestionsOpen
+                              ? "收起已忽略建议"
+                              : "查看已忽略建议"}
+                        </button>
+                        {v2IgnoredSuggestionsOpen ? (
+                          <div className="ignored-suggestion-list">
+                            {v2IgnoredSuggestions.length ? (
+                              v2IgnoredSuggestions.map((suggestion) => (
+                                <article
+                                  className="suggestion-card ignored-suggestion-card"
+                                  key={suggestion.id}
+                                  aria-label={`V2 已忽略建议：${suggestion.title}`}
+                                >
+                                  <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
+                                  <strong>{suggestion.title}</strong>
+                                  <p>{suggestion.content}</p>
+                                  <button
+                                    className="ghost-button"
+                                    type="button"
+                                    onClick={() => onRestoreV2Suggestion(suggestion.id)}
+                                    disabled={v2SuggestionBusy}
+                                  >
+                                    <RotateCcw size={14} />
+                                    放回建议箱
+                                  </button>
+                                </article>
+                              ))
+                            ) : (
+                              <div className="empty-suggestion compact">没有已忽略建议。</div>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {!hasV2MemoryContext && suggestions.length ? (
+                    <div className="suggestion-list">
+                      {suggestions.map((suggestion) => (
+                        <article className="suggestion-card" key={suggestion.id}>
+                          <span className="source-pill">{suggestionSourceLabels[suggestion.source]}</span>
                           <input
-                            type="checkbox"
-                            checked={v2AuthorizedPrivateMemoryIds.includes(memory.id)}
-                            onChange={() => onToggleV2PrivateMemoryAuthorization(memory.id)}
-                            disabled={v2SuggestionBusy}
+                            value={suggestion.title}
+                            onChange={(event) => onUpdateSuggestion(suggestion.id, "title", event.target.value)}
+                            aria-label="建议标题"
                           />
-                          <span>{memory.title}</span>
-                        </label>
+                          <textarea
+                            value={suggestion.content}
+                            onChange={(event) => onUpdateSuggestion(suggestion.id, "content", event.target.value)}
+                            aria-label="建议内容"
+                          />
+                          <SheetCategoryPicker
+                            label="建议归类"
+                            value={suggestion.sheetId ?? ""}
+                            onChange={(value) => onUpdateSuggestion(suggestion.id, "sheetId", value)}
+                          />
+                          <div className="tag-row">
+                            {suggestion.tags.map((tag) => (
+                              <span key={tag}>{tag}</span>
+                            ))}
+                          </div>
+                          <div className="suggestion-actions">
+                            <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "private")}>
+                              <Archive size={15} />
+                              存私密
+                            </button>
+                            <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "shared")}>
+                              <Swords size={15} />
+                              存共享
+                            </button>
+                            <button type="button" onClick={() => onIgnoreSuggestion(suggestion.id)}>
+                              <X size={15} />
+                              忽略
+                            </button>
+                          </div>
+                        </article>
                       ))}
                     </div>
                   ) : null}
-                </div>
-                <div className="v2-weekly-actions">
-                  <button type="button" onClick={() => onRunV2WeeklyOrganizationJob("normal")} disabled={v2SuggestionBusy}>
-                    <Sparkles size={15} />
-                    {v2SuggestionAction === "runningWeeklyJob" ? "整理中" : "整理本周记录"}
-                  </button>
-                  <button className="ghost-button" type="button" onClick={() => onRunV2WeeklyOrganizationJob("more")} disabled={v2SuggestionBusy}>
-                    <Sparkles size={15} />
-                    {v2SuggestionAction === "runningWeeklyMore" ? "再看看中" : "再看看"}
-                  </button>
-                </div>
-              </div>
-              {v2Suggestions.length ? (
-                <div className="suggestion-list">
-                  {v2Suggestions.map((suggestion) => (
-                    <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`V2 整理建议：${suggestion.title}`}>
-                      <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
-                      <input
-                        defaultValue={suggestion.title}
-                        onBlur={(event) => {
-                          const nextValue = event.currentTarget.value.trim();
-                          if (nextValue && nextValue !== suggestion.title) {
-                            onUpdateV2Suggestion(suggestion, "title", nextValue);
-                          }
-                        }}
-                        aria-label="主体验 V2 待处理建议标题"
-                        disabled={v2SuggestionBusy}
-                      />
-                      <textarea
-                        defaultValue={suggestion.content}
-                        onBlur={(event) => {
-                          const nextValue = event.currentTarget.value.trim();
-                          if (nextValue && nextValue !== suggestion.content) {
-                            onUpdateV2Suggestion(suggestion, "content", nextValue);
-                          }
-                        }}
-                        aria-label="主体验 V2 待处理建议内容"
-                        disabled={v2SuggestionBusy}
-                      />
-                      <label className="select-label">
-                        建议归类
-                        <select
-                          defaultValue={suggestion.sheetId ?? ""}
-                          onChange={(event) => onUpdateV2Suggestion(suggestion, "sheetId", event.currentTarget.value)}
-                          aria-label="主体验 V2 待处理建议归类"
-                          disabled={v2SuggestionBusy}
-                        >
-                          <option value="">暂不归类</option>
-                          {sheetIds.map((sheetId) => (
-                            <option key={sheetId} value={sheetId}>
-                              {sheetLabels[sheetId]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="tag-row">
-                        {suggestion.tags.map((tag) => (
-                          <span key={tag}>{tag}</span>
-                        ))}
-                      </div>
-                      <div className="suggestion-actions">
-                        <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "private")} disabled={v2SuggestionBusy}>
-                          <Archive size={15} />
-                          存私密
-                        </button>
-                        <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "shared")} disabled={v2SuggestionBusy}>
-                          <Swords size={15} />
-                          存共享
-                        </button>
-                        <button type="button" onClick={() => onIgnoreV2Suggestion(suggestion.id)} disabled={v2SuggestionBusy}>
-                          <X size={15} />
-                          忽略
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ignored-suggestion-pocket" aria-label="主体验 V2 已忽略建议弱入口">
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={onToggleV2IgnoredSuggestions}
-                  disabled={v2SuggestionBusy}
-                >
-                  <Archive size={15} />
-                  {v2SuggestionAction === "loadingIgnoredSuggestions"
-                    ? "读取中"
-                    : v2IgnoredSuggestionsOpen
-                      ? "收起已忽略建议"
-                      : "查看已忽略建议"}
-                </button>
-                {v2IgnoredSuggestionsOpen ? (
-                  <div className="ignored-suggestion-list">
-                    {v2IgnoredSuggestions.length ? (
-                      v2IgnoredSuggestions.map((suggestion) => (
-                        <article
-                          className="suggestion-card ignored-suggestion-card"
-                          key={suggestion.id}
-                          aria-label={`V2 已忽略建议：${suggestion.title}`}
-                        >
-                          <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
-                          <strong>{suggestion.title}</strong>
-                          <p>{suggestion.content}</p>
-                          <button
-                            className="ghost-button"
-                            type="button"
-                            onClick={() => onRestoreV2Suggestion(suggestion.id)}
-                            disabled={v2SuggestionBusy}
-                          >
-                            <RotateCcw size={14} />
-                            放回建议箱
-                          </button>
-                        </article>
-                      ))
-                    ) : (
-                      <div className="empty-suggestion compact">没有已忽略建议。</div>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
 
-          {!hasV2MemoryContext && suggestions.length ? (
-            <div className="suggestion-list">
-              {suggestions.map((suggestion) => (
-                <article className="suggestion-card" key={suggestion.id}>
-                  <span className="source-pill">{suggestionSourceLabels[suggestion.source]}</span>
-                  <input
-                    value={suggestion.title}
-                    onChange={(event) => onUpdateSuggestion(suggestion.id, "title", event.target.value)}
-                    aria-label="建议标题"
-                  />
-                  <textarea
-                    value={suggestion.content}
-                    onChange={(event) => onUpdateSuggestion(suggestion.id, "content", event.target.value)}
-                    aria-label="建议内容"
-                  />
-                  <label className="select-label">
-                    建议归类
-                    <select
-                      value={suggestion.sheetId ?? ""}
-                      onChange={(event) => onUpdateSuggestion(suggestion.id, "sheetId", event.target.value)}
-                      aria-label="建议归类"
-                    >
-                      <option value="">暂不归类</option>
-                      {sheetIds.map((sheetId) => (
-                        <option key={sheetId} value={sheetId}>
-                          {sheetLabels[sheetId]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="tag-row">
-                    {suggestion.tags.map((tag) => (
-                      <span key={tag}>{tag}</span>
-                    ))}
-                  </div>
-                  <div className="suggestion-actions">
-                    <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "private")}>
-                      <Archive size={15} />
-                      存私密
-                    </button>
-                    <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "shared")}>
-                      <Swords size={15} />
-                      存共享
-                    </button>
-                    <button type="button" onClick={() => onIgnoreSuggestion(suggestion.id)}>
-                      <X size={15} />
-                      忽略
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : null}
+                  {hasV2MemoryContext ? (
+                    !v2Suggestions.length ? (
+                      <div className="empty-suggestion">
+                        <Sparkles size={17} />
+                        <span>暂无待处理建议。</span>
+                      </div>
+                    ) : null
+                  ) : !suggestions.length ? (
+                    <div className="empty-suggestion">
+                      <Sparkles size={17} />
+                      <span>这里先保持安静。可以手动生成一次整理。</span>
+                    </div>
+                  ) : null}
+                </div>
+              )}
 
-          {hasV2MemoryContext ? (
-            !v2Suggestions.length ? (
-              <div className="empty-suggestion">
-                <Sparkles size={17} />
-                <span>暂无待处理建议。</span>
-              </div>
-            ) : null
-          ) : !suggestions.length ? (
-            <div className="empty-suggestion">
-              <Sparkles size={17} />
-              <span>这里先保持安静。可以手动生成一次整理。</span>
+              <footer className="modal-footer">
+                <button type="button" className="ghost-button" onClick={close}>返回</button>
+              </footer>
             </div>
-          ) : null}
-        </section>
+          )}
+        </AppModal>
       ) : null}
 
       {formOpen ? (
@@ -5544,49 +5614,6 @@ function AiAvailabilityHint({
   );
 }
 
-function AppModal({
-  label,
-  className = "",
-  onClose,
-  children
-}: {
-  label: string;
-  className?: string;
-  onClose: () => void;
-  children: (close: () => void) => ReactNode;
-}) {
-  const [isClosing, setIsClosing] = useState(false);
-
-  function close() {
-    if (isClosing) return;
-    setIsClosing(true);
-    window.setTimeout(onClose, 180);
-  }
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  });
-
-  return (
-    <div className={`app-modal-backdrop ${isClosing ? "closing" : ""}`} onClick={close}>
-      <section
-        className={`app-modal ${className}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        onClick={(event) => event.stopPropagation()}
-      >
-        {children(close)}
-      </section>
-    </div>
-  );
-}
-
 type FeedItem = {
   comments?: RecordComment[];
   source: "local" | "v2";
@@ -5894,6 +5921,7 @@ function ServerInspirationPreview({
   onSaveAsMemory: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, V3ServerInspirationDraft>>({});
+  const [activeDialog, setActiveDialog] = useState<{ mode: "proposal" | "memory"; inspirationId: string } | null>(null);
   function getDraft(inspiration: V3TodayInspiration) {
     return drafts[inspiration.id] ?? createV3ServerInspirationDraft(inspiration);
   }
@@ -5904,6 +5932,11 @@ function ServerInspirationPreview({
       [inspiration.id]: updater(current[inspiration.id] ?? createV3ServerInspirationDraft(inspiration))
     }));
   }
+
+  const dialogInspiration = activeDialog
+    ? inspirations.find((item) => item.id === activeDialog.inspirationId) ?? null
+    : null;
+  const dialogDraft = dialogInspiration ? getDraft(dialogInspiration) : null;
 
   return (
     <section className="server-inspiration-preview" aria-label="服务端今日灵感候选入口">
@@ -5919,160 +5952,162 @@ function ServerInspirationPreview({
         </div>
       ) : null}
       <div className="server-inspiration-preview-list">
-        {inspirations.map((inspiration) => {
-          const draft = getDraft(inspiration);
-          return (
-            <article key={inspiration.id}>
-              <span>{proposalLabels[inspiration.kindHint as ProposalKind]}倾向</span>
-              <strong>{inspiration.title}</strong>
-              <p>{inspiration.content}</p>
-              <small>出现原因：{inspiration.reason}</small>
-              <InspirationSourceDetails inspiration={inspiration} scope={scope} />
+        {inspirations.map((inspiration) => (
+          <article key={inspiration.id}>
+            <span>{proposalLabels[inspiration.kindHint as ProposalKind]}倾向</span>
+            <strong>{inspiration.title}</strong>
+            <p>{inspiration.content}</p>
+            <small>出现原因：{inspiration.reason}</small>
+            <InspirationSourceDetails inspiration={inspiration} scope={scope} />
 
-              <details className="server-inspiration-memory-details">
-                <summary>编辑提案</summary>
-                <div className="server-inspiration-preview-edit" aria-label={`想法页服务端候选确认：${inspiration.title}`}>
-                  <input
-                    value={draft.proposalTitle}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      updateDraft(inspiration, (current) => ({
-                        ...current,
-                        proposalTitle: value
-                      }));
-                    }}
-                    aria-label="想法页服务端提案标题"
-                    disabled={isBusy}
-                  />
-                  <textarea
-                    value={draft.proposalNote}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      updateDraft(inspiration, (current) => ({
-                        ...current,
-                        proposalNote: value
-                      }));
-                    }}
-                    aria-label="想法页服务端提案说明"
-                    disabled={isBusy}
-                  />
-                  <label className="select-label">
-                    接下为
-                    <select
-                      value={draft.proposalKind}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value as V2ProposalKind;
-                        updateDraft(inspiration, (current) => ({
-                          ...current,
-                          proposalKind: value
-                        }));
-                      }}
-                      aria-label="想法页服务端提案分类"
-                      disabled={isBusy}
-                    >
-                      {(["main", "side", "dlc"] as V2ProposalKind[]).map((kind) => (
-                        <option key={kind} value={kind}>
-                          {proposalLabels[kind as ProposalKind]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </details>
-
-              <details className="server-inspiration-memory-details">
-                <summary>存入记忆前编辑</summary>
-                <div className="server-inspiration-preview-edit" aria-label={`想法页服务端记忆确认：${inspiration.title}`}>
-                  <input
-                    value={draft.memoryTitle}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      updateDraft(inspiration, (current) => ({
-                        ...current,
-                        memoryTitle: value
-                      }));
-                    }}
-                    aria-label="想法页服务端记忆标题"
-                    disabled={isBusy}
-                  />
-                  <textarea
-                    value={draft.memoryContent}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      updateDraft(inspiration, (current) => ({
-                        ...current,
-                        memoryContent: value
-                      }));
-                    }}
-                    aria-label="想法页服务端记忆内容"
-                    disabled={isBusy}
-                  />
-                  <div className="kind-selector compact-kind-selector" aria-label="想法页服务端记忆可见性">
-                    {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
-                      <button
-                        className={draft.memoryVisibility === visibility ? "active" : ""}
-                        key={visibility}
-                        type="button"
-                        onClick={() =>
-                          updateDraft(inspiration, (current) => ({
-                            ...current,
-                            memoryVisibility: visibility
-                          }))
-                        }
-                        disabled={isBusy}
-                      >
-                        {visibility === "private" ? "私密" : "共享"}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="select-label">
-                    存入
-                    <select
-                      value={draft.memorySheetId}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value as V2SheetId | "";
-                        updateDraft(inspiration, (current) => ({
-                          ...current,
-                          memorySheetId: value
-                        }));
-                      }}
-                      aria-label="想法页服务端记忆归类"
-                      disabled={isBusy}
-                    >
-                      <option value="">暂不归类</option>
-                      {sheetIds.map((sheetId) => (
-                        <option key={sheetId} value={sheetId}>
-                          {sheetLabels[sheetId]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </details>
-
-              <div className="v2-suggestion-actions">
-                <button
-                  type="button"
-                  onClick={() => onAccept(inspiration, draft)}
-                  disabled={isBusy || !draft.proposalTitle.trim() || !draft.proposalNote.trim()}
-                >
-                  接下
-                </button>
-                <button type="button" onClick={() => onDismiss(inspiration.id)} disabled={isBusy}>
-                  划掉
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSaveAsMemory(inspiration, draft)}
-                  disabled={isBusy || !draft.memoryTitle.trim() || !draft.memoryContent.trim()}
-                >
-                  存入记忆
-                </button>
-              </div>
-            </article>
-          );
-        })}
+            <div className="v2-suggestion-actions">
+              <button
+                type="button"
+                onClick={() => setActiveDialog({ mode: "proposal", inspirationId: inspiration.id })}
+                disabled={isBusy}
+              >
+                接下
+              </button>
+              <button type="button" onClick={() => onDismiss(inspiration.id)} disabled={isBusy}>
+                划掉
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveDialog({ mode: "memory", inspirationId: inspiration.id })}
+                disabled={isBusy}
+              >
+                存入记忆
+              </button>
+            </div>
+          </article>
+        ))}
       </div>
+
+      {activeDialog?.mode === "proposal" && dialogInspiration && dialogDraft ? (
+        <AppModal
+          label={`想法页服务端候选确认：${dialogInspiration.title}`}
+          eyebrow="接下今日灵感"
+          title="确认后转为正式提案"
+          className="proposal-modal"
+          onClose={() => setActiveDialog(null)}
+        >
+          {(close) => (
+            <div className="proposal-form modal-proposal-form">
+              <div className="kind-selector" role="group" aria-label="想法页服务端提案分类">
+                {(["main", "side", "dlc"] as V2ProposalKind[]).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className={dialogDraft.proposalKind === kind ? "active" : ""}
+                    onClick={() => updateDraft(dialogInspiration, (current) => ({ ...current, proposalKind: kind }))}
+                    disabled={isBusy}
+                  >
+                    {proposalLabels[kind as ProposalKind]}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={dialogDraft.proposalTitle}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  updateDraft(dialogInspiration, (current) => ({ ...current, proposalTitle: value }));
+                }}
+                aria-label="想法页服务端提案标题"
+                disabled={isBusy}
+              />
+              <textarea
+                value={dialogDraft.proposalNote}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  updateDraft(dialogInspiration, (current) => ({ ...current, proposalNote: value }));
+                }}
+                aria-label="想法页服务端提案说明"
+                disabled={isBusy}
+              />
+              <footer className="modal-footer">
+                <button type="button" className="ghost-button" onClick={close}>取消</button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={isBusy || !dialogDraft.proposalTitle.trim() || !dialogDraft.proposalNote.trim()}
+                  onClick={() => {
+                    onAccept(dialogInspiration, dialogDraft);
+                    setActiveDialog(null);
+                  }}
+                >
+                  确认接下
+                </button>
+              </footer>
+            </div>
+          )}
+        </AppModal>
+      ) : null}
+
+      {activeDialog?.mode === "memory" && dialogInspiration && dialogDraft ? (
+        <AppModal
+          label={`想法页服务端记忆确认：${dialogInspiration.title}`}
+          eyebrow="今日灵感"
+          title="存入记忆卡片"
+          className="memory-modal"
+          onClose={() => setActiveDialog(null)}
+        >
+          {(close) => (
+            <div className="proposal-form modal-proposal-form">
+              <input
+                value={dialogDraft.memoryTitle}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  updateDraft(dialogInspiration, (current) => ({ ...current, memoryTitle: value }));
+                }}
+                aria-label="想法页服务端记忆标题"
+                disabled={isBusy}
+              />
+              <textarea
+                value={dialogDraft.memoryContent}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  updateDraft(dialogInspiration, (current) => ({ ...current, memoryContent: value }));
+                }}
+                aria-label="想法页服务端记忆内容"
+                disabled={isBusy}
+              />
+              <div className="kind-selector compact-kind-selector" aria-label="想法页服务端记忆可见性">
+                {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
+                  <button
+                    className={dialogDraft.memoryVisibility === visibility ? "active" : ""}
+                    key={visibility}
+                    type="button"
+                    onClick={() => updateDraft(dialogInspiration, (current) => ({ ...current, memoryVisibility: visibility }))}
+                    disabled={isBusy}
+                  >
+                    {visibility === "private" ? "私密" : "共享"}
+                  </button>
+                ))}
+              </div>
+              <SheetCategoryPicker
+                label="想法页服务端记忆归类"
+                value={dialogDraft.memorySheetId}
+                onChange={(value) => updateDraft(dialogInspiration, (current) => ({ ...current, memorySheetId: value }))}
+                disabled={isBusy}
+              />
+              <footer className="modal-footer">
+                <button type="button" className="ghost-button" onClick={close}>取消</button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={isBusy || !dialogDraft.memoryTitle.trim() || !dialogDraft.memoryContent.trim()}
+                  onClick={() => {
+                    onSaveAsMemory(dialogInspiration, dialogDraft);
+                    setActiveDialog(null);
+                  }}
+                >
+                  确认存入
+                </button>
+              </footer>
+            </div>
+          )}
+        </AppModal>
+      ) : null}
     </section>
   );
 }
@@ -6201,7 +6236,7 @@ type FootprintInteractiveMapProps = {
   mapCenter: FootprintMapCenter;
   partnerLocation: V3FootprintLocationState | null;
   savedPlaces: FootprintMapPlaceMarker[];
-  onOpenPlace: (place: BaiduFootprintPlace) => void;
+  onOpenPlace: (place: FootprintPlace) => void;
   onLocate: (center: FootprintMapCenter) => void;
   selfCatVariant: FootprintCatVariant;
   partnerCatVariant: FootprintCatVariant;
@@ -6249,9 +6284,9 @@ function FootprintBaiduMap({
   const [api, setApi] = useState<BaiduMapApi | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [placeQuery, setPlaceQuery] = useState("");
-  const [placeResults, setPlaceResults] = useState<BaiduFootprintPlace[]>([]);
+  const [placeResults, setPlaceResults] = useState<FootprintPlace[]>([]);
   const [isPlaceResultsOpen, setIsPlaceResultsOpen] = useState(false);
-  const [selectedPlace, setSelectedPlace] = useState<BaiduFootprintPlace | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
   const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
   const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -6301,7 +6336,7 @@ function FootprintBaiduMap({
   useEffect(() => {
     if (!api || !mapElementRef.current || mapRef.current) return;
 
-    const map = new api.Map(mapElementRef.current, { enableMapClick: true });
+    const map = new api.Map(mapElementRef.current, { enableMapClick: false });
     map.enableScrollWheelZoom(true);
     map.centerAndZoom(new api.Point(mapCenter.lng, mapCenter.lat), Math.min(mapCenter.zoom, maxComfortZoom));
     map.addControl(new api.NavigationControl());
@@ -6498,10 +6533,12 @@ function FootprintBaiduMap({
           if (sequence !== searchSequenceRef.current) return;
           setPlaceResults(places);
           if (places.length) selectPlace(places[0]);
-          else setPlaceSearchError("这个位置附近没有可用的百度地点信息。");
+          else selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09"));
         })
         .catch(() => {
-          if (sequence === searchSequenceRef.current) setPlaceSearchError("附近地点查询失败，请稍后重试。");
+          if (sequence === searchSequenceRef.current) {
+            selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09"));
+          }
         })
         .finally(() => {
           if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
@@ -6654,7 +6691,7 @@ function FootprintBaiduMap({
     void executePlaceSearch(placeQuery.trim(), sequence);
   }
 
-  function selectPlace(place: BaiduFootprintPlace) {
+  function selectPlace(place: FootprintPlace) {
     const map = mapRef.current;
     const activeApi = api;
     if (!map || !activeApi) return;
@@ -6804,6 +6841,7 @@ function FootprintLeafletMap({
   mapCenter,
   partnerLocation,
   savedPlaces,
+  onOpenPlace,
   onLocate,
   selfCatVariant,
   partnerCatVariant,
@@ -6814,12 +6852,24 @@ function FootprintLeafletMap({
   onSelectSavedPlace
 }: FootprintInteractiveMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
+  const placeSearchPanelRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const accuracyCircleRef = useRef<L.Circle | null>(null);
+  const pickedPinRef = useRef<L.Marker | null>(null);
   const userHasMovedMapRef = useRef(false);
   const savedPlaceMarkersRef = useRef<L.Marker[]>([]);
+  const onOpenPlaceRef = useRef(onOpenPlace);
+  onOpenPlaceRef.current = onOpenPlace;
+  const searchSequenceRef = useRef(0);
+  const placeSearchTimerRef = useRef<number | null>(null);
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeResults, setPlaceResults] = useState<FootprintPlace[]>([]);
+  const [isPlaceResultsOpen, setIsPlaceResultsOpen] = useState(false);
+  const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
+  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
+  const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
   const participants = useMemo(
     () =>
       buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
@@ -6836,6 +6886,75 @@ function FootprintLeafletMap({
     self: { x: 0, y: 0 },
     partner: { x: 0, y: 0 }
   });
+
+  function showPickedPin(map: LeafletMap, lat: number, lng: number) {
+    if (pickedPinRef.current) pickedPinRef.current.remove();
+    pickedPinRef.current = L.marker([lat, lng], {
+      icon: L.divIcon({
+        className: "footprint-leaflet-picked-marker",
+        html: "📍",
+        iconSize: [28, 28],
+        iconAnchor: [14, 24]
+      })
+    }).addTo(map);
+  }
+
+  function selectPlace(place: FootprintPlace) {
+    const map = mapRef.current;
+    if (map) {
+      userHasMovedMapRef.current = true;
+      map.setView([place.lat, place.lng], Math.min(Math.max(map.getZoom(), 16), maxComfortZoom), { animate: true });
+      showPickedPin(map, place.lat, place.lng);
+    }
+    setSelectedPlace(place);
+    setIsPlaceResultsOpen(false);
+    onOpenPlaceRef.current(place);
+  }
+
+  const executePlaceSearch = useCallback(async (query: string, sequence: number) => {
+    if (!query) return;
+    setIsPlaceSearchBusy(true);
+    setPlaceSearchError(null);
+    try {
+      const center = mapRef.current?.getCenter();
+      const results = await searchOsmPlaces(query, center ? { lat: center.lat, lng: center.lng } : { lat: mapCenter.lat, lng: mapCenter.lng });
+      if (sequence !== searchSequenceRef.current) return;
+      setPlaceResults(results);
+      setIsPlaceResultsOpen(results.length > 0);
+      if (results.length === 0) setPlaceSearchError("没有找到地点，也可以直接点击地图任意位置标记。");
+    } catch {
+      if (sequence !== searchSequenceRef.current) return;
+      setPlaceSearchError("搜索服务暂时不可用，你可以直接点击地图任意位置标记。");
+    } finally {
+      if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
+    }
+  }, [mapCenter.lat, mapCenter.lng]);
+
+  useEffect(() => {
+    const query = placeQuery.trim();
+    if (!query) return;
+    const sequence = ++searchSequenceRef.current;
+    placeSearchTimerRef.current = window.setTimeout(() => {
+      placeSearchTimerRef.current = null;
+      void executePlaceSearch(query, sequence);
+    }, 380);
+    return () => {
+      if (placeSearchTimerRef.current !== null) {
+        window.clearTimeout(placeSearchTimerRef.current);
+        placeSearchTimerRef.current = null;
+      }
+    };
+  }, [executePlaceSearch, placeQuery]);
+
+  useEffect(() => {
+    const closeResultsOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !placeSearchPanelRef.current?.contains(event.target)) {
+        setIsPlaceResultsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeResultsOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeResultsOnOutsidePointer);
+  }, []);
 
   useEffect(() => {
     if (!mapElementRef.current || mapRef.current) return;
@@ -6856,6 +6975,34 @@ function FootprintLeafletMap({
       mapRef.current = null;
       tileLayerRef.current = null;
       accuracyCircleRef.current = null;
+      pickedPinRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const handleMapClick = (event: L.LeafletMouseEvent) => {
+      const { lat, lng } = event.latlng;
+      const sequence = ++searchSequenceRef.current;
+      userHasMovedMapRef.current = true;
+      showPickedPin(map, lat, lng);
+      setIsPlaceResultsOpen(false);
+      setPlaceSearchError(null);
+      setIsPlaceSearchBusy(true);
+      void lookupOsmPlaceAtPoint(lat, lng)
+        .then((place) => {
+          if (sequence !== searchSequenceRef.current) return;
+          setSelectedPlace(place);
+          onOpenPlaceRef.current(place);
+        })
+        .finally(() => {
+          if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
+        });
+    };
+    map.on("click", handleMapClick);
+    return () => {
+      map.off("click", handleMapClick);
     };
   }, []);
 
@@ -7062,9 +7209,91 @@ function FootprintLeafletMap({
     );
   }
 
+  function handlePlaceQueryChange(query: string) {
+    searchSequenceRef.current += 1;
+    setPlaceQuery(query);
+    setPlaceResults([]);
+    setIsPlaceResultsOpen(false);
+    setPlaceSearchError(null);
+    setIsPlaceSearchBusy(false);
+  }
+
+  function handleSearchPlaces(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (placeSearchTimerRef.current !== null) {
+      window.clearTimeout(placeSearchTimerRef.current);
+      placeSearchTimerRef.current = null;
+    }
+    const sequence = ++searchSequenceRef.current;
+    setPlaceResults([]);
+    setIsPlaceResultsOpen(false);
+    void executePlaceSearch(placeQuery.trim(), sequence);
+  }
+
   return (
     <>
       <div className="footprint-leaflet-map" ref={mapElementRef} aria-hidden="true" />
+      <div className="footprint-place-search" aria-label="足迹地点搜索" ref={placeSearchPanelRef}>
+        <form onSubmit={handleSearchPlaces} onKeyDown={(event) => {
+          if (event.key === "Escape") setIsPlaceResultsOpen(false);
+        }}>
+          <input
+            type="search"
+            maxLength={80}
+            value={placeQuery}
+            onChange={(event) => handlePlaceQueryChange(event.currentTarget.value)}
+            onFocus={() => {
+              if (placeResults.length) setIsPlaceResultsOpen(true);
+            }}
+            placeholder="搜索小店或点击地图选点"
+            aria-label="搜索地图位置"
+          />
+          <button type="submit" aria-label="搜索地点" title="搜索地点" disabled={isPlaceSearchBusy || !placeQuery.trim()}>
+            <Search size={16} />
+          </button>
+        </form>
+        {isPlaceSearchBusy ? <p className="footprint-place-search-status">正在查询地点…</p> : null}
+        {placeSearchError ? <p className="footprint-place-search-status error">{placeSearchError}</p> : null}
+        {isPlaceResultsOpen && placeResults.length ? (
+          <div className="footprint-place-results" aria-label="地图位置搜索结果">
+            {placeResults.map((place) => (
+              <button
+                type="button"
+                className={selectedPlace?.id === place.id ? "selected" : ""}
+                key={place.id}
+                onClick={() => selectPlace(place)}
+              >
+                <strong>{place.name}</strong>
+                <small>{place.address || place.city || "OpenStreetMap 地点"}</small>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
+          {savedPlaces.map((place) => (
+            <Fragment key={place.id}>
+              {place.isLit ? (
+                <button
+                  type="button"
+                  aria-label={place.id.startsWith("server:") ? "服务端已点亮地图标记" : "已点亮地图标记"}
+                  onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
+                >
+                  {place.id.startsWith("server:") ? "服务端已点亮" : "已点亮"}：{place.name}
+                </button>
+              ) : null}
+              {place.isFavorite ? (
+                <button
+                  type="button"
+                  aria-label="收藏地图标记"
+                  onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}
+                >
+                  收藏地点：{place.name}
+                </button>
+              ) : null}
+            </Fragment>
+          ))}
+        </div>
+      </div>
       <button
         className="footprint-map-recenter"
         type="button"
@@ -7182,7 +7411,7 @@ function FootprintView({
   activeActor: Actor;
   isServerFootprintBusy: boolean;
   sharing: ReturnType<typeof useFootprintSharing>;
-  onSaveSearchedFootprintPlace: (place: BaiduFootprintPlace) => Promise<void>;
+  onSaveSearchedFootprintPlace: (place: FootprintPlace) => Promise<void>;
   onRecordVisit: (destination: V3FootprintVisitDestination, draft: FootprintVisitDraft, photos: File[]) => Promise<string | undefined>;
   onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]) => Promise<void>;
   onDeleteVisit: (recordId: string) => Promise<void>;
@@ -7226,12 +7455,12 @@ function FootprintView({
   );
   const wishlistPlaces = (serverActiveMemberId ? serverFavorites : localFavorites).filter((favorite) => favorite.wishlistPriority);
 
-  function placeForFavorite(place: BaiduFootprintPlace): FootprintFavoritePlace {
+  function placeForFavorite(place: FootprintPlace): FootprintFavoritePlace {
     const { id, name, address, city, category, phoneNumber, detailUrl, representativeImageUrl, lat, lng, coordinateSystem } = place;
     return { placeId: id, name, address, city, category, phoneNumber, detailUrl, representativeImageUrl, center: { lat, lng, coordinateSystem } };
   }
 
-  function onToggleFavorite(place: BaiduFootprintPlace) {
+  function onToggleFavorite(place: FootprintPlace) {
     return onUpdateFavorite(placeForFavorite(place), "togglePrivate");
   }
 
@@ -7332,7 +7561,8 @@ function FootprintView({
   const selectedVisitPlace = selectedVisit?.visit.footprintAreaId
     ? visitAreas.find((area) => area.id === selectedVisit.visit.footprintAreaId)
     : undefined;
-  const [selectedPlace, setSelectedPlace] = useState<BaiduFootprintPlace | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
+  const [mapPickHint, setMapPickHint] = useState(false);
   const [editingLocalAreaId, setEditingLocalAreaId] = useState<string | null>(null);
   const [editingServerAreaId, setEditingServerAreaId] = useState<string | null>(null);
   function openVisitArea(areaId: string) {
@@ -7432,8 +7662,8 @@ function FootprintView({
   const selectedAreaRelatedProposal = selectedArea?.relatedProposalId
     ? proposals.find((proposal) => proposal.id === selectedArea.relatedProposalId) ?? null
     : null;
-  function placeFromArea(area: FootprintArea | V3FootprintArea): BaiduFootprintPlace | null {
-    if (!area.placeId || !area.center || area.center.coordinateSystem !== "bd09") return null;
+  function placeFromArea(area: FootprintArea | V3FootprintArea): FootprintPlace | null {
+    if (!area.placeId || !area.center) return null;
     return {
       id: area.placeId,
       name: area.name,
@@ -7445,7 +7675,7 @@ function FootprintView({
       representativeImageUrl: area.representativeImageUrl,
       lat: area.center.lat,
       lng: area.center.lng,
-      coordinateSystem: "bd09"
+      coordinateSystem: area.center.coordinateSystem ?? "wgs84"
     };
   }
 
@@ -7488,11 +7718,11 @@ function FootprintView({
       representativeImageUrl: favorite.representativeImageUrl,
       lat: favorite.center.lat,
       lng: favorite.center.lng,
-      coordinateSystem: "bd09"
+      coordinateSystem: favorite.center.coordinateSystem
     });
   }
 
-  async function togglePlaceLight(place: BaiduFootprintPlace) {
+  async function togglePlaceLight(place: FootprintPlace) {
     const localArea = areas.find((area) => area.placeId === place.id && area.source !== "proposal");
     if (localArea) {
       onDeleteArea(localArea.id);
@@ -7636,7 +7866,10 @@ function FootprintView({
           places={wishlistPlaces}
           visitedPlaceIds={new Set(visitAreas.flatMap((area) => area.placeId && visitEntries.some(({ visit }) => visit.footprintAreaId === area.id) ? [area.placeId] : []))}
           shared={!useLocalVisits}
-          onSelectOnMap={() => changeFootprintTab("map")}
+          onSelectOnMap={() => {
+            changeFootprintTab("map");
+            setMapPickHint(true);
+          }}
           onUpdate={onUpdateFavorite}
           onRecordVisit={recordPlace}
         />
@@ -7657,12 +7890,23 @@ function FootprintView({
             }}
           />
           {showExample ? <OnboardingExample kind="visit" /> : null}
-          {!visitEntries.length ? <button className="footprint-visit-primary" type="button" onClick={() => setFootprintTab("map")}>
+          {!visitEntries.length ? <button className="footprint-visit-primary" type="button" onClick={() => {
+            changeFootprintTab("map");
+            setMapPickHint(true);
+          }}>
             <MapPin size={16} /> 去地图选地点
           </button> : null}
         </div>
       ) : (
         <>
+      {mapPickHint ? (
+        <div className="footprint-pick-hint" role="status">
+          <span>在地图上点击任意位置，或输入关键词搜索地点，即可加入想去、收藏或点亮。</span>
+          <button type="button" className="icon-button" aria-label="关闭选点提示" onClick={() => setMapPickHint(false)}>
+            <X size={15} />
+          </button>
+        </div>
+      ) : null}
       <div
         className={`footprint-map ${footprintMapProvider === "baidu" ? "baidu-map" : "openStreetMap"} real-map`}
         aria-label="足迹纪念地图"
@@ -7671,7 +7915,10 @@ function FootprintView({
           mapCenter={mapCenter}
           partnerLocation={partnerLocation}
           savedPlaces={mapPlaceMarkers}
-          onOpenPlace={setSelectedPlace}
+          onOpenPlace={(place) => {
+            setMapPickHint(false);
+            setSelectedPlace(place);
+          }}
           onLocate={onLocate}
           selfCatVariant={selfCatVariant}
           partnerCatVariant={partnerCatVariant}
@@ -7704,28 +7951,22 @@ function FootprintView({
       ) : null}
 
       <section className="footprint-cat-picker" aria-label="足迹猫咪头像选择">
-        <div>
-          <strong>我的小猫咪</strong>
-          <div className="footprint-cat-options">
-            {footprintCatVariantOptions.map((option) => (
-              <button
-                type="button"
-                className={selfCatVariant === option.variant ? "active" : ""}
-                key={`self-${option.variant}`}
-                disabled={catSaving}
-                aria-pressed={selfCatVariant === option.variant}
-                onClick={() => onSelfCatVariantChange(option.variant)}
-                aria-label={`我的头像：${option.label}`}
-              >
-                <IllustratedFootprintCat variant={option.variant} />
-                <span>{option.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="partner-cat" aria-label={`TA 的头像：${footprintCatVariantOptions.find(item => item.variant === partnerCatVariant)?.label}`}>
-          <IllustratedFootprintCat variant={partnerCatVariant} />
-          <small>TA</small>
+        <strong>我的小猫咪</strong>
+        <div className="footprint-cat-options">
+          {footprintCatVariantOptions.map((option) => (
+            <button
+              type="button"
+              className={selfCatVariant === option.variant ? "active" : ""}
+              key={`self-${option.variant}`}
+              disabled={catSaving}
+              aria-pressed={selfCatVariant === option.variant}
+              onClick={() => onSelfCatVariantChange(option.variant)}
+              aria-label={`我的头像：${option.label}`}
+            >
+              <IllustratedFootprintCat variant={option.variant} />
+              <span>{option.label}</span>
+            </button>
+          ))}
         </div>
       </section>
 
@@ -7749,7 +7990,7 @@ function FootprintView({
           {selectedServerMapArea.detailUrl ? (
             <a href={selectedServerMapArea.detailUrl} target="_blank" rel="noreferrer">查看百度地图地点详情</a>
           ) : null}
-          {selectedServerMapArea.placeId && selectedServerMapArea.center.coordinateSystem === "bd09" ? (
+          {selectedServerMapArea.placeId && selectedServerMapArea.center ? (
             <button
               className="ghost-button"
               type="button"
@@ -7765,7 +8006,7 @@ function FootprintView({
                 representativeImageUrl: selectedServerMapArea.representativeImageUrl,
                 lat: selectedServerMapArea.center.lat,
                 lng: selectedServerMapArea.center.lng,
-                coordinateSystem: "bd09"
+                coordinateSystem: selectedServerMapArea.center.coordinateSystem ?? "wgs84"
               })}
             >
               <Star size={15} fill={activeFavorites.some((favorite) => favorite.placeId === selectedServerMapArea.placeId) ? "currentColor" : "none"} />
@@ -8023,7 +8264,7 @@ function FootprintView({
           <p>{selectedArea.note}</p>
           {selectedArea.phoneNumber ? <small>电话：{selectedArea.phoneNumber}</small> : null}
           {selectedArea.detailUrl ? <a href={selectedArea.detailUrl} target="_blank" rel="noreferrer">查看百度地图地点详情</a> : null}
-          {selectedArea.placeId && selectedArea.center?.coordinateSystem === "bd09" ? (
+          {selectedArea.placeId && selectedArea.center ? (
             <button
               className="ghost-button"
               type="button"
@@ -8039,7 +8280,7 @@ function FootprintView({
                 representativeImageUrl: selectedArea.representativeImageUrl,
                 lat: selectedArea.center!.lat,
                 lng: selectedArea.center!.lng,
-                coordinateSystem: "bd09"
+                coordinateSystem: selectedArea.center!.coordinateSystem ?? "wgs84"
               })}
             >
               <Star size={15} fill={activeFavorites.some((favorite) => favorite.placeId === selectedArea.placeId) ? "currentColor" : "none"} />
@@ -8165,6 +8406,7 @@ function FootprintView({
           isLit={placeLightState(selectedPlace.id).isLit}
           litLabel={placeLightLabel(selectedPlace.id)}
           busy={isServerFootprintBusy}
+          onRenamePlace={(name) => setSelectedPlace((current) => (current ? { ...current, name } : null))}
           onToggleFavorite={() => onToggleFavorite(selectedPlace)}
           onToggleLit={() => togglePlaceLight(selectedPlace)}
           onRecordVisit={() => recordPlace(placeForFavorite(selectedPlace))}

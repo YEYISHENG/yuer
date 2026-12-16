@@ -22,7 +22,7 @@
 
 ## 代码索引
 
-- 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`。
+- 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`；OpenStreetMap（Leaflet）默认底图搜索与逆地理编码位于 `src/services/osmMapService.ts`。两者共用 `FootprintPlace` 地点模型（支持 `bd09` 与 `wgs84`）与同一套地点详情弹窗。
 - 私人收藏以成员和地点唯一。想去清单以空间和地点唯一，两位成员共用，状态及权限见 [地点收藏契约](../../shared/partnerSpaceContracts.ts) 与 [空间存储](../../server/partnerSpace.ts)。
 - 本地 Demo 的照片 Blob 持久化位于 `src/services/localFootprintMedia.ts`；服务端照片复用 V2 媒体上传接口。
 - 地图交互和地点详情状态位于 `FootprintBaiduMap` / `FootprintView`，文件为 `src/App.tsx`；地点详情和已点亮区域编辑弹窗位于 `src/components/footprint/FootprintPlaceDetails.tsx`。

@@ -13,6 +13,7 @@ export type MapStyleDefinition = {
   swatches: readonly [string, string, string];
   tileUrl: string;
   subdomains?: string;
+  maxNativeZoom?: number;
   baiduStyle: string;
 };
 
@@ -20,45 +21,48 @@ export const mapStyleCatalog: ReadonlyArray<MapStyleDefinition> = [
   {
     id: "voyager",
     label: "柔和手账",
-    description: "奶油淡米底色与柔绿公园，高清耐看（默认）",
-    swatches: ["#f4f0e8", "#cfe5d0", "#9bc3d8"],
-    tileUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    subdomains: "abcd",
+    description: "柔和水彩配色与完整中文路名，耐看不刺眼（默认）",
+    swatches: ["#f4f0e8", "#c8dec1", "#9ec9d6"],
+    tileUrl: "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+    subdomains: "abc",
+    maxNativeZoom: 19,
     baiduStyle: "grassgreen"
   },
   {
     id: "paper",
     label: "暖纸手绘",
-    description: "轻暖手账滤镜，与柔和纸感界面融为一体",
+    description: "轻暖手账纸感滤镜，与暖米界面融为一体",
     swatches: ["#f7ebd9", "#d6dfc5", "#b7c9c2"],
-    tileUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    subdomains: "abcd",
+    tileUrl: "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+    subdomains: "abc",
+    maxNativeZoom: 19,
     baiduStyle: "normal"
   },
   {
     id: "positron",
     label: "素雅留白",
     description: "极简象牙浅白，让足迹标点与小猫咪成为视觉主角",
-    swatches: ["#f7f7f5", "#e4e6e3", "#cbd5dc"],
-    tileUrl: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    subdomains: "abcd",
+    swatches: ["#f5f5f3", "#e2e4e1", "#cfd6db"],
+    tileUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    maxNativeZoom: 16,
     baiduStyle: "light"
   },
   {
     id: "dark",
     label: "静谧夜色",
     description: "深邃夜空暗调，点亮的足迹像地图上的星光",
-    swatches: ["#1e232a", "#2f3742", "#4b6276"],
-    tileUrl: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    subdomains: "abcd",
+    swatches: ["#26282b", "#3a3d42", "#59606a"],
+    tileUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    maxNativeZoom: 16,
     baiduStyle: "midnight"
   },
   {
     id: "osm",
     label: "经典街景",
-    description: "OpenStreetMap 原版底图，中文小路与街名最全",
+    description: "OpenStreetMap 原版底图，小店图标与街名最全",
     swatches: ["#f2efe9", "#c8facc", "#aad3df"],
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    maxNativeZoom: 19,
     baiduStyle: "normal"
   }
 ];
@@ -191,7 +195,7 @@ export function MapSettings() {
           ? "百度地图 · 已使用本机密钥"
           : provider === "baidu"
             ? "当前配置为百度地图，可在足迹里搜索地点并点选标记。"
-            : "当前使用 OpenStreetMap / CARTO 免密钥底图，支持直接点击与搜索选点。"}
+            : "当前使用 OpenStreetMap / ArcGIS 免密钥底图，支持直接点击与搜索选点。"}
       </p>
       <button type="button" className="settings-entry-row" onClick={() => setStyleOpen(true)}>
         <span className="settings-entry-copy">

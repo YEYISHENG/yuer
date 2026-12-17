@@ -1750,7 +1750,8 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
 
 test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加入想去与点亮", async ({ page }) => {
   await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
-  await page.route("https://*.basemaps.cartocdn.com/**", (route) => route.fulfill({ status: 204 }));
+  await page.route("https://*.tile.openstreetmap.fr/**", (route) => route.fulfill({ status: 204 }));
+  await page.route("https://server.arcgisonline.com/**", (route) => route.fulfill({ status: 204 }));
   await page.route("https://nominatim.openstreetmap.org/reverse**", (route) => route.fulfill({
     json: {
       place_id: 7788,

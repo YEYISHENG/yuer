@@ -7043,9 +7043,10 @@ function FootprintLeafletMap({
     }
     tileLayerRef.current = L.tileLayer(mapStyleConfig.tileUrl, {
       maxZoom: maxComfortZoom,
+      ...(mapStyleConfig.maxNativeZoom ? { maxNativeZoom: mapStyleConfig.maxNativeZoom } : {}),
       ...(mapStyleConfig.subdomains ? { subdomains: mapStyleConfig.subdomains } : {})
     }).addTo(map);
-  }, [mapStyleConfig.subdomains, mapStyleConfig.tileUrl, maxComfortZoom]);
+  }, [mapStyleConfig.maxNativeZoom, mapStyleConfig.subdomains, mapStyleConfig.tileUrl, maxComfortZoom]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -1132,11 +1132,12 @@ test("V3 足迹页展示真实地图并保护私密区域共享边界", async ({
   const footprintView = page.getByLabel("足迹页面");
   await expect(footprintView.getByRole("switch", { name: "共享我的位置" })).toHaveCount(0);
   await expect(page.locator(".footprint-map.real-map .map-area")).toHaveCount(0);
+  await expect(page.locator(".footprint-map .map-attribution")).toHaveCount(0);
   if ((await page.locator(".footprint-baidu-map").count()) > 0) {
-    await expect(page.getByLabel("足迹纪念地图")).toContainText("百度地图");
+    await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-map-provider", "baidu");
   } else {
     await expect(page.locator(".footprint-leaflet-map .leaflet-control-zoom-in")).toBeVisible();
-    await expect(page.getByLabel("足迹纪念地图")).toContainText("OpenStreetMap");
+    await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-map-provider", "openstreetmap");
   }
   await expect(page.getByLabel(/地图比例尺：/)).toBeVisible();
   await expect
@@ -1749,6 +1750,7 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
 
 test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加入想去与点亮", async ({ page }) => {
   await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
+  await page.route("https://*.basemaps.cartocdn.com/**", (route) => route.fulfill({ status: 204 }));
   await page.route("https://nominatim.openstreetmap.org/reverse**", (route) => route.fulfill({
     json: {
       place_id: 7788,
@@ -1765,6 +1767,14 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   await page.goto("/");
   await openAppTab(page, "足迹");
   test.skip((await page.locator(".footprint-baidu-map").count()) > 0, "当前环境启用了百度地图，OpenStreetMap 模式单独验收");
+  await expect(page.locator(".map-attribution")).toHaveCount(0);
+  const pickerEffect = await page.locator(".footprint-cat-picker .cat-tail-base").first().evaluate((el) => getComputedStyle(el).vectorEffect);
+  const mapEffect = await page.locator(".cat-marker .cat-tail-base").first().evaluate((el) => getComputedStyle(el).vectorEffect);
+  expect(pickerEffect).toBe("none");
+  expect(mapEffect).toBe(pickerEffect);
+  await page.getByRole("button", { name: "切换地图风格" }).click();
+  await page.getByRole("dialog", { name: "选择地图风格" }).getByRole("option", { name: /静谧夜色/ }).click();
+  await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-map-style", "dark");
   await page.getByRole("tab", { name: "到访记录" }).click();
   await page.getByRole("button", { name: "去地图选地点" }).click();
   await expect(page.getByRole("status")).toContainText("点击任意位置");
@@ -1784,4 +1794,12 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   await expect(dialog).toHaveCount(0);
   await page.getByRole("tab", { name: "想去清单" }).click();
   await expect(page.getByText("梧桐树下小馆")).toBeVisible();
+  await openAppTab(page, "设置");
+  await page.getByLabel("外观与主题").getByRole("button", { name: /界面配色风格/ }).click();
+  await page.getByRole("dialog", { name: "选择界面主题" }).getByRole("option", { name: /鼠尾草茶/ }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
+  await openAppTab(page, "足迹");
+  await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-map-style", "dark");
 });

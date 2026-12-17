@@ -6,6 +6,7 @@ import {
 } from "../services/spaceBackup";
 import { AppModal, ConfirmModal } from "./AppModal";
 import { MapSettings } from "./MapService";
+import { ThemeSettings } from "./ThemeService";
 
 const usageTips = [
   ["换手机怎么找回数据？", "邮箱账号用同一邮箱登录即可找回空间。本地试用账号使用恢复码。本机记录可以先导出 ZIP 备份，再在新设备选择备份并确认合并。"],
@@ -87,6 +88,8 @@ export default function SettingsDataTools({ data, comments, onChange, emailMode 
           {error ? <p className="v2-error" role="alert">{error}</p> : null}
         </section>
       ) : null}
+
+      <ThemeSettings />
 
       <MapSettings />
 

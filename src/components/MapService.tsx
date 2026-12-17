@@ -1,7 +1,79 @@
-import { ChevronRight, Compass, KeyRound } from "lucide-react";
+import { Check, ChevronRight, Compass, KeyRound, Layers } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { resolveFootprintMapProvider } from "../services/baiduMapSdk";
 import { AppModal } from "./AppModal";
+
+export const mapStyleIds = ["voyager", "paper", "positron", "dark", "osm"] as const;
+export type MapStyleId = typeof mapStyleIds[number];
+
+export type MapStyleDefinition = {
+  id: MapStyleId;
+  label: string;
+  description: string;
+  swatches: readonly [string, string, string];
+  tileUrl: string;
+  subdomains?: string;
+  baiduStyle: string;
+};
+
+export const mapStyleCatalog: ReadonlyArray<MapStyleDefinition> = [
+  {
+    id: "voyager",
+    label: "柔和手账",
+    description: "奶油淡米底色与柔绿公园，高清耐看（默认）",
+    swatches: ["#f4f0e8", "#cfe5d0", "#9bc3d8"],
+    tileUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    subdomains: "abcd",
+    baiduStyle: "grassgreen"
+  },
+  {
+    id: "paper",
+    label: "暖纸手绘",
+    description: "轻暖手账滤镜，与柔和纸感界面融为一体",
+    swatches: ["#f7ebd9", "#d6dfc5", "#b7c9c2"],
+    tileUrl: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    subdomains: "abcd",
+    baiduStyle: "normal"
+  },
+  {
+    id: "positron",
+    label: "素雅留白",
+    description: "极简象牙浅白，让足迹标点与小猫咪成为视觉主角",
+    swatches: ["#f7f7f5", "#e4e6e3", "#cbd5dc"],
+    tileUrl: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    subdomains: "abcd",
+    baiduStyle: "light"
+  },
+  {
+    id: "dark",
+    label: "静谧夜色",
+    description: "深邃夜空暗调，点亮的足迹像地图上的星光",
+    swatches: ["#1e232a", "#2f3742", "#4b6276"],
+    tileUrl: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    subdomains: "abcd",
+    baiduStyle: "midnight"
+  },
+  {
+    id: "osm",
+    label: "经典街景",
+    description: "OpenStreetMap 原版底图，中文小路与街名最全",
+    swatches: ["#f2efe9", "#c8facc", "#aad3df"],
+    tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    baiduStyle: "normal"
+  }
+];
+
+const mapStyleStorageKey = "yuer:map-style";
+
+function loadMapStyle(): MapStyleId {
+  try {
+    const saved = localStorage.getItem(mapStyleStorageKey);
+    if (saved && (mapStyleIds as readonly string[]).includes(saved)) return saved as MapStyleId;
+  } catch {
+    // 浏览器禁用存储时沿用默认风格。
+  }
+  return "voyager";
+}
 
 function loadMapConfig(user?: string) {
   const storage = "yuer:baidu-browser-ak:" + (user ?? "local");
@@ -13,20 +85,91 @@ function loadMapConfig(user?: string) {
   return { storage, personal: Boolean(personal), provider, apiKey: provider === "baidu" ? apiKey : "" };
 }
 
-const MapContext = createContext<ReturnType<typeof loadMapConfig> | null>(null);
+type MapServiceContextValue = ReturnType<typeof loadMapConfig> & {
+  mapStyle: MapStyleId;
+  mapStyleConfig: MapStyleDefinition;
+  setMapStyle: (next: MapStyleId) => void;
+};
+
+const MapContext = createContext<MapServiceContextValue | null>(null);
+
 export function MapServiceProvider({ user, children }: { user?: string; children: ReactNode }) {
-  const config = useMemo(() => loadMapConfig(user), [user]);
-  return <MapContext.Provider value={config}>{children}</MapContext.Provider>;
+  const base = useMemo(() => loadMapConfig(user), [user]);
+  const [mapStyle, setMapStyleState] = useState<MapStyleId>(() => loadMapStyle());
+
+  function setMapStyle(next: MapStyleId) {
+    setMapStyleState(next);
+    try {
+      localStorage.setItem(mapStyleStorageKey, next);
+    } catch {
+      // 忽略存储写入异常，保留当前会话生效。
+    }
+  }
+
+  const mapStyleConfig = mapStyleCatalog.find((item) => item.id === mapStyle) ?? mapStyleCatalog[0];
+  const value = useMemo<MapServiceContextValue>(
+    () => ({ ...base, mapStyle, mapStyleConfig, setMapStyle }),
+    [base, mapStyle, mapStyleConfig]
+  );
+  return <MapContext.Provider value={value}>{children}</MapContext.Provider>;
 }
+
 export function useMapService() {
   const value = useContext(MapContext);
   if (!value) throw new Error("地图服务未初始化");
   return value;
 }
 
+export function MapStyleModal({ onClose }: { onClose: () => void }) {
+  const { mapStyle, setMapStyle } = useMapService();
+  return (
+    <AppModal label="选择地图风格" eyebrow="足迹地图" title="选择地图风格" className="style-picker-modal" onClose={onClose}>
+      {(close) => (
+        <div className="style-picker-body">
+          <div className="style-picker-list" role="listbox" aria-label="地图风格列表">
+            {mapStyleCatalog.map((item) => {
+              const selected = item.id === mapStyle;
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  role="option"
+                  aria-selected={selected}
+                  className={selected ? "style-picker-card selected" : "style-picker-card"}
+                  onClick={() => {
+                    setMapStyle(item.id);
+                    close();
+                  }}
+                >
+                  <span className="style-swatch" aria-hidden="true">
+                    {item.swatches.map((color, index) => (
+                      <span key={index} style={{ background: color }} />
+                    ))}
+                  </span>
+                  <span className="style-picker-copy">
+                    <strong>{item.label}</strong>
+                    <small>{item.description}</small>
+                  </span>
+                  <span className="option-picker-check" aria-hidden="true">
+                    {selected ? <Check size={16} /> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <footer className="modal-footer">
+            <button type="button" className="ghost-button" onClick={close}>返回</button>
+          </footer>
+        </div>
+      )}
+    </AppModal>
+  );
+}
+
 export function MapSettings() {
-  const { storage, personal, provider } = useMapService();
-  const [open, setOpen] = useState(false);
+  const { storage, personal, provider, mapStyleConfig } = useMapService();
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
 
@@ -48,12 +191,19 @@ export function MapSettings() {
           ? "百度地图 · 已使用本机密钥"
           : provider === "baidu"
             ? "当前配置为百度地图，可在足迹里搜索地点并点选标记。"
-            : "当前使用 OpenStreetMap 底图（支持直接点击与搜索选点）；如需百度地图底图，可配置自己的百度浏览器 AK。"}
+            : "当前使用 OpenStreetMap / CARTO 免密钥底图，支持直接点击与搜索选点。"}
       </p>
+      <button type="button" className="settings-entry-row" onClick={() => setStyleOpen(true)}>
+        <span className="settings-entry-copy">
+          <strong><Layers size={15} />地图风格</strong>
+          <small>当前：{mapStyleConfig.label} · 点击切换底图配色</small>
+        </span>
+        <ChevronRight size={17} aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="settings-entry-row"
-        onClick={() => { setError(""); setKey(""); setOpen(true); }}
+        onClick={() => { setError(""); setKey(""); setKeyOpen(true); }}
       >
         <span className="settings-entry-copy">
           <strong><KeyRound size={15} />使用自己的百度地图 Key</strong>
@@ -62,13 +212,15 @@ export function MapSettings() {
         <ChevronRight size={17} aria-hidden="true" />
       </button>
 
-      {open ? (
+      {styleOpen ? <MapStyleModal onClose={() => setStyleOpen(false)} /> : null}
+
+      {keyOpen ? (
         <AppModal
           label="配置百度地图 Key"
           eyebrow="地图服务"
           title="使用自己的百度地图 Key"
           className="map-key-modal"
-          onClose={() => setOpen(false)}
+          onClose={() => setKeyOpen(false)}
         >
           {(close) => (
             <div className="map-key-dialog-body">

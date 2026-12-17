@@ -87,6 +87,7 @@ export type BaiduMap = {
   pointToPixel(point: BaiduPoint): BaiduPixel;
   pixelToPoint(pixel: BaiduPixel): BaiduPoint;
   setViewport(points: BaiduPoint[], options?: { margins?: number[]; zoomFactor?: number; enableAnimation?: boolean }): void;
+  setMapStyle?(style: { style: string }): void;
   addEventListener(eventName: string, handler: (event: BaiduMapEvent) => void): void;
   removeEventListener(eventName: string, handler: (event: BaiduMapEvent) => void): void;
 };

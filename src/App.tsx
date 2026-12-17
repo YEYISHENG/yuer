@@ -1,4 +1,5 @@
-import { MapServiceProvider, useMapService } from "./components/MapService";
+import { MapServiceProvider, MapStyleModal, useMapService } from "./components/MapService";
+import { ThemeProvider } from "./components/ThemeService";
 import { useSpaceComposer } from "./services/useSpaceComposer";
 import { apiFetch, emailAuth } from "./services/emailAuth";
 import { type FootprintCatVariant, type MemberSettings, v2SheetIdValues as sheetIds } from "../shared/partnerSpaceContracts";
@@ -3482,6 +3483,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   ) : null;
 
   return (
+    <ThemeProvider>
     <MapServiceProvider user={emailUserId}>
     <MediaSessionContext.Provider value={v2ActiveSessionToken}>
     <main className="app-shell">
@@ -4000,6 +4002,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </main>
     </MediaSessionContext.Provider>
     </MapServiceProvider>
+    </ThemeProvider>
   );
 }
 
@@ -6271,6 +6274,7 @@ function FootprintBaiduMap({
   partnerCatLabel,
   onSelectSavedPlace
 }: FootprintInteractiveMapProps & { apiKey: string }) {
+  const { mapStyleConfig } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const placeSearchPanelRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
@@ -6383,6 +6387,12 @@ function FootprintBaiduMap({
       savedPlaceOverlaysRef.current = [];
     };
   }, [api]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!api || !map) return;
+    map.setMapStyle?.({ style: mapStyleConfig.baiduStyle });
+  }, [api, mapStyleConfig.baiduStyle]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -6851,6 +6861,7 @@ function FootprintLeafletMap({
   partnerCatLabel,
   onSelectSavedPlace
 }: FootprintInteractiveMapProps) {
+  const { mapStyleConfig } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const placeSearchPanelRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
@@ -7026,12 +7037,15 @@ function FootprintLeafletMap({
     const map = mapRef.current;
     if (!map) return;
 
-    if (!tileLayerRef.current) {
-      tileLayerRef.current = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: maxComfortZoom
-      }).addTo(map);
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+      tileLayerRef.current = null;
     }
-  }, [maxComfortZoom]);
+    tileLayerRef.current = L.tileLayer(mapStyleConfig.tileUrl, {
+      maxZoom: maxComfortZoom,
+      ...(mapStyleConfig.subdomains ? { subdomains: mapStyleConfig.subdomains } : {})
+    }).addTo(map);
+  }, [mapStyleConfig.subdomains, mapStyleConfig.tileUrl, maxComfortZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -7563,6 +7577,7 @@ function FootprintView({
     : undefined;
   const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
   const [mapPickHint, setMapPickHint] = useState(false);
+  const [mapStyleOpen, setMapStyleOpen] = useState(false);
   const [editingLocalAreaId, setEditingLocalAreaId] = useState<string | null>(null);
   const [editingServerAreaId, setEditingServerAreaId] = useState<string | null>(null);
   function openVisitArea(areaId: string) {
@@ -7633,8 +7648,7 @@ function FootprintView({
   const partnerCatClass = catMotion.partner === "moving" ? "meeting" : "sleeping";
   const selfCatLabel = catMotion.self === "moving" ? "我的小猫咪：移动中" : "我的小猫咪：打瞌睡";
   const partnerCatLabel = catMotion.partner === "moving" ? "TA 的小猫咪：移动中" : "TA 的小猫咪：打瞌睡";
-  const { provider: footprintMapProvider } = useMapService();
-  const mapProviderLabel = footprintMapProvider === "baidu" ? "百度地图" : "OpenStreetMap";
+  const { provider: footprintMapProvider, mapStyle } = useMapService();
   const sharingStatusText = sharing.status === "starting" ? "正在定位和同步"
     : sharing.status === "stopping" ? "正在关闭位置共享"
     : isSharingLocation ? "正在与 TA 共享位置" : "位置共享已关闭";
@@ -7908,7 +7922,9 @@ function FootprintView({
         </div>
       ) : null}
       <div
-        className={`footprint-map ${footprintMapProvider === "baidu" ? "baidu-map" : "openStreetMap"} real-map`}
+        className={`footprint-map ${footprintMapProvider === "baidu" ? "baidu-map" : "openStreetMap"} map-style-${mapStyle} real-map`}
+        data-map-provider={footprintMapProvider}
+        data-map-style={mapStyle}
         aria-label="足迹纪念地图"
       >
         <FootprintInteractiveMap
@@ -7928,8 +7944,17 @@ function FootprintView({
           partnerCatLabel={partnerCatLabel}
           onSelectSavedPlace={openSavedPlace}
         />
-        <span className="map-attribution">底图 © {mapProviderLabel}</span>
+        <button
+          className="footprint-map-style-button"
+          type="button"
+          aria-label="切换地图风格"
+          title="切换地图风格"
+          onClick={() => setMapStyleOpen(true)}
+        >
+          <Layers size={18} />
+        </button>
       </div>
+      {mapStyleOpen ? <MapStyleModal onClose={() => setMapStyleOpen(false)} /> : null}
 
       {serverActiveMemberId ? (
         <section className="footprint-sharing" aria-label="位置共享">

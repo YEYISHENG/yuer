@@ -44,7 +44,7 @@ async function joinTwoPersonSpace(owner: Page, browser: Browser, name: string) {
   await openAppTab(owner, "设置");
   await owner.getByLabel("V2 我的称呼").fill("阿叶");
   await owner.getByLabel("V2 空间名称").fill(name);
-  await owner.getByRole("button", { name: "创建真实双人空间" }).click();
+  await owner.getByRole("button", { name: "创建双人空间" }).click();
   await owner.getByRole("button", { name: "生成邀请" }).click();
   const invitation = owner.getByLabel("V2 邀请码展示").locator("strong");
   await expect(invitation).not.toBeEmpty();
@@ -408,13 +408,13 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await partner.getByLabel(`V2 首页提案：${title}`).click();
   await partner.getByLabel("提案详情弹窗").getByRole("button", { name: "完成", exact: true }).click();
   await openAppTab(partner, "足迹");
-  const areas = partner.getByLabel("服务端足迹区域");
+  const areas = partner.getByLabel("共同足迹");
   await areas.getByRole("button", { name: "点亮待探索区域" }).click();
   await expect(areas).toContainText("共同区域");
 
   await page.reload();
   await openAppTab(page, "足迹");
-  await expect(page.getByLabel("服务端足迹区域")).toContainText("共同区域");
+  await expect(page.getByLabel("共同足迹")).toContainText("共同区域");
   const areaCard = page.getByRole("button", { name: /查看服务端足迹详情/ }).first();
   await areaCard.click();
   const editor = page.locator(".footprint-dialog");

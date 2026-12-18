@@ -77,7 +77,7 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await expect.poll(() => cloudRequests).toBeGreaterThan(0);
   await page.getByLabel("V2 我的称呼").fill("试用甲");
   await page.getByLabel("V2 空间名称").fill("试用空间");
-  await page.getByRole("button",{name:"创建真实双人空间"}).click();
+  await page.getByRole("button", { name: "创建双人空间" }).click();
   await expect(page.getByRole("navigation",{name:"空间视图"})).toBeVisible();
   await page.reload();
   await page.getByRole("button",{name:"设置",exact:true}).click();

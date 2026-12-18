@@ -1,4 +1,4 @@
-import { ChevronRight, Download, HardDrive, Sparkles, Trash2 } from "lucide-react";
+import { ChevronRight, CircleHelp, Download, HardDrive, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { RecordComment, SpaceData } from "../domain";
 import {
@@ -96,7 +96,7 @@ export default function SettingsDataTools({ data, comments, onChange, emailMode 
       <section className="v2-space-panel settings-data-tools" aria-label="使用小贴士">
         <button type="button" className="settings-entry-row" onClick={() => setTipsOpen(true)}>
           <span className="settings-entry-copy">
-            <strong><Sparkles size={15} />使用小贴士</strong>
+            <strong><CircleHelp size={15} />使用小贴士</strong>
             <small>数据找回、双人同步、添加到桌面等 {usageTips.length} 条说明</small>
           </span>
           <ChevronRight size={17} aria-hidden="true" />

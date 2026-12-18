@@ -300,6 +300,13 @@ const mediaKindLabels: Record<V2MediaKind, string> = {
 };
 
 type ViewMode = "records" | "drafts" | "memories" | "footprints" | "settings";
+const viewModes: ReadonlyArray<ViewMode> = ["records", "drafts", "memories", "footprints", "settings"];
+
+function readViewModeFromHash(fallback: ViewMode): ViewMode {
+  if (typeof window === "undefined") return fallback;
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  return (viewModes as readonly string[]).includes(raw) ? (raw as ViewMode) : fallback;
+}
 type IdeasMode = "feed" | "compose";
 type MainProposalDetail =
   | { source: "local"; proposal: GameProposal }
@@ -533,7 +540,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     comment.recordId.startsWith("local:") ? [comment.recordId.slice(6)] : []
   ), emailUserId));
   const [activeActor, setActiveActor] = useState<Actor>("me");
-  const [viewMode, setViewMode] = useState<ViewMode>(emailUserId ? "settings" : "records");
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    emailUserId ? "settings" : readViewModeFromHash("records")
+  );
   const [ideasMode, setIdeasMode] = useState<IdeasMode>("feed");
   const [ideasProposalCollapsed, setIdeasProposalCollapsed] = useState(false);
   const [ideasRecordsCollapsed, setIdeasRecordsCollapsed] = useState(false);
@@ -1087,7 +1096,28 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setIdeasMode("feed");
     setSelectedRecordId(null);
     setRecordCommentDraft("");
+    if (typeof window !== "undefined") {
+      const nextHash = `#${nextViewMode}`;
+      if (window.location.hash !== nextHash) {
+        window.history.pushState(null, "", nextHash);
+      }
+    }
   }
+
+  useEffect(() => {
+    const syncViewFromHash = () => {
+      const target = readViewModeFromHash(emailUserId ? "settings" : "records");
+      setViewMode(target);
+      setIdeasMode("feed");
+      setSelectedRecordId(null);
+    };
+    window.addEventListener("hashchange", syncViewFromHash);
+    window.addEventListener("popstate", syncViewFromHash);
+    return () => {
+      window.removeEventListener("hashchange", syncViewFromHash);
+      window.removeEventListener("popstate", syncViewFromHash);
+    };
+  }, [emailUserId]);
 
   function openIdeaComposer() {
     openComposer();
@@ -3085,6 +3115,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       <textarea
         value={draftContent}
         onChange={(event) => setDraftContent(event.target.value)}
+        aria-label="记录内容"
         placeholder="比如：今天 TA 说最近项目压力有点大，周末也许可以轻轻问问。"
       />
 
@@ -3214,7 +3245,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       isRemoving: removingProposalIds.has(proposal.id),
       card: <ProposalCard
         key={proposal.id} proposal={proposal} isRemoving={removingProposalIds.has(proposal.id)}
-        onOpen={() => setSelectedProposalDetail({ source: "local", proposal })}
+        onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "local", proposal }); }}
       />
     })),
     ...v2Proposals.map((proposal) => ({
@@ -3222,7 +3253,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       isRemoving: removingV2ProposalIds.has(proposal.id),
       card: <V2MainProposalCard
         key={proposal.id} proposal={proposal} members={v2Members} isRemoving={removingV2ProposalIds.has(proposal.id)}
-        onOpen={() => setSelectedProposalDetail({ source: "v2", proposal })}
+        onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "v2", proposal }); }}
       />
     }))
   ];
@@ -3239,7 +3270,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           onClick={() => setIdeasProposalCollapsed((collapsed) => !collapsed)}
         >
           <Swords size={18} />
-          <h2>主线 / 支线 / DLC</h2>
+          <h1>主线 / 支线 / DLC</h1>
           {ideasProposalCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
         </button>
         {!ideasProposalCollapsed ? (
@@ -3289,7 +3320,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             >
               {(close) => (
                 <div className="proposal-history-modal-body">
-                  <div className="proposal-strip" onClick={close}>
+                  <div className="proposal-strip">
                     {completedProposalCards.map(({ card }) => card)}
                   </div>
                   <footer className="modal-footer">
@@ -3556,11 +3587,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             <section className="summary-card rich-summary" aria-label="本周值得回看">
               <div className="summary-title-row">
                 <div className="summary-icon">
-                  <Sparkles size={22} />
+                  <BookOpen size={20} />
                 </div>
                 <div>
                   <p className="card-kicker">本周值得回看</p>
-                  <h2>安静地把重要小事捡回来</h2>
+                  <h1>安静地把重要小事捡回来</h1>
                 </div>
                 <button
                   className="ghost-button"
@@ -4886,7 +4917,7 @@ function MemorySection({
       <div className="section-heading section-heading-between">
         <div>
           <ClipboardList size={18} />
-          <h2>记忆卡片库</h2>
+          <h1>记忆卡片库</h1>
         </div>
         <div className="section-actions">
           <button
@@ -7865,7 +7896,7 @@ function FootprintView({
     <section className="footprint-view" aria-label="足迹页面">
       <div className="footprint-head">
         <div>
-          <h2>足迹</h2>
+          <h1>足迹</h1>
           <p>在地图上选个地点，记下那天的照片和感受。</p>
         </div>
       </div>
@@ -8091,9 +8122,9 @@ function FootprintView({
 
 
 
-      <section className="footprint-area-group" aria-label="服务端足迹区域">
+      <section className="footprint-area-group" aria-label="共同足迹">
         <div className="footprint-area-group-head">
-          <h3>服务端足迹区域</h3>
+          <h3>共同足迹</h3>
           <span>{serverAreas.length}</span>
         </div>
         <div className="footprint-area-list">
@@ -8233,12 +8264,12 @@ function FootprintView({
               );
             })
           ) : (
-            <p className="footprint-empty">真实 API 暂无当前视角可见的足迹区域；接下附近探索灵感后会先同步到这里。</p>
+            <p className="footprint-empty">还没有共同足迹，在地图上点选地点或接下探索灵感后就会同步到这里。</p>
           )}
         </div>
         {serverAreas.length ? (
           <p className="footprint-empty">
-            服务端当前有 {serverLitAreas.length} 个已点亮区域、{serverPlannedAreas.length} 个待探索区域；待探索区域点亮前不会作为今日灵感共同足迹输入。
+            当前共有 {serverLitAreas.length} 个已点亮区域、{serverPlannedAreas.length} 个待探索区域；待探索区域点亮后才会纳入今日灵感的共同足迹。
           </p>
         ) : null}
       </section>
@@ -8522,7 +8553,7 @@ function FootprintView({
             </div>
           ) : null}
           <small>
-            {editingServerArea.visibility === "shared" ? "双方可见" : "仅自己可见"} · {editingServerArea.note} · 半径约 {editingServerArea.radiusMeters}m · 更新于 {new Date(editingServerArea.updatedAt).toLocaleString("zh-CN", { hour12: false })}
+            {editingServerArea.visibility === "shared" ? "双方可见" : "仅自己可见"}（半径约 {editingServerArea.radiusMeters}m），更新于 {new Date(editingServerArea.updatedAt).toLocaleString("zh-CN", { hour12: false })}
           </small>
           {editingServerArea.deleteRequestedBy ? (
             <p className="footprint-delete-note">

@@ -64,7 +64,7 @@ export function PartnerSpaceSettings({
     <section className="v2-space-panel" aria-label="V2 真实双人入口">
       <div className="v2-space-head">
         <div>
-          <h2>伴侣空间</h2>
+          <h1>伴侣空间</h1>
         </div>
         <Users size={20} />
       </div>
@@ -91,7 +91,7 @@ export function PartnerSpaceSettings({
           </label>
           <button className="secondary-button full-width-button" type="button" onClick={onCreateSpace} disabled={isBusy || !creatorName.trim()}>
             <Users size={16} />
-            {status === "creating" ? "创建中" : "创建真实双人空间"}
+            {status === "creating" ? "创建中" : "创建双人空间"}
           </button>
           <label>
             邀请码
@@ -122,7 +122,7 @@ export function PartnerSpaceSettings({
               <RotateCcw size={15} />
               {status === "recovering" ? "恢复中" : "恢复本设备会话"}
             </button>
-            <small>本地 Beta 工具：恢复码只用于找回当前账号会话，不是正式登录密码。</small>
+            <small>恢复码用于找回当前空间的本机登录状态，请妥善保存。</small>
           </div>}
         </div>
       ) : (

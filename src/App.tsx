@@ -1,3 +1,7 @@
+import { AreaActions, AreaCard, type ServerFootprintDeleteAction } from "./components/footprint/AreaCard";
+import { MapViewport, useMapExpansion } from "./components/footprint/MapViewport";
+import { FootprintInteractiveMap, IllustratedFootprintCat, type FootprintMapPlaceMarker } from "./components/footprint/MapCanvas";
+import type { FootprintPlace } from "./services/baiduMapSdk";
 import { MapServiceProvider, MapStyleModal, useMapService } from "./components/MapService";
 import { ThemeProvider } from "./components/ThemeService";
 import { useSpaceComposer } from "./services/useSpaceComposer";
@@ -49,10 +53,9 @@ import {
   Users,
   X
 } from "lucide-react";
-import L, { type LatLngExpression, type Map as LeafletMap } from "leaflet";
-import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useRef } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type {
   Actor,
   CandidateMemory,
@@ -74,11 +77,7 @@ import type {
 } from "./domain";
 import { askAi, organizeMemory, type AiAnswer, type AiAnswerSuggestion, type AiQuestionContextItem } from "./services/aiClient";
 import {
-  buildFootprintMapFitPadding,
-  buildFootprintMapParticipants,
-  resolveFootprintMapMaxComfortZoom,
   resolveFootprintMapCenter,
-  type FootprintCoordinateSystem,
   type FootprintMapCenter
 } from "./services/footprintMapProvider";
 import { buildDemoFootprintCatMotion } from "./services/footprintMovement";
@@ -125,7 +124,6 @@ import {
   restoreV2Suggestion,
   runV2WeeklyOrganizationJob,
   saveV3FootprintAreaAsMemory,
-  saveV3FootprintAreaAsSharedRecord,
   recordV3FootprintVisit,
   deleteV3FootprintVisit,
   updateV3FootprintVisit,
@@ -189,21 +187,6 @@ import {
   saveSpaceData
 } from "./services/localRepository";
 import { generateWeeklySummary } from "./services/weeklySummary";
-import {
-  convertPointsToBaidu,
-  createCustomFootprintPlace,
-  loadBaiduMapApi,
-  searchBaiduPlacesAtPoint,
-  searchBaiduPlaces,
-  toBaiduPoint,
-  type BaiduMap,
-  type BaiduMapEvent,
-  type BaiduMapApi,
-  type BaiduGeolocationControl,
-  type BaiduMapPoint,
-  type FootprintPlace
-} from "./services/baiduMapSdk";
-import { lookupOsmPlaceAtPoint, searchOsmPlaces } from "./services/osmMapService";
 import { AppModal } from "./components/AppModal";
 import { OptionPicker } from "./components/OptionPicker";
 import { deleteLocalFootprintCover, saveLocalFootprintCover, saveLocalFootprintPhotos } from "./services/localFootprintMedia";
@@ -223,21 +206,6 @@ const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lng: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LNG,
   zoom: import.meta.env.VITE_FOOTPRINT_MAP_ZOOM
 });
-type FootprintMapPlaceMarker = {
-  id: string;
-  placeId?: string;
-  litTargetId?: string;
-  favoriteTargetId?: string;
-  name: string;
-  lat: number;
-  lng: number;
-  coordinateSystem: FootprintCoordinateSystem;
-  representativeImageUrl?: string;
-  isLit: boolean;
-  isFavorite: boolean;
-  isPlanned: boolean;
-};
-
 const footprintCatVariantOptions: Array<{ variant: FootprintCatVariant; label: string }> = [
   { variant: "calico", label: "三花" },
   { variant: "silver", label: "银渐层" },
@@ -278,7 +246,6 @@ const suggestionSourceLabels: Record<SuggestionSource, string> = {
   draft: "草稿整理"
 };
 
-type ServerFootprintDeleteAction = "request" | "withdraw" | "approve";
 
 type V3ServerInspirationNotice = {
   state: "idle" | "loading" | "ready" | "fallback" | "error";
@@ -735,7 +702,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
 
   const sharing = useFootprintSharing(v2Space?.id, v2ActiveSessionToken, (snapshot) => {
-    setFootprintMapCenter(resolveFootprintMapCenter({ ...snapshot, zoom: 15, source: "foreground" }));
+    setFootprintMapCenter(resolveFootprintMapCenter({ ...snapshot, locatedAt: snapshot.timestamp, zoom: 15, source: "foreground" }));
   });
 
   const activeSpaceId = v2Space?.id;
@@ -1788,7 +1755,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember || area.source === "proposal" || area.relatedMemoryCardId) return;
     if (
       area.visibility === "shared" &&
-      !window.confirm("沉淀为服务端共享记忆后，TA 也可以看到区域名称、备注和归类。继续吗？")
+      !window.confirm("存入共享记忆后，TA 也可以看到区域名称、备注和归类。继续吗？")
     ) {
       return;
     }
@@ -1816,38 +1783,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setViewMode("memories");
       setSummaryNotice(`已把服务端足迹「${area.name}」沉淀为记忆卡片。`);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "服务端足迹沉淀为记忆失败。");
-    } finally {
-      setV2ContentStatus("idle");
-    }
-  }
-
-  async function handleSaveV3FootprintAreaAsSharedRecord(area: V3FootprintArea) {
-    if (!v2Space || !v2ActiveMember || area.source === "proposal" || area.visibility !== "shared" || area.relatedRecordId) return;
-    if (!window.confirm("保存为服务端共享记录后，TA 也可以在记录流看到这次足迹纪念。继续吗？")) {
-      return;
-    }
-    setV2ContentStatus("footprint");
-    setV2ContentError(null);
-
-    try {
-      const result = await saveV3FootprintAreaAsSharedRecord(
-        v2Space.id,
-        area.id,
-        {
-          content: `我们点亮了「${area.name}」：${area.note}\n\n足迹只保存共同区域纪念，不保存精确路线或后台连续移动。`,
-          confirmShared: true
-        },
-        v2ActiveSessionToken
-      );
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setSelectedRecordId(`v2:${result.record.id}`);
-      setRecordCommentDraft("");
-      setIdeasMode("feed");
-      setViewMode("drafts");
-      setSummaryNotice(`已把服务端足迹「${area.name}」保存为共享记录。`);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "服务端足迹保存为共享记录失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "存入记忆失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -2735,39 +2671,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setSelectedMemoryId(memory.id);
     setSelectedV2MemoryId(null);
     setViewMode("memories");
-  }
-
-  function saveFootprintAreaAsSharedRecord(area: FootprintArea) {
-    if (area.visibility !== "shared") return;
-
-    const recordId = crypto.randomUUID();
-    const content = `我们点亮了「${area.name}」：${area.note}\n\n足迹时间：${new Date(area.litAt).toLocaleString("zh-CN", { hour12: false })}`;
-
-    setSpaceData((current) => {
-      const linkedMemory = area.relatedMemoryId
-        ? current.memories.find((memory) => memory.id === area.relatedMemoryId && memory.visibility === "shared")
-        : undefined;
-      const record: SharedRecord = {
-        id: recordId,
-        author: activeActor,
-        content,
-        createdAt: new Date().toISOString(),
-        memoryCardIds: linkedMemory ? [linkedMemory.id] : []
-      };
-
-      return {
-        ...current,
-        records: [record, ...current.records],
-        footprintAreas: current.footprintAreas.map((currentArea) =>
-          currentArea.id === area.id ? { ...currentArea, relatedRecordId: record.id } : currentArea
-        )
-      };
-    });
-
-    setSelectedRecordId(`local:${recordId}`);
-    setRecordCommentDraft("");
-    setIdeasMode("feed");
-    setViewMode("drafts");
   }
 
   async function askOrganizationQuestion() {
@@ -3959,7 +3862,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onSelectArea={setSelectedFootprintAreaId}
             onLightServerPlannedArea={(area) => void handleLightV3PlannedFootprintArea(area)}
             onSaveServerAreaAsMemory={(area) => void handleSaveV3FootprintAreaAsMemory(area)}
-            onSaveServerAreaAsSharedRecord={(area) => void handleSaveV3FootprintAreaAsSharedRecord(area)}
             onGenerateServerAreaInspiration={(area) => void handleGenerateV3FootprintAreaInspiration(area)}
             onShareServerPrivateArea={(area) => void handleShareV3PrivateFootprintArea(area)}
             onDeleteServerPrivateArea={(area) => void handleDeleteV3PrivateFootprintArea(area)}
@@ -3969,7 +3871,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             catSaving={v2Status === "refreshing"}
             onSelfCatVariantChange={cat => v2ActiveMember ? void handleRefreshV2Space({ cat }) : setSelfFootprintCatVariant(cat)}
             onSaveAreaAsMemory={saveFootprintAreaAsMemory}
-            onSaveAreaAsSharedRecord={saveFootprintAreaAsSharedRecord}
             onOpenRelatedRecord={(recordId) => {
               setSelectedRecordId(`local:${recordId}`);
               setRecordCommentDraft("");
@@ -6146,1239 +6047,6 @@ function ServerInspirationPreview({
   );
 }
 
-function IllustratedFootprintCat({ variant }: { variant: FootprintCatVariant }) {
-  const isCalico = variant === "calico";
-  const isStriped = variant === "silver" || variant === "orange";
-  const isTuxedo = variant === "tuxedo";
-
-  return (
-    <svg className={`cat-illustration ${variant}`} viewBox="0 0 148 108" role="img" aria-hidden="true">
-      <ellipse className="cat-illustration-shadow" cx="73" cy="96" rx="52" ry="9" />
-      <path className="cat-tail-base" d="M104 57 C124 32 139 35 134 52 C130 67 116 68 110 83" />
-      <path className="cat-tail-tip" d="M128 38 C139 41 139 55 129 59" />
-      <path
-        className="cat-body-base"
-        d="M36 50 C47 32 78 31 101 43 C119 52 124 73 111 87 C95 103 52 100 33 87 C22 79 24 61 36 50 Z"
-      />
-      {isCalico ? (
-        <>
-          <path className="cat-patch orange" d="M39 48 C51 31 70 35 76 50 C66 58 51 58 39 48 Z" />
-          <path className="cat-patch black" d="M79 37 C97 39 110 47 116 61 C99 62 86 55 79 37 Z" />
-          <path className="cat-patch orange" d="M82 74 C96 70 109 74 113 86 C101 96 88 93 82 74 Z" />
-          <path className="cat-patch black" d="M111 58 C122 43 136 42 135 53 C134 63 121 66 111 58 Z" />
-        </>
-      ) : isStriped ? (
-        <>
-          <path className="cat-stripe" d="M54 40 C58 49 58 56 51 64" />
-          <path className="cat-stripe" d="M71 37 C75 49 74 59 66 70" />
-          <path className="cat-stripe" d="M90 41 C91 54 87 64 78 73" />
-          <path className="cat-stripe" d="M111 44 C119 50 121 58 116 67" />
-        </>
-      ) : isTuxedo ? (
-        <>
-          <path className="cat-patch black tuxedo-back" d="M35 50 C48 34 82 31 105 44 C99 62 81 72 56 70 C45 68 37 61 35 50 Z" />
-          <path className="cat-patch white tuxedo-belly" d="M50 63 C62 58 83 61 94 76 C86 90 61 91 47 79 C43 73 44 67 50 63 Z" />
-        </>
-      ) : (
-        <path className="cat-patch black black-cat-shine" d="M42 43 C55 34 84 35 104 49 C97 56 73 57 42 43 Z" />
-      )}
-      <path className="cat-leg back" d="M86 80 C92 82 95 89 93 99 C90 105 81 103 80 96 C79 89 81 84 86 80 Z" />
-      <path className="cat-leg front" d="M48 78 C55 80 57 88 54 99 C50 105 41 102 42 94 C42 86 44 81 48 78 Z" />
-      <path className="cat-head-base" d="M23 37 C21 19 36 8 53 13 C70 17 79 34 72 51 C65 70 37 74 26 58 C22 52 21 45 23 37 Z" />
-      <path className="cat-ear left-ear" d="M27 30 L31 8 L45 24 Z" />
-      <path className="cat-ear right-ear" d="M58 21 L75 7 L71 34 Z" />
-      {isCalico ? (
-        <>
-          <path className="cat-face-patch orange" d="M25 35 C28 19 43 14 52 24 C45 33 35 37 25 35 Z" />
-          <path className="cat-face-patch black" d="M52 22 C62 18 72 24 73 36 C61 37 54 32 52 22 Z" />
-        </>
-      ) : isStriped ? (
-        <>
-          <path className="cat-face-stripe" d="M34 23 C37 29 37 34 32 39" />
-          <path className="cat-face-stripe" d="M47 20 C50 28 49 35 43 42" />
-          <path className="cat-face-stripe" d="M60 23 C61 31 58 37 52 43" />
-        </>
-      ) : isTuxedo ? (
-        <>
-          <path className="cat-face-patch black" d="M24 36 C26 20 43 12 58 17 C73 23 77 39 68 52 C57 43 42 43 29 53 C25 48 23 42 24 36 Z" />
-          <path className="cat-face-patch white tuxedo-face" d="M36 36 C43 28 57 29 64 38 C61 50 45 56 36 45 Z" />
-        </>
-      ) : (
-        <path className="cat-face-patch black" d="M24 36 C25 19 42 10 58 16 C73 22 78 39 70 52 C60 67 38 69 27 57 C23 51 22 43 24 36 Z" />
-      )}
-      <ellipse className="cat-eye" cx="38" cy="42" rx="4.4" ry="5.4" />
-      <ellipse className="cat-eye" cx="58" cy="41" rx="4.4" ry="5.4" />
-      <path className="cat-nose" d="M47 50 C49 47 54 47 56 50 C54 54 50 55 47 50 Z" />
-      <path className="cat-mouth" d="M51 53 C48 57 45 58 42 55 M52 53 C55 57 59 57 62 54" />
-      <path className="cat-whisker" d="M33 51 L14 47 M34 56 L15 59 M62 50 L82 45 M63 55 L83 57" />
-      <path className="cat-blush" d="M27 54 C31 58 35 58 39 54" />
-      <path className="cat-blush right" d="M62 53 C66 56 70 56 74 52" />
-    </svg>
-  );
-}
-
-const footprintScaleBarMaxWidth = 64;
-
-type FootprintScaleBarState = {
-  label: string;
-  width: number;
-};
-
-function resolveFootprintNiceScaleDistance(maxMeters: number) {
-  if (!Number.isFinite(maxMeters) || maxMeters <= 0) return 0;
-
-  const exponent = Math.floor(Math.log10(maxMeters));
-  const factors = [1, 2, 5];
-  let bestDistance = 0;
-
-  for (let candidateExponent = exponent - 1; candidateExponent <= exponent + 1; candidateExponent += 1) {
-    const magnitude = 10 ** candidateExponent;
-    for (const factor of factors) {
-      const candidate = factor * magnitude;
-      if (candidate <= maxMeters && candidate > bestDistance) {
-        bestDistance = candidate;
-      }
-    }
-  }
-
-  return bestDistance;
-}
-
-function formatFootprintScaleDistance(meters: number) {
-  if (!Number.isFinite(meters) || meters <= 0) return "比例尺";
-
-  if (meters >= 1000) {
-    const kilometers = meters / 1000;
-    return `${kilometers >= 10 ? Math.round(kilometers) : Number(kilometers.toFixed(1))}公里`;
-  }
-
-  if (meters >= 1) return `${Math.round(meters)}米`;
-  return `${Number(meters.toFixed(1))}米`;
-}
-
-function resolveFootprintScaleBarState(maxMeters: number): FootprintScaleBarState {
-  const distance = resolveFootprintNiceScaleDistance(maxMeters);
-  if (!distance) return { label: "比例尺", width: footprintScaleBarMaxWidth };
-
-  return {
-    label: formatFootprintScaleDistance(distance),
-    width: Math.max(32, Math.min(footprintScaleBarMaxWidth, (distance / maxMeters) * footprintScaleBarMaxWidth))
-  };
-}
-
-type FootprintInteractiveMapProps = {
-  mapCenter: FootprintMapCenter;
-  partnerLocation: V3FootprintLocationState | null;
-  savedPlaces: FootprintMapPlaceMarker[];
-  onOpenPlace: (place: FootprintPlace) => void;
-  onLocate: (center: FootprintMapCenter) => void;
-  selfCatVariant: FootprintCatVariant;
-  partnerCatVariant: FootprintCatVariant;
-  selfCatClass: string;
-  partnerCatClass: string;
-  selfCatLabel: string;
-  partnerCatLabel: string;
-  onSelectSavedPlace: (placeId: string) => void;
-};
-
-function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
-  const { provider: footprintMapProvider, apiKey: footprintMapApiKey } = useMapService();
-  if (footprintMapProvider === "baidu") {
-    return <FootprintBaiduMap {...props} apiKey={footprintMapApiKey} />;
-  }
-
-  return <FootprintLeafletMap {...props} />;
-}
-
-function FootprintBaiduMap({
-  apiKey,
-  mapCenter,
-  partnerLocation,
-  savedPlaces,
-  onOpenPlace,
-  onLocate,
-  selfCatVariant,
-  partnerCatVariant,
-  selfCatClass,
-  partnerCatClass,
-  selfCatLabel,
-  partnerCatLabel,
-  onSelectSavedPlace
-}: FootprintInteractiveMapProps & { apiKey: string }) {
-  const { mapStyleConfig } = useMapService();
-  const mapElementRef = useRef<HTMLDivElement | null>(null);
-  const placeSearchPanelRef = useRef<HTMLDivElement | null>(null);
-  const scaleBarRef = useRef<HTMLSpanElement | null>(null);
-  const mapRef = useRef<BaiduMap | null>(null);
-  const geolocationControlRef = useRef<BaiduGeolocationControl | null>(null);
-  const userHasMovedMapRef = useRef(false);
-  const accuracyCircleRef = useRef<unknown>(null);
-  const savedPlaceOverlaysRef = useRef<unknown[]>([]);
-  const savedPlaceSelectionRef = useRef(onSelectSavedPlace);
-  savedPlaceSelectionRef.current = onSelectSavedPlace;
-  const [api, setApi] = useState<BaiduMapApi | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [placeQuery, setPlaceQuery] = useState("");
-  const [placeResults, setPlaceResults] = useState<FootprintPlace[]>([]);
-  const [isPlaceResultsOpen, setIsPlaceResultsOpen] = useState(false);
-  const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
-  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
-  const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
-  const [isLocating, setIsLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const locationTimeoutRef = useRef<number | null>(null);
-  const searchSequenceRef = useRef(0);
-  const placeSearchTimerRef = useRef<number | null>(null);
-  const participants = useMemo(
-    () =>
-      buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
-        includeDemoPartner: mapCenter.source !== "foreground"
-      }),
-    [mapCenter, partnerLocation]
-  );
-  const maxComfortZoom = resolveFootprintMapMaxComfortZoom(mapCenter.lat);
-  const [baiduParticipants, setBaiduParticipants] = useState<Partial<Record<"self" | "partner", BaiduMapPoint>>>({});
-  const currentSelfBaiduPointRef = useRef<BaiduMapPoint | undefined>(undefined);
-  currentSelfBaiduPointRef.current = baiduParticipants.self;
-  const [scaleBar, setScaleBar] = useState<FootprintScaleBarState>({
-    label: "比例尺",
-    width: footprintScaleBarMaxWidth
-  });
-  const [markerPositions, setMarkerPositions] = useState<Partial<Record<"self" | "partner", { x: number; y: number }>>>({
-    self: { x: 0, y: 0 },
-    partner: { x: 0, y: 0 }
-  });
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    loadBaiduMapApi(apiKey)
-      .then((nextApi) => {
-        if (!isCancelled) {
-          setApi(nextApi);
-          setLoadError(null);
-        }
-      })
-      .catch(() => {
-        if (!isCancelled) setLoadError("百度地图加载失败，请检查 AK、Referer 白名单或网络访问。");
-      });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [apiKey]);
-
-  useEffect(() => {
-    if (!api || !mapElementRef.current || mapRef.current) return;
-
-    const map = new api.Map(mapElementRef.current, { enableMapClick: false });
-    map.enableScrollWheelZoom(true);
-    map.centerAndZoom(new api.Point(mapCenter.lng, mapCenter.lat), Math.min(mapCenter.zoom, maxComfortZoom));
-    map.addControl(new api.NavigationControl());
-    const geolocationControl = new api.GeolocationControl({
-      anchor: api.ANCHOR_BOTTOM_RIGHT ?? window.BMAP_ANCHOR_BOTTOM_RIGHT ?? 3,
-      offset: new api.Size(10, 56),
-      showAddressBar: false,
-      enableAutoLocation: false
-    });
-    geolocationControl.addEventListener("locationSuccess", (event) => {
-      if (locationTimeoutRef.current !== null) window.clearTimeout(locationTimeoutRef.current);
-      locationTimeoutRef.current = null;
-      userHasMovedMapRef.current = true;
-      map.panTo(event.point);
-      onLocate({
-        lat: event.point.lat,
-        lng: event.point.lng,
-        zoom: map.getZoom(),
-        source: "foreground",
-        coordinateSystem: "bd09"
-      });
-      setIsLocating(false);
-      setLocationError(null);
-    });
-    geolocationControl.addEventListener("locationError", () => {
-      if (locationTimeoutRef.current !== null) window.clearTimeout(locationTimeoutRef.current);
-      locationTimeoutRef.current = null;
-      setIsLocating(false);
-      setLocationError("定位失败，请检查浏览器定位权限后重试。");
-    });
-    map.addControl(geolocationControl);
-    const nativeLocationButton = geolocationControl.getContainer?.();
-    if (nativeLocationButton) nativeLocationButton.style.display = "none";
-    geolocationControlRef.current = geolocationControl;
-    mapRef.current = map;
-
-    return () => {
-      map.clearOverlays();
-      mapElementRef.current?.replaceChildren();
-      mapRef.current = null;
-      geolocationControlRef.current = null;
-      if (locationTimeoutRef.current !== null) window.clearTimeout(locationTimeoutRef.current);
-      accuracyCircleRef.current = null;
-      savedPlaceOverlaysRef.current = [];
-    };
-  }, [api]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!api || !map) return;
-    map.setMapStyle?.({ style: mapStyleConfig.baiduStyle });
-  }, [api, mapStyleConfig.baiduStyle]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const markUserMapMovement = () => {
-      userHasMovedMapRef.current = true;
-    };
-    map.addEventListener("dragstart", markUserMapMovement);
-    map.addEventListener("zoomstart", markUserMapMovement);
-    return () => {
-      map.removeEventListener("dragstart", markUserMapMovement);
-      map.removeEventListener("zoomstart", markUserMapMovement);
-    };
-  }, [api]);
-
-  useEffect(() => {
-    const closeResultsOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !placeSearchPanelRef.current?.contains(event.target)) {
-        setIsPlaceResultsOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeResultsOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeResultsOnOutsidePointer);
-  }, []);
-
-  useEffect(() => {
-    if (!api) return;
-    let isCancelled = false;
-
-    void convertPointsToBaidu(api, participants)
-      .then((converted) => {
-        if (isCancelled || converted.length === 0) return;
-        setBaiduParticipants(
-          Object.fromEntries(participants.map((participant, index) => [participant.id, converted[index]])) as Partial<
-            Record<"self" | "partner", BaiduMapPoint>
-          >
-        );
-      })
-      .catch(() => {
-        if (!isCancelled) setLoadError("百度地图坐标转换失败，暂时无法显示当前位置。");
-      });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [api, participants]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const selfPoint = baiduParticipants.self;
-    if (!api || !map || !selfPoint) return;
-
-    if (accuracyCircleRef.current) {
-      map.removeOverlay(accuracyCircleRef.current);
-      accuracyCircleRef.current = null;
-    }
-
-    if (mapCenter.source !== "foreground" || typeof mapCenter.accuracyMeters !== "number") return;
-
-    const circle = new api.Circle(toBaiduPoint(api, selfPoint), mapCenter.accuracyMeters, {
-      strokeColor: "#4f8f92",
-      fillColor: "#8fc9c4",
-      fillOpacity: 0.14,
-      strokeOpacity: 0.35,
-      strokeWeight: 1
-    });
-    map.addOverlay(circle);
-    accuracyCircleRef.current = circle;
-  }, [api, baiduParticipants, mapCenter.accuracyMeters, mapCenter.source]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!api || !map || savedPlaces.length === 0) return;
-    let isCancelled = false;
-    const points = savedPlaces.map((place) => ({
-      lat: place.lat,
-      lng: place.lng,
-      coordinateSystem: place.coordinateSystem
-    }));
-
-    void convertPointsToBaidu(api, points)
-      .then((converted) => {
-        if (isCancelled) return;
-        converted.forEach((point, index) => {
-          const place = savedPlaces[index];
-          const markerStates = [
-            ...(place.isLit ? [{ glyph: "👣", favorite: false, targetId: place.litTargetId ?? place.id, offset: -15 }] : []),
-            ...(place.isFavorite ? [{ glyph: "★", favorite: true, targetId: place.favoriteTargetId ?? place.id, offset: place.isLit ? 15 : -15 }] : [])
-          ];
-          markerStates.forEach((state) => {
-            const marker = new api.Label(state.glyph, toBaiduPoint(api, point), {
-              offset: new api.Size(state.offset, -16)
-            });
-            marker.__footprintPlaceId = state.targetId;
-            marker.addEventListener("click", () => {
-              if (marker.__footprintPlaceId) savedPlaceSelectionRef.current(marker.__footprintPlaceId);
-            });
-            marker.setStyle({
-              width: "30px",
-              height: "30px",
-              lineHeight: "30px",
-              border: `1px solid ${state.favorite ? "#c08d16" : "#315f67"}`,
-              borderRadius: "50%",
-              background: state.favorite ? "#ffe59a" : "#fffdf8",
-              color: state.favorite ? "#a97800" : "#315f67",
-              fontSize: state.favorite ? "20px" : "18px",
-              fontWeight: "700",
-              textAlign: "center",
-              boxShadow: "0 2px 7px rgba(31, 53, 49, .3)",
-              cursor: "pointer"
-            });
-            map.addOverlay(marker);
-            savedPlaceOverlaysRef.current.push(marker);
-          });
-        });
-      })
-      .catch(() => {
-        if (!isCancelled) setLoadError("已保存足迹的坐标转换失败，暂时无法显示地点标记。");
-      });
-
-    return () => {
-      isCancelled = true;
-      savedPlaceOverlaysRef.current.forEach((overlay) => map.removeOverlay(overlay));
-      savedPlaceOverlaysRef.current = [];
-    };
-  }, [api, savedPlaces]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!api || !map) return;
-
-    const handleMapClick = (event: BaiduMapEvent) => {
-      const savedPlaceId = event.overlay?.__footprintPlaceId;
-      if (savedPlaceId) {
-        savedPlaceSelectionRef.current(savedPlaceId);
-        return;
-      }
-
-      const sequence = ++searchSequenceRef.current;
-      setPlaceQuery("");
-      setPlaceResults([]);
-      setIsPlaceResultsOpen(false);
-      setSelectedPlace(null);
-      setPlaceSearchError(null);
-      setIsPlaceSearchBusy(true);
-      void searchBaiduPlacesAtPoint(api, map, event.point)
-        .then((places) => {
-          if (sequence !== searchSequenceRef.current) return;
-          setPlaceResults(places);
-          if (places.length) selectPlace(places[0]);
-          else selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09"));
-        })
-        .catch(() => {
-          if (sequence === searchSequenceRef.current) {
-            selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09"));
-          }
-        })
-        .finally(() => {
-          if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
-        });
-    };
-
-    map.addEventListener("click", handleMapClick);
-    return () => map.removeEventListener("click", handleMapClick);
-  }, [api]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!api || !map) return;
-
-    const updateScaleLabel = () => {
-      const mapElement = mapElementRef.current;
-      const scaleBar = scaleBarRef.current;
-      if (!mapElement || !scaleBar) return;
-
-      const bounds = map.getBounds();
-      const southWest = bounds.getSouthWest();
-      const northEast = bounds.getNorthEast();
-      const mapRect = mapElement.getBoundingClientRect();
-      const scaleRect = scaleBar.getBoundingClientRect();
-      const centerLat = (southWest.lat + northEast.lat) / 2;
-      const start = new api.Point(southWest.lng, centerLat);
-      const end = new api.Point(northEast.lng, centerLat);
-      const metersPerPixel = map.getDistance(start, end) / Math.max(1, mapRect.width);
-      setScaleBar(resolveFootprintScaleBarState(metersPerPixel * Math.min(footprintScaleBarMaxWidth, scaleRect.width || footprintScaleBarMaxWidth)));
-    };
-
-    const frame = window.requestAnimationFrame(updateScaleLabel);
-    const timer = window.setTimeout(updateScaleLabel, 160);
-    map.addEventListener("moveend", updateScaleLabel);
-    map.addEventListener("zoomend", updateScaleLabel);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      map.removeEventListener("moveend", updateScaleLabel);
-      map.removeEventListener("zoomend", updateScaleLabel);
-    };
-  }, [api]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!api || !map) return;
-
-    const participantEntries = participants.flatMap((participant) => {
-      const point = baiduParticipants[participant.id];
-      return point ? [{ id: participant.id, point: toBaiduPoint(api, point) }] : [];
-    });
-    if (participantEntries.length === 0) return;
-
-    const updateMarkerPositions = () => {
-      setMarkerPositions(
-        Object.fromEntries(participantEntries.map((entry) => [entry.id, map.pointToPixel(entry.point)]))
-      );
-    };
-
-    const fitToParticipants = () => {
-      if (userHasMovedMapRef.current) {
-        updateMarkerPositions();
-        return;
-      }
-      const mapElement = mapElementRef.current;
-      const width = mapElement?.clientWidth ?? 400;
-      const height = mapElement?.clientHeight ?? 300;
-      const padding = buildFootprintMapFitPadding({ width, height });
-      if (participantEntries.length === 1) {
-        map.centerAndZoom(participantEntries[0].point, Math.min(mapCenter.zoom, maxComfortZoom));
-        updateMarkerPositions();
-        return;
-      }
-      map.setViewport(participantEntries.map((entry) => entry.point), {
-        enableAnimation: false,
-        margins: [padding.y, padding.x, padding.y, padding.x],
-        zoomFactor: 0
-      });
-      if (map.getZoom() > maxComfortZoom) map.setZoom(maxComfortZoom);
-      updateMarkerPositions();
-    };
-
-    const frame = window.requestAnimationFrame(fitToParticipants);
-    const timer = window.setTimeout(fitToParticipants, 180);
-    map.addEventListener("moveend", updateMarkerPositions);
-    map.addEventListener("zoomend", updateMarkerPositions);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      map.removeEventListener("moveend", updateMarkerPositions);
-      map.removeEventListener("zoomend", updateMarkerPositions);
-    };
-  }, [api, baiduParticipants, maxComfortZoom, participants]);
-
-  const executePlaceSearch = useCallback(async (query: string, sequence: number) => {
-    if (!api || !mapRef.current || !query) return;
-    setIsPlaceSearchBusy(true);
-    setPlaceSearchError(null);
-    try {
-      const results = await searchBaiduPlaces(api, mapRef.current, query, currentSelfBaiduPointRef.current);
-      if (sequence !== searchSequenceRef.current) return;
-      setPlaceResults(results);
-      setIsPlaceResultsOpen(results.length > 0);
-      if (results.length === 0) setPlaceSearchError("没有找到地点，请换个关键词试试。");
-    } catch {
-      if (sequence !== searchSequenceRef.current) return;
-      setPlaceSearchError("地点搜索失败，请检查百度地图应用是否启用了 JS 地点检索服务。");
-    } finally {
-      if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    const query = placeQuery.trim();
-    if (!query || !api || !mapRef.current) return;
-    const sequence = ++searchSequenceRef.current;
-    placeSearchTimerRef.current = window.setTimeout(() => {
-      placeSearchTimerRef.current = null;
-      void executePlaceSearch(query, sequence);
-    }, 320);
-    return () => {
-      if (placeSearchTimerRef.current !== null) {
-        window.clearTimeout(placeSearchTimerRef.current);
-        placeSearchTimerRef.current = null;
-      }
-    };
-  }, [api, executePlaceSearch, placeQuery]);
-
-  function handlePlaceQueryChange(query: string) {
-    searchSequenceRef.current += 1;
-    setPlaceQuery(query);
-    setPlaceResults([]);
-    setIsPlaceResultsOpen(false);
-    setPlaceSearchError(null);
-    setSelectedPlace(null);
-    setIsPlaceSearchBusy(false);
-  }
-
-  function handleSearchPlaces(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (placeSearchTimerRef.current !== null) {
-      window.clearTimeout(placeSearchTimerRef.current);
-      placeSearchTimerRef.current = null;
-    }
-    const sequence = ++searchSequenceRef.current;
-    setPlaceResults([]);
-    setIsPlaceResultsOpen(false);
-    void executePlaceSearch(placeQuery.trim(), sequence);
-  }
-
-  function selectPlace(place: FootprintPlace) {
-    const map = mapRef.current;
-    const activeApi = api;
-    if (!map || !activeApi) return;
-    const point = new activeApi.Point(place.lng, place.lat);
-    userHasMovedMapRef.current = true;
-    map.centerAndZoom(point, Math.min(Math.max(map.getZoom(), 16), maxComfortZoom));
-    setSelectedPlace(place);
-    setIsPlaceResultsOpen(false);
-    onOpenPlace(place);
-  }
-
-  function returnToMyLocation() {
-    const control = geolocationControlRef.current;
-    if (!control || isLocating) return;
-    userHasMovedMapRef.current = false;
-    setIsLocating(true);
-    setLocationError(null);
-    locationTimeoutRef.current = window.setTimeout(() => {
-      locationTimeoutRef.current = null;
-      setIsLocating(false);
-      setLocationError("定位超时，请检查浏览器定位权限后重试。");
-    }, 20000);
-    try {
-      control.location();
-    } catch {
-      if (locationTimeoutRef.current !== null) window.clearTimeout(locationTimeoutRef.current);
-      locationTimeoutRef.current = null;
-      setIsLocating(false);
-      setLocationError("定位失败，请检查浏览器定位权限后重试。");
-    }
-  }
-
-  return (
-    <>
-      <div className="footprint-baidu-map" ref={mapElementRef} aria-hidden="true" />
-      {loadError ? <div className="footprint-map-error">{loadError}</div> : null}
-      <div className="footprint-place-search" aria-label="足迹地点搜索" ref={placeSearchPanelRef}>
-        <form onSubmit={handleSearchPlaces} onKeyDown={(event) => {
-          if (event.key === "Escape") setIsPlaceResultsOpen(false);
-        }}>
-          <input
-            type="search"
-            maxLength={80}
-            value={placeQuery}
-            onChange={(event) => handlePlaceQueryChange(event.currentTarget.value)}
-            onFocus={() => {
-              if (placeResults.length) setIsPlaceResultsOpen(true);
-            }}
-            placeholder="搜索小店或地点"
-            aria-label="搜索地图位置"
-          />
-          <button type="submit" aria-label="搜索地点" title="搜索地点" disabled={!api || isPlaceSearchBusy || !placeQuery.trim()}>
-            <Search size={16} />
-          </button>
-        </form>
-        {isPlaceSearchBusy ? <p className="footprint-place-search-status">正在搜索…</p> : null}
-        {placeSearchError ? <p className="footprint-place-search-status error">{placeSearchError}</p> : null}
-        {locationError ? <p className="footprint-place-search-status error">{locationError}</p> : null}
-        {isPlaceResultsOpen && placeResults.length ? (
-          <div className="footprint-place-results" aria-label="地图位置搜索结果">
-            {placeResults.map((place) => (
-              <button
-                type="button"
-                className={selectedPlace?.id === place.id ? "selected" : ""}
-                key={place.id}
-                onClick={() => selectPlace(place)}
-              >
-                <strong>{place.name}</strong>
-                <small>{place.address || place.city || "百度地图地点"}</small>
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
-          {savedPlaces.map((place) => (
-            <Fragment key={place.id}>
-              {place.isPlanned ? (
-              <button
-                type="button"
-                aria-label={place.id.startsWith("server:") ? "服务端待探索地图标记" : "待探索地图标记"}
-                onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-              >
-                {place.id.startsWith("server:") ? "服务端待探索" : "待探索"}：{place.name}
-              </button>
-            ) : null}
-            {place.isLit ? (
-              <button
-                type="button"
-                aria-label={place.id.startsWith("server:") ? "服务端已点亮地图标记" : "已点亮地图标记"}
-                onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-              >
-                {place.id.startsWith("server:") ? "服务端已点亮" : "已点亮"}：{place.name}
-              </button>
-            ) : null}
-            {place.isFavorite ? (
-              <button
-                type="button"
-                aria-label="收藏地图标记"
-                onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}
-              >
-                收藏地点：{place.name}
-              </button>
-            ) : null}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-      <button
-        className="footprint-map-recenter"
-        type="button"
-        aria-label="定位到我的位置"
-        title="定位到我的位置"
-        onClick={returnToMyLocation}
-        disabled={!api || isLocating}
-      >
-        <LocateFixed size={18} />
-      </button>
-      <div className="footprint-map-scale" aria-label={`地图比例尺：${scaleBar.label}`}>
-        <span className="footprint-map-scale-label">{scaleBar.label}</span>
-        <span className="footprint-map-scale-line" ref={scaleBarRef} style={{ width: scaleBar.width }} />
-      </div>
-      <div className="footprint-cat-layer">
-        <div
-          className={`cat-marker leaflet-cat self ${selfCatClass}`}
-            style={{ left: markerPositions.self?.x ?? 0, top: markerPositions.self?.y ?? 0 }}
-          aria-label={selfCatLabel}
-        >
-          <IllustratedFootprintCat variant={selfCatVariant} />
-          <span className="cat-label">我</span>
-        </div>
-        {participants.some((participant) => participant.id === "partner") ? (
-          <div
-            className={`cat-marker leaflet-cat partner ${partnerCatClass}`}
-            style={{ left: markerPositions.partner?.x ?? 0, top: markerPositions.partner?.y ?? 0 }}
-            aria-label={partnerCatLabel}
-          >
-            <IllustratedFootprintCat variant={partnerCatVariant} />
-            <span className="cat-label">TA</span>
-          </div>
-        ) : null}
-      </div>
-    </>
-  );
-}
-
-function FootprintLeafletMap({
-  mapCenter,
-  partnerLocation,
-  savedPlaces,
-  onOpenPlace,
-  onLocate,
-  selfCatVariant,
-  partnerCatVariant,
-  selfCatClass,
-  partnerCatClass,
-  selfCatLabel,
-  partnerCatLabel,
-  onSelectSavedPlace
-}: FootprintInteractiveMapProps) {
-  const { mapStyleConfig } = useMapService();
-  const mapElementRef = useRef<HTMLDivElement | null>(null);
-  const placeSearchPanelRef = useRef<HTMLDivElement | null>(null);
-  const scaleBarRef = useRef<HTMLSpanElement | null>(null);
-  const mapRef = useRef<LeafletMap | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const accuracyCircleRef = useRef<L.Circle | null>(null);
-  const pickedPinRef = useRef<L.Marker | null>(null);
-  const userHasMovedMapRef = useRef(false);
-  const savedPlaceMarkersRef = useRef<L.Marker[]>([]);
-  const onOpenPlaceRef = useRef(onOpenPlace);
-  onOpenPlaceRef.current = onOpenPlace;
-  const searchSequenceRef = useRef(0);
-  const placeSearchTimerRef = useRef<number | null>(null);
-  const [placeQuery, setPlaceQuery] = useState("");
-  const [placeResults, setPlaceResults] = useState<FootprintPlace[]>([]);
-  const [isPlaceResultsOpen, setIsPlaceResultsOpen] = useState(false);
-  const [selectedPlace, setSelectedPlace] = useState<FootprintPlace | null>(null);
-  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
-  const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
-  const participants = useMemo(
-    () =>
-      buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
-        includeDemoPartner: mapCenter.source !== "foreground"
-      }),
-    [mapCenter, partnerLocation]
-  );
-  const maxComfortZoom = resolveFootprintMapMaxComfortZoom(mapCenter.lat);
-  const [scaleBar, setScaleBar] = useState<FootprintScaleBarState>({
-    label: "比例尺",
-    width: footprintScaleBarMaxWidth
-  });
-  const [markerPositions, setMarkerPositions] = useState<Record<"self" | "partner", { x: number; y: number }>>({
-    self: { x: 0, y: 0 },
-    partner: { x: 0, y: 0 }
-  });
-
-  function showPickedPin(map: LeafletMap, lat: number, lng: number) {
-    if (pickedPinRef.current) pickedPinRef.current.remove();
-    pickedPinRef.current = L.marker([lat, lng], {
-      icon: L.divIcon({
-        className: "footprint-leaflet-picked-marker",
-        html: "📍",
-        iconSize: [28, 28],
-        iconAnchor: [14, 24]
-      })
-    }).addTo(map);
-  }
-
-  function selectPlace(place: FootprintPlace) {
-    const map = mapRef.current;
-    if (map) {
-      userHasMovedMapRef.current = true;
-      map.setView([place.lat, place.lng], Math.min(Math.max(map.getZoom(), 16), maxComfortZoom), { animate: true });
-      showPickedPin(map, place.lat, place.lng);
-    }
-    setSelectedPlace(place);
-    setIsPlaceResultsOpen(false);
-    onOpenPlaceRef.current(place);
-  }
-
-  const executePlaceSearch = useCallback(async (query: string, sequence: number) => {
-    if (!query) return;
-    setIsPlaceSearchBusy(true);
-    setPlaceSearchError(null);
-    try {
-      const center = mapRef.current?.getCenter();
-      const results = await searchOsmPlaces(query, center ? { lat: center.lat, lng: center.lng } : { lat: mapCenter.lat, lng: mapCenter.lng });
-      if (sequence !== searchSequenceRef.current) return;
-      setPlaceResults(results);
-      setIsPlaceResultsOpen(results.length > 0);
-      if (results.length === 0) setPlaceSearchError("没有找到地点，也可以直接点击地图任意位置标记。");
-    } catch {
-      if (sequence !== searchSequenceRef.current) return;
-      setPlaceSearchError("搜索服务暂时不可用，你可以直接点击地图任意位置标记。");
-    } finally {
-      if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
-    }
-  }, [mapCenter.lat, mapCenter.lng]);
-
-  useEffect(() => {
-    const query = placeQuery.trim();
-    if (!query) return;
-    const sequence = ++searchSequenceRef.current;
-    placeSearchTimerRef.current = window.setTimeout(() => {
-      placeSearchTimerRef.current = null;
-      void executePlaceSearch(query, sequence);
-    }, 380);
-    return () => {
-      if (placeSearchTimerRef.current !== null) {
-        window.clearTimeout(placeSearchTimerRef.current);
-        placeSearchTimerRef.current = null;
-      }
-    };
-  }, [executePlaceSearch, placeQuery]);
-
-  useEffect(() => {
-    const closeResultsOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !placeSearchPanelRef.current?.contains(event.target)) {
-        setIsPlaceResultsOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeResultsOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeResultsOnOutsidePointer);
-  }, []);
-
-  useEffect(() => {
-    if (!mapElementRef.current || mapRef.current) return;
-
-    const map = L.map(mapElementRef.current, {
-      attributionControl: false,
-      center: [mapCenter.lat, mapCenter.lng] satisfies LatLngExpression,
-      maxZoom: maxComfortZoom,
-      minZoom: 2,
-      scrollWheelZoom: true,
-      zoom: Math.min(mapCenter.zoom, maxComfortZoom),
-      zoomControl: true
-    });
-    mapRef.current = map;
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      tileLayerRef.current = null;
-      accuracyCircleRef.current = null;
-      pickedPinRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const handleMapClick = (event: L.LeafletMouseEvent) => {
-      const { lat, lng } = event.latlng;
-      const sequence = ++searchSequenceRef.current;
-      userHasMovedMapRef.current = true;
-      showPickedPin(map, lat, lng);
-      setIsPlaceResultsOpen(false);
-      setPlaceSearchError(null);
-      setIsPlaceSearchBusy(true);
-      void lookupOsmPlaceAtPoint(lat, lng)
-        .then((place) => {
-          if (sequence !== searchSequenceRef.current) return;
-          setSelectedPlace(place);
-          onOpenPlaceRef.current(place);
-        })
-        .finally(() => {
-          if (sequence === searchSequenceRef.current) setIsPlaceSearchBusy(false);
-        });
-    };
-    map.on("click", handleMapClick);
-    return () => {
-      map.off("click", handleMapClick);
-    };
-  }, []);
-
-  useEffect(() => {
-    mapRef.current?.setMaxZoom(maxComfortZoom);
-  }, [maxComfortZoom]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const markUserMapMovement = () => {
-      userHasMovedMapRef.current = true;
-    };
-    map.on("dragstart zoomstart", markUserMapMovement);
-    return () => {
-      map.off("dragstart zoomstart", markUserMapMovement);
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      tileLayerRef.current.remove();
-      tileLayerRef.current = null;
-    }
-    tileLayerRef.current = L.tileLayer(mapStyleConfig.tileUrl, {
-      maxZoom: maxComfortZoom,
-      ...(mapStyleConfig.maxNativeZoom ? { maxNativeZoom: mapStyleConfig.maxNativeZoom } : {}),
-      ...(mapStyleConfig.subdomains ? { subdomains: mapStyleConfig.subdomains } : {})
-    }).addTo(map);
-  }, [mapStyleConfig.maxNativeZoom, mapStyleConfig.subdomains, mapStyleConfig.tileUrl, maxComfortZoom]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    savedPlaceMarkersRef.current.forEach((marker) => marker.remove());
-    savedPlaceMarkersRef.current = savedPlaces
-      .filter((place) => place.coordinateSystem === "wgs84")
-      .flatMap((place) => {
-        const markers: L.Marker[] = [];
-        const icons = [
-          ...(place.isLit ? [{ glyph: "👣", favorite: false, targetId: place.litTargetId ?? place.id }] : []),
-          ...(place.isFavorite ? [{ glyph: "★", favorite: true, targetId: place.favoriteTargetId ?? place.id }] : [])
-        ];
-        icons.forEach((icon, index) => {
-          const marker = L.marker([place.lat, place.lng], {
-            icon: L.divIcon({
-              className: icon.favorite ? "footprint-leaflet-favorite-marker" : "footprint-leaflet-marker",
-              html: icon.glyph,
-              iconSize: [30, 30],
-              iconAnchor: [15 + (icons.length > 1 ? (index ? 14 : -14) : 0), 15]
-            })
-          })
-            .bindTooltip(`${place.name}${icon.favorite ? " · 收藏地点" : " · 已点亮"}`)
-            .on("click", () => onSelectSavedPlace(icon.targetId))
-            .addTo(map);
-          markers.push(marker);
-        });
-        return markers;
-      });
-    return () => {
-      savedPlaceMarkersRef.current.forEach((marker) => marker.remove());
-      savedPlaceMarkersRef.current = [];
-    };
-  }, [onSelectSavedPlace, savedPlaces]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (accuracyCircleRef.current) {
-      accuracyCircleRef.current.remove();
-      accuracyCircleRef.current = null;
-    }
-
-    if (mapCenter.source !== "foreground" || typeof mapCenter.accuracyMeters !== "number") {
-      return;
-    }
-
-    accuracyCircleRef.current = L.circle([mapCenter.lat, mapCenter.lng], {
-      radius: mapCenter.accuracyMeters,
-      color: "#4f8f92",
-      fillColor: "#8fc9c4",
-      fillOpacity: 0.14,
-      opacity: 0.35,
-      weight: 1
-    }).addTo(map);
-  }, [mapCenter]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    const updateScaleLabel = () => {
-      const mapElement = mapElementRef.current;
-      const scaleBar = scaleBarRef.current;
-      if (!mapElement || !scaleBar) return;
-
-      const mapRect = mapElement.getBoundingClientRect();
-      const scaleRect = scaleBar.getBoundingClientRect();
-      const baselineY = scaleRect.top + scaleRect.height / 2 - mapRect.top;
-      const start = map.containerPointToLatLng(L.point(scaleRect.left - mapRect.left, baselineY));
-      const end = map.containerPointToLatLng(L.point(scaleRect.left - mapRect.left + footprintScaleBarMaxWidth, baselineY));
-      setScaleBar(resolveFootprintScaleBarState(map.distance(start, end)));
-    };
-
-    const frame = window.requestAnimationFrame(updateScaleLabel);
-    const timer = window.setTimeout(updateScaleLabel, 160);
-    map.on("move zoom resize", updateScaleLabel);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      map.off("move zoom resize", updateScaleLabel);
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    const updateMarkerPositions = () => {
-      const nextPositions = participants.reduce<Record<"self" | "partner", { x: number; y: number }>>(
-        (positions, participant) => {
-          const point = map.latLngToContainerPoint([participant.lat, participant.lng]);
-          positions[participant.id] = { x: point.x, y: point.y };
-          return positions;
-        },
-        { self: { x: 0, y: 0 }, partner: { x: 0, y: 0 } }
-      );
-      setMarkerPositions(nextPositions);
-    };
-
-    const fitToParticipants = () => {
-      if (userHasMovedMapRef.current) {
-        updateMarkerPositions();
-        return;
-      }
-      const size = map.getSize();
-      const padding = buildFootprintMapFitPadding({ width: size.x, height: size.y });
-      if (participants.length === 1) {
-        map.setView([participants[0].lat, participants[0].lng], Math.min(mapCenter.zoom, maxComfortZoom), {
-          animate: false
-        });
-        updateMarkerPositions();
-        return;
-      }
-      const bounds = L.latLngBounds(participants.map((participant) => [participant.lat, participant.lng] as LatLngExpression));
-      map.fitBounds(bounds, {
-        animate: false,
-        maxZoom: maxComfortZoom,
-        paddingBottomRight: [padding.x, padding.y],
-        paddingTopLeft: [padding.x, padding.y]
-      });
-      updateMarkerPositions();
-    };
-
-    const frame = window.requestAnimationFrame(() => {
-      map.invalidateSize();
-      fitToParticipants();
-    });
-    const timer = window.setTimeout(() => {
-      map.invalidateSize();
-      fitToParticipants();
-    }, 160);
-    map.on("move zoom resize", updateMarkerPositions);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      map.off("move zoom resize", updateMarkerPositions);
-    };
-  }, [participants, maxComfortZoom]);
-
-  const [isLocating, setIsLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-
-  function returnToMyLocation() {
-    const map = mapRef.current;
-    if (!map || isLocating) return;
-    if (!navigator.geolocation) {
-      setLocationError("此浏览器不支持定位。");
-      return;
-    }
-    setIsLocating(true);
-    setLocationError(null);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        userHasMovedMapRef.current = true;
-        map.setView([position.coords.latitude, position.coords.longitude], Math.min(map.getZoom(), maxComfortZoom), { animate: true });
-        onLocate({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracyMeters: position.coords.accuracy,
-          zoom: map.getZoom(),
-          source: "foreground",
-          coordinateSystem: "wgs84"
-        });
-        setIsLocating(false);
-      },
-      () => {
-        setLocationError("定位失败，请检查浏览器定位权限后重试。");
-        setIsLocating(false);
-      },
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 15000 }
-    );
-  }
-
-  function handlePlaceQueryChange(query: string) {
-    searchSequenceRef.current += 1;
-    setPlaceQuery(query);
-    setPlaceResults([]);
-    setIsPlaceResultsOpen(false);
-    setPlaceSearchError(null);
-    setIsPlaceSearchBusy(false);
-  }
-
-  function handleSearchPlaces(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (placeSearchTimerRef.current !== null) {
-      window.clearTimeout(placeSearchTimerRef.current);
-      placeSearchTimerRef.current = null;
-    }
-    const sequence = ++searchSequenceRef.current;
-    setPlaceResults([]);
-    setIsPlaceResultsOpen(false);
-    void executePlaceSearch(placeQuery.trim(), sequence);
-  }
-
-  return (
-    <>
-      <div className="footprint-leaflet-map" ref={mapElementRef} aria-hidden="true" />
-      <div className="footprint-place-search" aria-label="足迹地点搜索" ref={placeSearchPanelRef}>
-        <form onSubmit={handleSearchPlaces} onKeyDown={(event) => {
-          if (event.key === "Escape") setIsPlaceResultsOpen(false);
-        }}>
-          <input
-            type="search"
-            maxLength={80}
-            value={placeQuery}
-            onChange={(event) => handlePlaceQueryChange(event.currentTarget.value)}
-            onFocus={() => {
-              if (placeResults.length) setIsPlaceResultsOpen(true);
-            }}
-            placeholder="搜索小店或点击地图选点"
-            aria-label="搜索地图位置"
-          />
-          <button type="submit" aria-label="搜索地点" title="搜索地点" disabled={isPlaceSearchBusy || !placeQuery.trim()}>
-            <Search size={16} />
-          </button>
-        </form>
-        {isPlaceSearchBusy ? <p className="footprint-place-search-status">正在查询地点…</p> : null}
-        {placeSearchError ? <p className="footprint-place-search-status error">{placeSearchError}</p> : null}
-        {isPlaceResultsOpen && placeResults.length ? (
-          <div className="footprint-place-results" aria-label="地图位置搜索结果">
-            {placeResults.map((place) => (
-              <button
-                type="button"
-                className={selectedPlace?.id === place.id ? "selected" : ""}
-                key={place.id}
-                onClick={() => selectPlace(place)}
-              >
-                <strong>{place.name}</strong>
-                <small>{place.address || place.city || "OpenStreetMap 地点"}</small>
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
-          {savedPlaces.map((place) => (
-            <Fragment key={place.id}>
-              {place.isLit ? (
-                <button
-                  type="button"
-                  aria-label={place.id.startsWith("server:") ? "服务端已点亮地图标记" : "已点亮地图标记"}
-                  onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-                >
-                  {place.id.startsWith("server:") ? "服务端已点亮" : "已点亮"}：{place.name}
-                </button>
-              ) : null}
-              {place.isFavorite ? (
-                <button
-                  type="button"
-                  aria-label="收藏地图标记"
-                  onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}
-                >
-                  收藏地点：{place.name}
-                </button>
-              ) : null}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-      <button
-        className="footprint-map-recenter"
-        type="button"
-        aria-label="定位到我的位置"
-        title="定位到我的位置"
-        disabled={isLocating}
-        onClick={returnToMyLocation}
-      >
-        <LocateFixed size={18} />
-      </button>
-      {locationError ? <div className="footprint-map-error footprint-location-error">{locationError}</div> : null}
-      <div className="footprint-map-scale" aria-label={`地图比例尺：${scaleBar.label}`}>
-        <span className="footprint-map-scale-label">{scaleBar.label}</span>
-        <span className="footprint-map-scale-line" ref={scaleBarRef} style={{ width: scaleBar.width }} />
-      </div>
-      <div className="footprint-cat-layer">
-        <div
-          className={`cat-marker leaflet-cat self ${selfCatClass}`}
-          style={{ left: markerPositions.self.x, top: markerPositions.self.y }}
-          aria-label={selfCatLabel}
-        >
-          <IllustratedFootprintCat variant={selfCatVariant} />
-          <span className="cat-label">我</span>
-        </div>
-        {participants.some((participant) => participant.id === "partner") ? (
-          <div
-            className={`cat-marker leaflet-cat partner ${partnerCatClass}`}
-            style={{ left: markerPositions.partner.x, top: markerPositions.partner.y }}
-            aria-label={partnerCatLabel}
-          >
-            <IllustratedFootprintCat variant={partnerCatVariant} />
-            <span className="cat-label">TA</span>
-          </div>
-        ) : null}
-      </div>
-    </>
-  );
-}
-
 function FootprintView({
   areas,
   showExample,
@@ -7417,7 +6085,6 @@ function FootprintView({
   onSelectArea,
   onLightServerPlannedArea,
   onSaveServerAreaAsMemory,
-  onSaveServerAreaAsSharedRecord,
   onGenerateServerAreaInspiration,
   onShareServerPrivateArea,
   onDeleteServerPrivateArea,
@@ -7425,7 +6092,6 @@ function FootprintView({
   onSelfCatVariantChange,
   catSaving,
   onSaveAreaAsMemory,
-  onSaveAreaAsSharedRecord,
   onOpenRelatedRecord,
   onOpenRelatedMemory,
   onOpenRelatedProposal,
@@ -7472,7 +6138,6 @@ function FootprintView({
   onSelectArea: (areaId: string) => void;
   onLightServerPlannedArea: (area: V3FootprintArea) => void;
   onSaveServerAreaAsMemory: (area: V3FootprintArea) => void;
-  onSaveServerAreaAsSharedRecord: (area: V3FootprintArea) => void;
   onGenerateServerAreaInspiration: (area: V3FootprintArea) => void;
   onShareServerPrivateArea: (area: V3FootprintArea) => void;
   onDeleteServerPrivateArea: (area: V3FootprintArea) => void;
@@ -7480,7 +6145,6 @@ function FootprintView({
   onSelfCatVariantChange: (variant: FootprintCatVariant) => void;
   catSaving: boolean;
   onSaveAreaAsMemory: (area: FootprintArea) => void;
-  onSaveAreaAsSharedRecord: (area: FootprintArea) => void;
   onOpenRelatedRecord: (recordId: string) => void;
   onOpenRelatedMemory: (memoryId: string) => void;
   onOpenRelatedProposal: (proposalId: string) => void;
@@ -7492,8 +6156,6 @@ function FootprintView({
 }) {
   const litAreas = areas.filter((area) => area.source !== "proposal");
   const plannedAreas = areas.filter((area) => area.source === "proposal");
-  const serverLitAreas = serverAreas.filter((area) => area.source !== "proposal");
-  const serverPlannedAreas = serverAreas.filter((area) => area.source === "proposal");
   const activeFavorites = useMemo(
     () => (serverActiveMemberId ? serverFavorites : localFavorites.filter((favorite) => favorite.createdBy === activeActor))
       .filter((favorite) => !favorite.wishlistPriority),
@@ -7567,7 +6229,7 @@ function FootprintView({
         name: favorite.name,
         lat: favorite.center.lat,
         lng: favorite.center.lng,
-        coordinateSystem: "bd09",
+        coordinateSystem: favorite.center.coordinateSystem,
         representativeImageUrl: favorite.representativeImageUrl,
         isLit: false,
         isFavorite: true,
@@ -7589,20 +6251,21 @@ function FootprintView({
   const [visitTarget, setVisitTarget] = useState<{ destination: V3FootprintVisitDestination; name: string; category?: string } | null>(null);
   const savedVisitArea = useRef<string | undefined>(undefined);
   const useLocalVisits = !serverActiveMemberId;
+  const visitAreas = useLocalVisits ? areas : serverAreas;
+  const visitPlaces = new Map(visitAreas.map(area => [area.id, area] as const));
   const visitEntries: FootprintVisitEntry[] = useLocalVisits
     ? records.flatMap((record) => record.visit ? [{
-        id: record.id, visit: record.visit, author: actorLabels[record.author], canDelete: record.author === activeActor,
+        id: record.id, visit: record.visit, place: visitPlaces.get(record.visit.footprintAreaId ?? ""), author: actorLabels[record.author], canDelete: record.author === activeActor,
         content: record.content, photoIds: record.mediaAssetIds ?? [], createdAt: record.createdAt
       }] : [])
     : serverRecords.flatMap((record) => record.visit ? [{
-        id: record.id, visit: record.visit, author: serverMemberNames.get(record.authorId) ?? "成员",
+        id: record.id, visit: record.visit, place: visitPlaces.get(record.visit.footprintAreaId ?? ""), author: serverMemberNames.get(record.authorId) ?? "成员",
         canDelete: record.authorId === serverActiveMemberId,
         content: record.content, photoIds: record.mediaAssetIds, createdAt: record.createdAt
       }] : []);
   const outings = [...new Set(visitEntries.flatMap(({ visit }) => visit.outingName ? [visit.outingName] : []))].sort(
     (a, b) => a.localeCompare(b, "zh-CN")
   );
-  const visitAreas = useLocalVisits ? areas : serverAreas;
   const selectedVisit = visitEntries.find((entry) => entry.id === selectedVisitId);
   const selectedVisitPlace = selectedVisit?.visit.footprintAreaId
     ? visitAreas.find((area) => area.id === selectedVisit.visit.footprintAreaId)
@@ -7633,6 +6296,7 @@ function FootprintView({
           <Plus size={16} />记一次到访
         </button>
         <FootprintVisitList
+          places={visitAreas}
           entries={visitEntries.filter((entry) => entry.visit.footprintAreaId === area.id)}
           onOpenVisit={setSelectedVisitId}
           mediaAssets={serverMediaAssets}
@@ -7667,7 +6331,6 @@ function FootprintView({
   const selectedServerMapCreatorName = selectedServerMapArea
     ? serverMemberNames.get(selectedServerMapArea.creatorId) ?? "成员"
     : "成员";
-  const selectedServerMapAreaBadge = "服务端待探索";
   const editingLocalArea = editingLocalAreaId
     ? areas.find((area) => area.id === editingLocalAreaId && area.source !== "proposal") ?? null
     : null;
@@ -7680,7 +6343,8 @@ function FootprintView({
   const partnerCatClass = catMotion.partner === "moving" ? "meeting" : "sleeping";
   const selfCatLabel = catMotion.self === "moving" ? "我的小猫咪：移动中" : "我的小猫咪：打瞌睡";
   const partnerCatLabel = catMotion.partner === "moving" ? "TA 的小猫咪：移动中" : "TA 的小猫咪：打瞌睡";
-  const { provider: footprintMapProvider, mapStyle } = useMapService();
+  const { provider: footprintMapProvider } = useMapService();
+  const mapView = useMapExpansion(mapPlaceMarkers);
   const sharingStatusText = sharing.status === "starting" ? "正在定位和同步"
     : sharing.status === "stopping" ? "正在关闭位置共享"
     : isSharingLocation ? "正在与 TA 共享位置" : "位置共享已关闭";
@@ -7821,27 +6485,10 @@ function FootprintView({
   }
 
   const renderAreaButton = (area: FootprintArea) => (
-    <button
-      className={selectedArea?.id === area.id ? "active" : ""}
-      key={area.id}
-      type="button"
-      onClick={() => {
-        setSelectedServerMapAreaId("");
-        onSelectArea(area.id);
-        if (area.source !== "proposal") setEditingLocalAreaId(area.id);
-      }}
-    >
-      <FootprintCoverImage
-        localMediaId={area.coverMediaId}
-        representativeImageUrl={area.representativeImageUrl}
-        mediaAssets={[]}
-        alt={`${area.name}代表图片`}
-      />
-      <span>{area.source === "proposal" ? "待探索" : area.visibility === "shared" ? "共同点亮" : "已点亮"}</span>
-      <strong>{area.name}</strong>
-      <small>{new Date(area.litAt).toLocaleDateString("zh-CN")} · {actorLabels[area.createdBy]}{area.source === "proposal" ? "提议" : "点亮"}</small>
-      {area.deleteRequestedBy ? <small>待删除确认 · {actorLabels[area.deleteRequestedBy]}发起</small> : null}
-    </button>
+    <AreaCard key={area.id} area={area} visits={visitEntries} mediaAssets={[]} onOpen={() => {
+      onSelectArea(area.id);
+      if (area.source !== "proposal") setEditingLocalAreaId(area.id);
+    }} />
   );
 
   function changeFootprintTab(tab: typeof footprintTab) {
@@ -7865,11 +6512,10 @@ function FootprintView({
           local={useLocalVisits}
           backLabel={footprintTab === "review" ? "返回回顾" : undefined}
           onBack={() => setSelectedVisitId(null)}
-          onOpenPlace={selectedVisitPlace ? () => {
+          onOpenPlace={selectedVisitPlace?.center ? () => {
             setSelectedVisitId(null);
-            setFootprintTab("map");
-            if (selectedVisitPlace.center) onLocate(resolveFootprintMapCenter(selectedVisitPlace.center));
-            openVisitArea(selectedVisitPlace.id);
+            changeFootprintTab("map");
+            mapView.expand((useLocalVisits ? "local:" : "server:") + selectedVisitPlace.id);
           } : undefined}
           onEdit={() => setEditingVisitId(selectedVisit.id)}
           onDelete={() => onDeleteVisit(selectedVisit.id)}
@@ -7920,7 +6566,7 @@ function FootprintView({
           onRecordVisit={recordPlace}
         />
       ) : footprintTab === "review" ? (
-        <FootprintReview entries={visitEntries} places={visitAreas} onOpenVisit={setSelectedVisitId} />
+        <FootprintReview local={useLocalVisits} mediaAssets={serverMediaAssets} entries={visitEntries} places={visitAreas} onOpenVisit={setSelectedVisitId} />
       ) : footprintTab === "visits" ? (
         <div className="footprint-visit-panel" role="tabpanel" aria-label="到访回看">
           <FootprintVisitList
@@ -7953,14 +6599,11 @@ function FootprintView({
           </button>
         </div>
       ) : null}
-      <div
-        className={`footprint-map ${footprintMapProvider === "baidu" ? "baidu-map" : "openStreetMap"} map-style-${mapStyle} real-map`}
-        data-map-provider={footprintMapProvider}
-        data-map-style={mapStyle}
-        aria-label="足迹纪念地图"
-      >
+      <MapViewport view={mapView}>
         <FootprintInteractiveMap
           mapCenter={mapCenter}
+          expanded={mapView.expanded}
+          target={mapView.target}
           partnerLocation={partnerLocation}
           savedPlaces={mapPlaceMarkers}
           onOpenPlace={(place) => {
@@ -7985,7 +6628,7 @@ function FootprintView({
         >
           <Layers size={18} />
         </button>
-      </div>
+      </MapViewport>
       {mapStyleOpen ? <MapStyleModal onClose={() => setMapStyleOpen(false)} /> : null}
 
       {serverActiveMemberId ? (
@@ -8028,9 +6671,11 @@ function FootprintView({
       </section>
 
       {selectedServerMapArea?.source === "proposal" ? (
-        <article className="server-map-detail" aria-label="服务端地图区域详情">
-          <span>{selectedServerMapAreaBadge}</span>
-          <h3>{selectedServerMapArea.name}</h3>
+        <AppModal label={selectedServerMapArea.name} title={selectedServerMapArea.name} eyebrow="待探索"
+          onClose={() => setSelectedServerMapAreaId("")}>
+          {selectedServerMapArea.visibility === "shared" && selectedServerMapProposal && selectedServerMapProposal.status !== "abandoned" &&
+            <button className="footprint-visit-primary" disabled={isServerFootprintBusy}
+              onClick={() => onLightServerPlannedArea(selectedServerMapArea)}>点亮待探索区域</button>}
           <FootprintCoverImage
             serverMediaAssetId={selectedServerMapArea.coverMediaAssetId}
             representativeImageUrl={selectedServerMapArea.representativeImageUrl}
@@ -8086,8 +6731,8 @@ function FootprintView({
             </small>
           ) : null}
           {selectedServerMapRecord ? (
-            <div className="footprint-linked-item" aria-label="服务端足迹关联记录">
-              <small>已关联服务端共享记录</small>
+            <div className="footprint-linked-item" aria-label="足迹关联记录">
+              <small>已关联共享记录</small>
               <p>{selectedServerMapRecord.content}</p>
               <button
                 className="ghost-button"
@@ -8095,15 +6740,15 @@ function FootprintView({
                 onClick={() => onOpenServerRelatedRecord(selectedServerMapRecord.id)}
               >
                 <BookOpen size={15} />
-                查看服务端关联记录
+                查看关联记录
               </button>
             </div>
           ) : selectedServerMapArea.relatedRecordId ? (
-            <small>已关联服务端记录（当前视角不可见）</small>
+            <small>已关联记录（当前视角不可见）</small>
           ) : null}
           {selectedServerMapMemory ? (
-            <div className="footprint-linked-item" aria-label="服务端足迹关联记忆">
-              <small>已关联服务端记忆卡片</small>
+            <div className="footprint-linked-item" aria-label="足迹关联记忆">
+              <small>已关联记忆卡片</small>
               <strong>{selectedServerMapMemory.title}</strong>
               <button
                 className="ghost-button"
@@ -8111,169 +6756,33 @@ function FootprintView({
                 onClick={() => onOpenServerRelatedMemory(selectedServerMapMemory.id)}
               >
                 <Eye size={15} />
-                查看服务端关联记忆
+                查看关联记忆
               </button>
             </div>
           ) : selectedServerMapArea.relatedMemoryCardId ? (
-            <small>已关联服务端记忆（当前视角不可见）</small>
+            <small>已关联记忆（当前视角不可见）</small>
           ) : null}
-        </article>
+        </AppModal>
       ) : null}
 
 
 
-      <section className="footprint-area-group" aria-label="共同足迹">
-        <div className="footprint-area-group-head">
-          <h3>共同足迹</h3>
-          <span>{serverAreas.length}</span>
-        </div>
-        <div className="footprint-area-list">
-          {serverAreas.length ? (
-            serverAreas.slice(0, 4).map((area) => {
-              const relatedProposal = area.relatedProposalId ? serverProposalsById.get(area.relatedProposalId) : undefined;
-              const canLightServerArea =
-                area.source === "proposal" && area.visibility === "shared" && relatedProposal && relatedProposal.status !== "abandoned";
-              const canSettleServerArea = area.source !== "proposal";
-              const canSaveServerMemory = canSettleServerArea && !area.relatedMemoryCardId;
-              const canSaveServerRecord = canSettleServerArea && area.visibility === "shared" && !area.relatedRecordId;
-              const canGenerateServerInspiration = canSettleServerArea && area.visibility === "shared";
-              const canManageServerPrivateArea =
-                canSettleServerArea && area.visibility === "private" && area.creatorId === serverActiveMemberId;
-              const canUpdateServerDeleteRequest =
-                canSettleServerArea && area.visibility === "shared" && Boolean(serverActiveMemberId);
-              const serverDeleteAction: ServerFootprintDeleteAction = area.deleteRequestedBy
-                ? area.deleteRequestedBy === serverActiveMemberId
-                  ? "withdraw"
-                  : "approve"
-                : "request";
-              const serverDeleteLabel =
-                serverDeleteAction === "withdraw"
-                  ? "撤回服务端删除"
-                  : serverDeleteAction === "approve"
-                    ? "同意删除服务端区域"
-                    : "请求删除服务端区域";
-
-              return (
-                <article className="v2-suggestion-item" key={area.id}>
-                  <button
-                    className="footprint-area-select"
-                    type="button"
-                    aria-label={`查看服务端足迹详情：${area.name}`}
-                    onClick={() => {
-                      if (area.source === "proposal") {
-                        setSelectedServerMapAreaId(area.id);
-                      } else {
-                        setSelectedServerMapAreaId("");
-                        setEditingServerAreaId(area.id);
-                      }
-                    }}
-                  >
-                    <FootprintCoverImage
-                      serverMediaAssetId={area.coverMediaAssetId}
-                      representativeImageUrl={area.representativeImageUrl}
-                      mediaAssets={serverMediaAssets}
-                      alt={`${area.name}实拍照片`}
-                    />
-                    <span>{area.source === "proposal" ? "待探索区域" : area.visibility === "shared" ? "共同区域" : "已点亮地点"}</span>
-                    <strong>{area.name}</strong>
-                  </button>
-                  <p>{area.note}</p>
-                  <small>
-                    {area.visibility === "shared" ? "双方可见" : "仅创建者可见"} ·{" "}
-                    {area.source === "proposal" ? "点亮前不计入共同足迹输入" : "已点亮区域"}
-                  </small>
-                  {area.source === "proposal" && !canLightServerArea ? (
-                    <small>到访后可以点亮为共同区域。</small>
-                  ) : null}
-                  {area.deleteRequestedBy ? <small>服务端删除待确认，需要另一方同意后才会移除。</small> : null}
-                  {area.relatedMemoryCardId ? <small>已关联服务端记忆</small> : null}
-                  {area.relatedRecordId ? <small>已关联服务端记录</small> : null}
-                  {canLightServerArea ||
-                  canSaveServerMemory ||
-                  canSaveServerRecord ||
-                  canGenerateServerInspiration ||
-                  canManageServerPrivateArea ||
-                  canUpdateServerDeleteRequest ? (
-                    <div className="v2-suggestion-actions">
-                      {canLightServerArea ? (
-                        <button
-                          type="button"
-                          onClick={() => onLightServerPlannedArea(area)}
-                          disabled={isServerFootprintBusy}
-                        >
-                          {isServerFootprintBusy ? "点亮中" : "点亮待探索区域"}
-                        </button>
-                      ) : null}
-                      {canSaveServerMemory ? (
-                        <button
-                          type="button"
-                          onClick={() => onSaveServerAreaAsMemory(area)}
-                          disabled={isServerFootprintBusy}
-                        >
-                          {isServerFootprintBusy ? "沉淀中" : "沉淀为服务端记忆"}
-                        </button>
-                      ) : null}
-                      {canSaveServerRecord ? (
-                        <button
-                          type="button"
-                          onClick={() => onSaveServerAreaAsSharedRecord(area)}
-                          disabled={isServerFootprintBusy}
-                        >
-                          {isServerFootprintBusy ? "保存中" : "保存为服务端记录"}
-                        </button>
-                      ) : null}
-                      {canGenerateServerInspiration ? (
-                        <button
-                          type="button"
-                          onClick={() => onGenerateServerAreaInspiration(area)}
-                          disabled={isServerFootprintBusy}
-                        >
-                          {isServerFootprintBusy ? "生成中" : "生成附近支线灵感"}
-                        </button>
-                      ) : null}
-                      {canManageServerPrivateArea ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onShareServerPrivateArea(area)}
-                            disabled={isServerFootprintBusy}
-                          >
-                            {isServerFootprintBusy ? "共享中" : "转为服务端共享"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteServerPrivateArea(area)}
-                            disabled={isServerFootprintBusy}
-                          >
-                            {isServerFootprintBusy ? "删除中" : "删除服务端私密标记"}
-                          </button>
-                        </>
-                      ) : null}
-                      {canUpdateServerDeleteRequest ? (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateServerAreaDeleteRequest(area, serverDeleteAction)}
-                          disabled={isServerFootprintBusy}
-                        >
-                          {isServerFootprintBusy ? "处理中" : serverDeleteLabel}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })
-          ) : (
-            <p className="footprint-empty">还没有共同足迹，在地图上点选地点或接下探索灵感后就会同步到这里。</p>
-          )}
-        </div>
-        {serverAreas.length ? (
-          <p className="footprint-empty">
-            当前共有 {serverLitAreas.length} 个已点亮区域、{serverPlannedAreas.length} 个待探索区域；待探索区域点亮后才会纳入今日灵感的共同足迹。
-          </p>
-        ) : null}
-      </section>
-
+      {serverActiveMemberId ? (["shared", "private"] as const).map(visibility => {
+        const items = serverAreas.filter(area => area.visibility === visibility);
+        if (visibility === "private" && !items.length) return null;
+        const title = visibility === "shared" ? "共同足迹" : "私密地点";
+        return <section key={visibility} className="footprint-area-group" aria-label={title}>
+          <div className="footprint-area-group-head"><h3>{title}</h3><span>{items.length}</span></div>
+          <div className="footprint-area-list">
+            {items.map(area => <AreaCard key={area.id} area={area} visits={visitEntries} mediaAssets={serverMediaAssets}
+              onOpen={() => {
+                if (area.source === "proposal") setSelectedServerMapAreaId(area.id);
+                else setEditingServerAreaId(area.id);
+              }} />)}
+            {!items.length && <p className="footprint-empty">在地图上点选地点，记下第一次到访。</p>}
+          </div>
+        </section>;
+      }) : (
       <div className="footprint-area-sections">
         <section className="footprint-area-group" aria-label="已点亮区域">
           <div className="footprint-area-group-head">
@@ -8304,6 +6813,7 @@ function FootprintView({
           </div>
         </section>
       </div>
+      )}
 
       {selectedArea?.source === "proposal" ? (
         <article className="footprint-detail" aria-label="足迹区域详情">
@@ -8399,7 +6909,7 @@ function FootprintView({
               ) : (
                 <button className="ghost-button" type="button" onClick={() => onSaveAreaAsMemory(selectedArea)}>
                   <ClipboardList size={15} />
-                  保存为记忆卡片
+                  存入记忆
                 </button>
               )}
               {selectedArea.relatedRecordId ? (
@@ -8422,15 +6932,6 @@ function FootprintView({
                     </>
                   ) : null}
                 </div>
-              ) : selectedArea.visibility === "shared" ? (
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={() => onSaveAreaAsSharedRecord(selectedArea)}
-                >
-                  <BookOpen size={15} />
-                  保存为共享记录
-                </button>
               ) : null}
             </>
           )}
@@ -8472,7 +6973,8 @@ function FootprintView({
           onClose={() => setSelectedPlace(null)}
         >
           {sharedSelectedPlace ? <FootprintVisitList
-            entries={visitEntries.filter((entry) => entry.visit.footprintAreaId === sharedSelectedPlace.id)}
+            places={visitAreas}
+          entries={visitEntries.filter((entry) => entry.visit.footprintAreaId === sharedSelectedPlace.id)}
             onOpenVisit={setSelectedVisitId}
             mediaAssets={serverMediaAssets}
             local={useLocalVisits}
@@ -8519,8 +7021,7 @@ function FootprintView({
           ) : null}
           <div className="footprint-dialog-extra-actions">
             <small>{editingLocalArea.visibility === "shared" ? "双方可见" : "仅自己可见"}</small>
-            {!editingLocalArea.relatedMemoryId ? <button className="ghost-button" type="button" onClick={() => onSaveAreaAsMemory(editingLocalArea)}><ClipboardList size={15} />保存为记忆卡片</button> : null}
-            {editingLocalArea.visibility === "shared" && !editingLocalArea.relatedRecordId ? <button className="ghost-button" type="button" onClick={() => onSaveAreaAsSharedRecord(editingLocalArea)}><BookOpen size={15} />保存为共享记录</button> : null}
+            {!editingLocalArea.relatedMemoryId ? <button className="ghost-button" type="button" onClick={() => onSaveAreaAsMemory(editingLocalArea)}><ClipboardList size={15} />存入记忆</button> : null}
             {editingLocalArea.visibility === "private" && editingLocalArea.createdBy === activeActor ? <button className="ghost-button" type="button" onClick={() => onShareArea(editingLocalArea.id)}><Users size={15} />转为共享</button> : null}
             <button className="ghost-button danger" type="button" onClick={() => onDeleteArea(editingLocalArea.id)}>{selectedAreaDeleteActionLabel}</button>
           </div>
@@ -8545,9 +7046,9 @@ function FootprintView({
           visitHistory={renderAreaVisitHistory(editingServerArea)}
         >
           {editingServerArea.relatedMemoryCardId || editingServerArea.relatedRecordId ? (
-            <div className="footprint-linked-item" aria-label="服务端足迹关联内容">
-              {editingServerArea.relatedMemoryCardId ? <strong>{serverMemoriesById.get(editingServerArea.relatedMemoryCardId)?.title ?? "已关联服务端记忆卡片"}</strong> : null}
-              {editingServerArea.relatedRecordId ? <p>{serverRecordsById.get(editingServerArea.relatedRecordId)?.content ?? "已关联服务端共享记录"}</p> : null}
+            <div className="footprint-linked-item" aria-label="足迹关联内容">
+              {editingServerArea.relatedMemoryCardId ? <strong>{serverMemoriesById.get(editingServerArea.relatedMemoryCardId)?.title ?? "已关联记忆卡片"}</strong> : null}
+              {editingServerArea.relatedRecordId ? <p>{serverRecordsById.get(editingServerArea.relatedRecordId)?.content ?? "已关联共享记录"}</p> : null}
               {editingServerArea.relatedMemoryCardId ? <button className="ghost-button" type="button" onClick={() => onOpenServerRelatedMemory(editingServerArea.relatedMemoryCardId!)}>查看关联记忆</button> : null}
               {editingServerArea.relatedRecordId ? <button className="ghost-button" type="button" onClick={() => onOpenServerRelatedRecord(editingServerArea.relatedRecordId!)}>查看关联记录</button> : null}
             </div>
@@ -8560,6 +7061,9 @@ function FootprintView({
               {serverMemberNames.get(editingServerArea.deleteRequestedBy) ?? "成员"} 已发起删除请求，需要另一方同意后才会移除。
             </p>
           ) : null}
+          <AreaActions area={editingServerArea} memberId={serverActiveMemberId} busy={isServerFootprintBusy}
+            remember={onSaveServerAreaAsMemory} inspire={onGenerateServerAreaInspiration}
+            share={onShareServerPrivateArea} remove={onDeleteServerPrivateArea} request={onUpdateServerAreaDeleteRequest} />
         </FootprintAreaEditorDialog>
       ) : null}
       {visitTarget ? (

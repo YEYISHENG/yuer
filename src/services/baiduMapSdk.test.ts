@@ -161,3 +161,24 @@ it("百度逆地址解析没有附近 POI 时返回空候选", async () => {
   const places = await searchBaiduPlacesAtPoint(api, {} as never, new FakePoint(120.18, 30.27));
   assert.deepEqual(places, []);
 });
+
+it("百度按五公里、二十公里和全市依次检索，过滤跨市候选", async () => {
+  const ranges: Array<number | string> = [];
+  class FakePoint { constructor(public lng:number, public lat:number) {} }
+  class Search {
+    constructor(private region: string, private options: {onSearchComplete: (data: unknown) => void}) {}
+    getStatus() { return 0; }
+    searchNearby(_keyword:string,_point:FakePoint,meters:number) {
+      ranges.push(meters);
+      this.options.onSearchComplete({getCurrentNumPois:()=>1,getPoi:()=>({title:"邻市店",city:"廊坊市",point:new FakePoint(116.3,39)})});
+    }
+    search() {
+      ranges.push(this.region);
+      this.options.onSearchComplete({getCurrentNumPois:()=>1,getPoi:()=>({title:"本市店",city:"北京",point:new FakePoint(116.6,40.2)})});
+    }
+  }
+  const api = {LocalSearch:Search, Point:FakePoint} as unknown as BaiduMapApi;
+  const result=await searchBaiduPlaces(api,{getDistance:()=>35000} as never,"店",{lat:39.9,lng:116.3},"北京市");
+  assert.deepEqual(ranges,[5000,20000,"北京市"]);
+  assert.deepEqual(result.map(p=>p.name),["本市店"]);
+});

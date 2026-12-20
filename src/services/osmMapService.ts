@@ -1,6 +1,8 @@
+import { cityName, rankPlaces, searchRadii } from "./placeSearch.js";
 import { createCustomFootprintPlace, type FootprintPlace } from "./baiduMapSdk.js";
 
 type NominatimAddress = {
+  "ISO3166-2-lvl4"?: string;
   city?: string;
   town?: string;
   village?: string;
@@ -60,7 +62,14 @@ function resolveOsmCategory(item: NominatimItem): string | undefined {
   return osmCategoryLabels[item.type ?? ""] ?? osmCategoryLabels[item.category ?? item.class ?? ""];
 }
 
+const municipalities: Record<string, string> = {
+  "CN-BJ":"北京市", "CN-TJ":"天津市", "CN-SH":"上海市", "CN-CQ":"重庆市"
+};
+
 function resolveOsmCity(address?: NominatimAddress): string {
+  const municipality = municipalities[address?.["ISO3166-2-lvl4"] ?? ""];
+  if (municipality) return municipality;
+  if (address?.state && /^(北京|上海|重庆|天津)市?$/.test(address.state)) return address.state;
   return (address?.city ?? address?.municipality ?? address?.town ?? address?.county ?? address?.state ?? "").trim();
 }
 
@@ -68,7 +77,7 @@ function resolveOsmAddress(item: NominatimItem): string {
   const addr = item.address;
   if (addr) {
     const parts = [
-      resolveOsmCity(addr),
+      resolveOsmCity(addr), addr.city,
       addr.suburb ?? addr.neighbourhood,
       [addr.road, addr.house_number].filter(Boolean).join(" ")
     ].filter((part): part is string => Boolean(part && part.trim()));
@@ -101,41 +110,71 @@ function toOsmPlace(item: NominatimItem): FootprintPlace | null {
   };
 }
 
+// 公共检索与逆地理编码共用请求间隔。用户修改关键词时取消尚未执行的检索。
+let nextRequest = 0;
+async function osmFetch(url: string | URL | Request, init?: RequestInit) {
+  const start = Math.max(Date.now(), nextRequest);
+  nextRequest = start + 1050;
+  if (start > Date.now()) await new Promise(resolve => setTimeout(resolve, start - Date.now()));
+  return fetch(url, init);
+}
+
+const categories: Record<string, string> = {
+  餐厅:"restaurant", 饭店:"restaurant", 美食:"restaurant", 餐馆:"restaurant", 餐饮:"restaurant",
+  咖啡:"cafe", 咖啡店:"cafe", 咖啡馆:"cafe", 公园:"park", 医院:"hospital", 书店:"books", 博物馆:"museum"
+};
+
+function matchesKeyword(item: NominatimItem, place: FootprintPlace, query: string) {
+  const normalize = (text: string) => text.toLowerCase().replace(/[\s·()（）,，-]/g,"");
+  const text = normalize([place.name,place.address,item.display_name,place.category].join(" "));
+  const terms = query.split(/\s+/).filter(Boolean);
+  return terms.every(term => text.includes(normalize(term)) || (item.type && categories[term] === item.type));
+}
+
 export async function searchOsmPlaces(
   query: string,
-  near?: { lat: number; lng: number },
-  fetchImpl: typeof fetch = fetch
+  scope?: { lat: number; lng: number; city?: string } | { city: string },
+  fetchImpl: typeof fetch = osmFetch,
+  signal?: AbortSignal
 ): Promise<FootprintPlace[]> {
   const keyword = query.trim();
   if (!keyword) return [];
-  const params = new URLSearchParams({
-    format: "jsonv2",
-    addressdetails: "1",
-    limit: "8",
-    "accept-language": "zh-CN",
-    q: keyword
-  });
-  if (near) {
-    const delta = 0.25;
-    params.set("viewbox", `${near.lng - delta},${near.lat + delta},${near.lng + delta},${near.lat - delta}`);
+  const near = scope && "lat" in scope ? scope : undefined;
+  const city = cityName(scope?.city);
+  const radii = searchRadii({near, city});
+  for (const km of radii) {
+    signal?.throwIfAborted();
+    const term = categories[keyword] ? "[" + categories[keyword] + "]" : keyword;
+    const params = new URLSearchParams({
+      format: "jsonv2", addressdetails: "1", limit: "40", "accept-language": "zh-CN",
+      q: city && !km && !term.startsWith(city) ? term + ", " + city : term
+    });
+    if (near && km) {
+      const dy = km / 111;
+      const dx = dy / Math.max(0.01, Math.cos(near.lat * Math.PI / 180));
+      params.set("bounded","1");
+      params.set("viewbox", [near.lng - dx, near.lat + dy, near.lng + dx, near.lat - dy].join(","));
+    }
+    const timeout = AbortSignal.timeout(8000);
+    const response = await fetchImpl("https://nominatim.openstreetmap.org/search?" + params, {
+      headers: { Accept: "application/json" }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+    });
+    if (!response.ok) throw new Error("OpenStreetMap 地点搜索失败。");
+    const payload: NominatimItem[] = await response.json();
+    if (!Array.isArray(payload)) return [];
+    const results = rankPlaces(payload.flatMap(item => {
+      const place = toOsmPlace(item);
+      return place && matchesKeyword(item, place, keyword) ? [place] : [];
+    }), { near, city });
+    if (results.length) return results;
   }
-  const response = await fetchImpl(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(8000)
-  });
-  if (!response.ok) throw new Error("OpenStreetMap 地点搜索失败。");
-  const payload = await response.json();
-  if (!Array.isArray(payload)) return [];
-  return (payload as NominatimItem[])
-    .map(toOsmPlace)
-    .filter((place): place is FootprintPlace => place !== null)
-    .slice(0, 8);
+  return [];
 }
 
 export async function lookupOsmPlaceAtPoint(
   lat: number,
   lng: number,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = osmFetch
 ): Promise<FootprintPlace> {
   const params = new URLSearchParams({
     format: "jsonv2",

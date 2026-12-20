@@ -1,4 +1,4 @@
-import { Bookmark, ImageOff, MapPin, Save, Star, Upload } from "lucide-react";
+import { Coffee, Hospital, Trees, Utensils, Store, Landmark, Bookmark, ImageOff, MapPin, Save, Star, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
@@ -12,8 +12,10 @@ export function FootprintCoverImage({
   serverMediaAssetId,
   representativeImageUrl,
   mediaAssets,
-  alt
+  alt, category, fallback
 }: {
+  fallback?: ReactNode;
+  category?: string;
   localMediaId?: string;
   serverMediaAssetId?: string;
   representativeImageUrl?: string;
@@ -42,8 +44,15 @@ export function FootprintCoverImage({
   }, [localMediaId]);
 
   const serverUrl = useV2MediaHref(serverMedia);
-  const source = localUrl ?? serverUrl ?? representativeImageUrl;
-  return source ? <img className="footprint-cover-image" src={source} alt={alt} /> : <span className="footprint-cover-placeholder"><ImageOff size={20} /></span>;
+  const [failed, setFailed] = useState<string[]>([]);
+  const source = [localUrl, serverUrl, representativeImageUrl].find(url => url && !failed.includes(url));
+  if (source) return <img className="footprint-cover-image" src={source} alt={alt}
+    onError={() => setFailed(previous => [...previous, source])} />;
+  const hint = category || alt;
+  const Icon = /公园|自然|绿地|植物/.test(hint) ? Trees : /医疗|医院|就医/.test(hint) ? Hospital
+    : /咖啡|甜品|茶饮/.test(hint) ? Coffee : /餐|美食|吃|火锅/.test(hint) ? Utensils
+    : /展览|博物|景点/.test(hint) ? Landmark : /店|购物/.test(hint) ? Store : MapPin;
+  return fallback ?? <span className="footprint-cover-placeholder"><Icon aria-hidden="true" size={20} /></span>;
 }
 
 export function FootprintDialogShell({

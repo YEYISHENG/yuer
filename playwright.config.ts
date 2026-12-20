@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 const emailMode = process.env.TEST_EMAIL_AUTH === "1";
 const authEnv = {
+  VITE_FOOTPRINT_MAP_PROVIDER: "openstreetmap",
+  VITE_FOOTPRINT_MAP_API_KEY: "",
   VITE_SUPABASE_EDGE: emailMode ? "true" : "",
   VITE_SUPABASE_URL: emailMode ? "http://127.0.0.1:8794" : "",
   VITE_SUPABASE_PUBLISHABLE_KEY: emailMode ? "sb_publishable_fixture" : ""

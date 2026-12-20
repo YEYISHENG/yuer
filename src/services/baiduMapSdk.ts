@@ -1,3 +1,4 @@
+import { rankPlaces, searchRadii } from "./placeSearch.js";
 import type { FootprintCoordinateSystem } from "./footprintMapProvider";
 
 export type FootprintMapPoint = {
@@ -72,6 +73,8 @@ export type BaiduBounds = {
 };
 
 export type BaiduMap = {
+  checkResize?(): void;
+  getCenter?(): BaiduPoint;
   centerAndZoom(point: BaiduPoint, zoom: number): void;
   panTo(point: BaiduPoint): void;
   enableScrollWheelZoom(enabled?: boolean): void;
@@ -134,6 +137,7 @@ type BaiduLocalSearchResult = {
 type BaiduLocalSearch = {
   getStatus(): number;
   search(keyword: string): void;
+  searchNearby?(keyword: string, center: BaiduPoint, radius: number): void;
 };
 
 type BaiduGeocoderResult = {
@@ -169,7 +173,7 @@ export type BaiduMapApi = {
     translate(points: BaiduPoint[], from: number, to: number, callback: (result: { status: number; points?: BaiduPoint[] }) => void): void;
   };
   LocalSearch: new (
-    map: BaiduMap,
+    map: BaiduMap | string,
     options: { pageCapacity: number; onSearchComplete: (result: BaiduLocalSearchResult) => void }
   ) => BaiduLocalSearch;
   Geocoder: new () => BaiduGeocoder;
@@ -312,41 +316,49 @@ export function toBaiduPoint(api: BaiduMapApi, point: FootprintMapPoint): BaiduP
   return new api.Point(point.lng, point.lat);
 }
 
-export function searchBaiduPlaces(
+export async function searchBaiduPlaces(
   api: BaiduMapApi,
   map: BaiduMap,
   query: string,
-  near?: BaiduPoint
+  near?: BaiduPoint,
+  city?: string,
+  signal?: AbortSignal
 ): Promise<BaiduFootprintPlace[]> {
   const keyword = query.trim();
   if (!keyword) return Promise.resolve([]);
   const successStatus = api.BMAP_STATUS_SUCCESS ?? (typeof window === "undefined" ? 0 : window.BMAP_STATUS_SUCCESS ?? 0);
 
-  return new Promise((resolve, reject) => {
-    let localSearch: BaiduLocalSearch;
-    localSearch = new api.LocalSearch(map, {
-      pageCapacity: 8,
-      onSearchComplete(result) {
-        if (localSearch.getStatus() !== successStatus) {
-          reject(new Error("百度地图地点检索失败。"));
-          return;
+  for (const radius of searchRadii({ near, city })) {
+    signal?.throwIfAborted();
+    const results = await new Promise<BaiduFootprintPlace[]>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("地点检索超时")), 9000);
+      const search = new api.LocalSearch(city || map, {
+        pageCapacity: 30,
+        onSearchComplete(result) {
+          clearTimeout(timeout);
+          const status = search.getStatus();
+          if (status !== successStatus) {
+            if (status === 2) resolve([]);
+            else reject(new Error("百度地图地点检索失败。"));
+            return;
+          }
+          const places: BaiduFootprintPlace[] = [];
+          for (let index = 0; index < Math.min(result.getCurrentNumPois(), 30); index++) {
+            const poi = result.getPoi(index);
+            const place = poi && toBaiduFootprintPlace(poi);
+            if (!place) continue;
+            if (near) place.distanceMeters = map.getDistance(toBaiduPoint(api, near), toBaiduPoint(api, place));
+            places.push(place);
+          }
+          resolve(rankPlaces(places, { near, city }));
         }
-
-        const places: BaiduFootprintPlace[] = [];
-        for (let index = 0; index < Math.min(result.getCurrentNumPois(), 8); index += 1) {
-          const poi = result.getPoi(index);
-          if (!poi) continue;
-          const place = toBaiduFootprintPlace(poi);
-          if (!place) continue;
-          place.distanceMeters = near ? map.getDistance(new api.Point(near.lng, near.lat), new api.Point(place.lng, place.lat)) : undefined;
-          places.push(place);
-        }
-        if (near) places.sort((left, right) => (left.distanceMeters ?? Infinity) - (right.distanceMeters ?? Infinity));
-        resolve(places);
-      }
+      });
+      if (near && radius && search.searchNearby) search.searchNearby(keyword, toBaiduPoint(api, near), radius * 1000);
+      else search.search(keyword);
     });
-    localSearch.search(keyword);
-  });
+    if (results.length) return results;
+  }
+  return [];
 }
 
 function baiduConversionKey(point: FootprintMapPoint): string {

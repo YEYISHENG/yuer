@@ -30,8 +30,24 @@ export type FootprintVisitEntry = {
   canDelete: boolean;
   content: string;
   photoIds: string[];
+  place?: FootprintVisitPlace;
   createdAt: string;
 };
+
+// 封面只参与展示，不能写入本次到访的照片列表或删除队列。
+export function VisitCover({ entry, local, mediaAssets, index = 0, alt }: {
+  entry: FootprintVisitEntry; local: boolean; mediaAssets: V2MediaAsset[]; index?: number; alt?: string;
+}) {
+  const { place, visit } = entry;
+  const photo = entry.photoIds[index];
+  const title = alt ?? visit.placeName + "到访照片";
+  const cover = <FootprintCoverImage localMediaId={local ? place?.coverMediaId : undefined}
+    serverMediaAssetId={local ? undefined : place?.coverMediaAssetId}
+    representativeImageUrl={place?.representativeImageUrl} category={visit.category || place?.category}
+    mediaAssets={mediaAssets} alt={title} />;
+  return photo ? <FootprintCoverImage localMediaId={local ? photo : undefined}
+    serverMediaAssetId={local ? undefined : photo} mediaAssets={mediaAssets} alt={title} fallback={cover} /> : cover;
+}
 
 function FootprintStarRating({ value, onChange, disabled }: {
   value?: number;
@@ -326,7 +342,6 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
           </h4>
           {group.entries.map((entry) => {
             const { visit } = entry;
-            const thumbnail = entry.photoIds[0];
             const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
             const levels = resolveFootprintVisitCategory(visit, place?.category);
             const category = levels.subcategory ?? levels.category;
@@ -337,12 +352,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                   aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
                   onClick={() => onOpenVisit(entry.id)}
                 >
-                  <FootprintCoverImage
-                    localMediaId={local ? thumbnail : undefined}
-                    serverMediaAssetId={local ? undefined : thumbnail}
-                    mediaAssets={mediaAssets}
-                    alt={`${visit.placeName}到访照片`}
-                  />
+                  <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
                   <span className="visit-compact-copy">
                     <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
                     <span className="footprint-visit-card-meta">

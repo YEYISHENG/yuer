@@ -41,3 +41,50 @@ describe("osmMapService", () => {
     assert.equal(place.id, "pin:wgs84:31.230416:121.473701");
   });
 });
+
+it("同城搜索排除外地同名店，按实际距离排列，保留市内较远结果", async () => {
+  const places = await searchOsmPlaces("友仁居", {lat:39.95,lng:116.3,city:"北京市"}, async (url) => {
+    const params = new URL(String(url)).searchParams;
+    assert.equal(params.get("bounded"), "1");
+    return Response.json([["重庆市",29],["西安市",34],["北京市",40.3],["北京",40.03],["北京市",39.96]].map(([city,lat],i) =>
+      ({place_id:i+1,name:"友仁居"+i,lat,lon:"116.3",address:{city}})));
+  });
+  assert.deepEqual(places.map(p=>p.name), ["友仁居4","友仁居3","友仁居2"]);
+  assert.ok(places[0].distanceMeters! < 1500);
+});
+
+it("仅有定位没有城市时不放宽到全国", async () => {
+  const places = await searchOsmPlaces("餐厅",{lat:39.95,lng:116.3},async url => {
+    assert.equal(new URL(String(url)).searchParams.get("bounded"),"1");
+    return Response.json([{place_id:1,name:"远方餐馆",lat:30,lon:120}]);
+  });
+  assert.deepEqual(places,[]);
+});
+
+it("直辖市按行政区代码归属，海淀区不会被误判为外地", async () => {
+  const results = await searchOsmPlaces("北京大学", { city:"北京市" }, async () => Response.json([
+    {name:"北京大学",lat:"39.99",lon:"116.3",address:{city:"海淀区","ISO3166-2-lvl4":"CN-BJ"}}
+  ]));
+  assert.equal(results[0]?.city, "北京市");
+  assert.match(results[0]?.address, /海淀区/);
+});
+it("同城无关企业和外地同名地点不冒充目标餐厅", async () => {
+  const results = await searchOsmPlaces("友仁居", {city:"北京"}, async () => Response.json([
+    {name:"家具有限责任公司",lat:39.95,lon:116.3,address:{city:"北京市"}},
+    {name:"友仁居",lat:34,lon:108,address:{city:"西安市"}}
+  ]));
+  assert.deepEqual(results, []);
+});
+it("附近没找到再扩大范围，始终排除跨市同名店", async () => {
+  const calls:string[]=[];
+  const results=await searchOsmPlaces("小街咖啡",{lat:39.95,lng:116.3,city:"北京市"}, async url=>{
+    calls.push(String(url));
+    return Response.json(calls.length === 3 ? [
+      {name:"小街咖啡",lat:40.24,lon:116.4,address:{city:"北京"}},
+      {name:"小街咖啡",lat:34,lon:108,address:{city:"西安"}}
+    ]:[]);
+  });
+  assert.equal(calls.length,3);
+  assert.equal(results.length,1);
+  assert.equal(results[0].city,"北京");
+});

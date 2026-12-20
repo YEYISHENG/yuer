@@ -1,10 +1,13 @@
 import { BarChart3, ChevronRight, Star } from "lucide-react";
 import { summarizeFootprintVisits, type FootprintVisitPlace } from "../../services/footprintVisitReview";
-import type { FootprintVisitEntry } from "./FootprintVisits";
+import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
+import { VisitCover, type FootprintVisitEntry } from "./FootprintVisits";
 
 const priceFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
-export function FootprintReview({ entries, places, onOpenVisit }: {
+export function FootprintReview({ entries, places, onOpenVisit, local, mediaAssets }: {
+  local: boolean;
+  mediaAssets: V2MediaAsset[];
   entries: FootprintVisitEntry[];
   places: FootprintVisitPlace[];
   onOpenVisit: (recordId: string) => void;
@@ -44,9 +47,10 @@ export function FootprintReview({ entries, places, onOpenVisit }: {
           {summary.bestRated.length ? (
             <section className="footprint-visit-card" aria-label="高分地点">
               <h3>高分地点</h3>
-              {summary.bestRated.map(({ id, visit }) => (
-                <button className="ghost-button footprint-review-place" key={id} type="button" onClick={() => onOpenVisit(id)}>
-                  <strong>{visit.placeName}</strong><span><Star size={13} />{visit.rating} 分<ChevronRight size={14} /></span>
+              {summary.bestRated.map(entry => (
+                <button className="ghost-button footprint-review-place" key={entry.id} type="button" onClick={() => onOpenVisit(entry.id)}>
+                  <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
+                  <strong>{entry.visit.placeName}</strong><span><Star size={13} />{entry.visit.rating} 分<ChevronRight size={14} /></span>
                 </button>
               ))}
             </section>

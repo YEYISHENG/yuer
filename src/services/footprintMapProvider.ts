@@ -17,6 +17,7 @@ export type FootprintMapCenter = {
   source: FootprintMapCenterSource;
   coordinateSystem: FootprintCoordinateSystem;
   accuracyMeters?: number;
+  locatedAt?: number;
 };
 
 export type FootprintMapParticipantId = "self" | "partner";
@@ -71,6 +72,7 @@ export function resolveFootprintMapCenter(options: {
   source?: FootprintMapCenterSource;
   coordinateSystem?: FootprintCoordinateSystem;
   accuracyMeters?: number;
+  locatedAt?: number;
 }): FootprintMapCenter {
   const lat = toFiniteNumber(options.lat);
   const lng = toFiniteNumber(options.lng);
@@ -87,12 +89,14 @@ export function resolveFootprintMapCenter(options: {
     zoom: clamp(Math.round(zoom ?? demoFootprintMapCenter.zoom), minOpenStreetMapZoom, maxOpenStreetMapZoom),
     source: options.source ?? "configured",
     coordinateSystem: options.coordinateSystem ?? "wgs84",
+    ...(options.locatedAt !== undefined ? { locatedAt: options.locatedAt } : {}),
     ...(accuracyMeters !== null && accuracyMeters >= 0 ? { accuracyMeters } : {})
   };
 }
 
 export function createFootprintMapCenterFromPosition(position: GeolocationPosition): FootprintMapCenter {
   return resolveFootprintMapCenter({
+    locatedAt: position.timestamp,
     lat: position.coords.latitude,
     lng: position.coords.longitude,
     accuracyMeters: position.coords.accuracy,

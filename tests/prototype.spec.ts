@@ -117,7 +117,7 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   expect(created.status()).toBe(201);
   await page.reload();
   await openAppTab(page, "足迹");
-  await page.getByRole("button", { name: "查看服务端足迹详情：河边咖啡" }).click();
+  await page.getByRole("button", { name: "查看足迹详情：河边咖啡" }).click();
   const place = page.getByRole("dialog", { name: "河边咖啡", exact: true });
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64");
   for (const [date, note] of [["2026-06-20", "第一次坐窗边"], ["2026-06-27", "第二次下雨"]]) {
@@ -164,7 +164,7 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
 
   await partner.reload();
   await openAppTab(partner, "足迹");
-  const venueCard = partner.getByRole("button", { name: "查看服务端足迹详情：河边咖啡" });
+  const venueCard = partner.getByRole("button", { name: "查看足迹详情：河边咖啡" });
   await expect(venueCard).toHaveCount(1);
   await venueCard.click();
   const history = partner.getByRole("dialog", { name: "河边咖啡" }).getByLabel("到访历史");
@@ -409,15 +409,20 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await partner.getByLabel("提案详情弹窗").getByRole("button", { name: "完成", exact: true }).click();
   await openAppTab(partner, "足迹");
   const areas = partner.getByLabel("共同足迹");
-  await areas.getByRole("button", { name: "点亮待探索区域" }).click();
-  await expect(areas).toContainText("共同区域");
+  await areas.getByRole("button", {name: /查看足迹详情/}).first().click({timeout:3000});
+  await partner.getByRole("button", { name: "点亮待探索区域" }).click();
+  await expect(areas).not.toContainText("待探索");
+  await expect(areas).not.toContainText("服务端");
 
   await page.reload();
   await openAppTab(page, "足迹");
-  await expect(page.getByLabel("共同足迹")).toContainText("共同区域");
-  const areaCard = page.getByRole("button", { name: /查看服务端足迹详情/ }).first();
+  await expect(page.getByLabel("共同足迹")).not.toContainText("双方可见");
+  const areaCard = page.getByRole("button", { name: /查看足迹详情/ }).first();
   await areaCard.click();
   const editor = page.locator(".footprint-dialog");
+  await expect(editor.getByRole("button", {name:"存入记忆"})).toBeVisible();
+  await expect(editor.getByRole("button", {name:"附近灵感"})).toBeVisible();
+  await expect(editor.getByRole("button", {name:"请求删除地点"})).toBeVisible();
   await editor.getByLabel("上传地点实拍封面").setInputFiles({
     name: "coffee.png",
     mimeType: "image/png",
@@ -432,7 +437,7 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
 
   await partner.reload();
   await openAppTab(partner, "足迹");
-  await partner.getByRole("button", { name: /查看服务端足迹详情/ }).first().click();
+  await partner.getByRole("button", { name: /查看足迹详情/ }).first().click();
   const cover = partner.locator(".footprint-dialog .footprint-cover-image");
   await expect(cover).toHaveAttribute("src", /^blob:/);
   await partner.context().close();
@@ -1161,6 +1166,7 @@ test("V3 足迹页展示真实地图并保护私密区域共享边界", async ({
 
 test("百度地图搜索地点后保存足迹纪念并返回当前位置", async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem("yuer:baidu-browser-ak:local", "fixture");
     const state = {
       center: { lat: 30.27, lng: 120.18 },
       zoom: 13,
@@ -1767,7 +1773,7 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   }));
   await page.goto("/");
   await openAppTab(page, "足迹");
-  test.skip((await page.locator(".footprint-baidu-map").count()) > 0, "当前环境启用了百度地图，OpenStreetMap 模式单独验收");
+  await expect(page.locator(".footprint-leaflet-map")).toBeVisible();
   await expect(page.locator(".map-attribution")).toHaveCount(0);
   const pickerEffect = await page.locator(".footprint-cat-picker .cat-tail-base").first().evaluate((el) => getComputedStyle(el).vectorEffect);
   const mapEffect = await page.locator(".cat-marker .cat-tail-base").first().evaluate((el) => getComputedStyle(el).vectorEffect);
@@ -1803,4 +1809,94 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
   await openAppTab(page, "足迹");
   await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-map-style", "dark");
+});
+
+test("地图全屏保留视野、返回键退出，定位搜索只显示本市餐厅", async ({ page }) => {
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude:39.95, longitude:116.3 });
+  await page.route("**/reverse?**", route => route.fulfill({json:{ name:"海淀", address:{city:"北京市"}}}));
+  await page.route("**/search?**", route => route.fulfill({json:[
+    {place_id:1,lat:34,lon:108,name:"西安餐厅",address:{city:"西安市"}},
+    {place_id:2,lat:39.96,lon:116.3,name:"北京餐厅",address:{city:"北京市"}}
+  ]}));
+  await page.goto("/");
+  await openAppTab(page,"足迹");
+  const map = page.getByLabel("足迹纪念地图");
+  await map.getByRole("button",{name:"全屏地图",exact:true}).click({timeout:3000});
+  await expect.poll(async () => Math.round((await map.boundingBox())!.height)).toBe(page.viewportSize()!.height);
+  await map.getByLabel("搜索地图位置").fill("餐厅");
+  await map.getByLabel("搜索地图位置").press("Enter");
+  const results = map.getByLabel("地图位置搜索结果");
+  await expect(results).toContainText("北京餐厅");
+  await expect(results).not.toContainText("西安餐厅");
+  await expect(map.locator(".cat-marker.partner")).toHaveCount(0, {timeout:2000});
+  await page.goBack();
+  await expect(map.getByRole("button",{name:"全屏地图",exact:true})).toBeVisible();
+  await expect.poll(async () => (await map.boundingBox())!.height).toBeLessThan(450);
+  await expect(map.getByLabel("搜索地图位置")).toHaveValue("餐厅");
+});
+
+test("到访无照片使用地点封面，历史和回顾一致，地图定位不再打开编辑器", async ({ page }) => {
+  const createdAt="2026-12-19T10:00:00Z";
+  await page.addInitScript(createdAt => {
+    localStorage.setItem("shared-memory-space:v1",JSON.stringify({
+      footprintAreas:[{id:"park", name:"春日公园",category:"公园",note:"",createdBy:"me",visibility:"shared",source:"manual",litAt:createdAt,
+        center:{lat:39.95,lng:116.3,coordinateSystem:"wgs84"},representativeImageUrl:"https://example.test/cover.png"}],
+      records:[{id:"visit",createdAt,author:"me",content:"散步",memoryCardIds:[],mediaAssetIds:[],
+        visit:{footprintAreaId:"park",placeName:"春日公园",visitedOn:"2026-12-19",rating:4.5}}]
+    }));
+  },createdAt);
+  await page.route("**/cover.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=","base64")}));
+  await page.goto("/");
+  await openAppTab(page,"足迹");
+  await page.getByLabel("已点亮区域").getByRole("button",{name:/春日公园/}).click();
+  const editor=page.getByRole("dialog",{name:"春日公园"});
+  await expect(editor.locator(".visit-compact-row img")).toHaveAttribute("src",/cover.png/,{timeout:2500});
+  await expect(editor).toHaveCSS("overflow-y","hidden");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"回顾"}).click();
+  await expect(page.locator(".footprint-review-place img")).toHaveAttribute("src",/cover.png/);
+  await page.getByRole("tab",{name:"到访记录"}).click();
+  await expect(page.locator(".visit-compact-row img")).toHaveAttribute("src",/cover.png/);
+  await page.locator(".visit-compact-row").click();
+  await page.getByRole("button",{name:"在地图上查看"}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"退出全屏"})).toBeVisible();
+  const pin=page.locator(".map-target");
+  await expect(pin).toHaveText("春日公园");
+  await page.goBack();
+  await expect(page.getByRole("button",{name:"全屏地图",exact:true})).toBeVisible();
+  await expect(pin).toHaveCount(0);
+  await page.goForward();
+  await expect(pin).toHaveText("春日公园", {timeout:2500});
+});
+
+test("拒绝定位时可手动切换城市，不主动展示外地同名店", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "geolocation", {value: undefined}));
+  let requests = 0;
+  await page.route("**/search?**", route => {
+    requests++;
+    return route.fulfill({json:[
+      {place_id:1,lat:34,lon:108,name:"友仁居西安店",address:{city:"西安市"}},
+      {place_id:2,lat:39.96,lon:116.3,name:"友仁居北京店",address:{city:"北京市"}}
+    ]});
+  });
+  await page.goto("/");
+  await openAppTab(page,"足迹");
+  await page.getByLabel("搜索地图位置").fill("友仁居");
+  await page.getByLabel("搜索地图位置").press("Enter");
+  await expect(page.getByLabel("搜索城市名称")).toBeVisible();
+  expect(requests).toBe(0);
+  await page.getByLabel("搜索城市名称").fill("北京");
+  await page.getByLabel("搜索城市名称").press("Enter");
+  const results=page.getByLabel("地图位置搜索结果");
+  await expect(results).toContainText("北京店");
+  await expect(results).not.toContainText("西安店");
+  await page.getByLabel("切换搜索城市").click();
+  await page.getByLabel("搜索城市名称").fill("天津");
+  await page.getByRole("heading",{name:"足迹",exact:true}).click();
+  await expect(page.getByLabel("切换搜索城市")).toContainText("北京");
+  await page.getByLabel("切换搜索城市").click();
+  await page.getByRole("button",{name:"不限城市"}).click();
+  await expect(results).toContainText("西安店");
 });

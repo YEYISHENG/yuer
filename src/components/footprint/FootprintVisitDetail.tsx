@@ -2,8 +2,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } fr
 import { useState } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
 import { formatFootprintVisitDay, resolveFootprintVisitCategory } from "../../services/footprintVisitReview";
-import { FootprintCoverImage } from "./FootprintPlaceDetails";
-import { revisitLabels, type FootprintVisitEntry } from "./FootprintVisits";
+import { VisitCover, revisitLabels, type FootprintVisitEntry } from "./FootprintVisits";
 
 export function FootprintVisitDetail({
   entry, address, category, placeUrl, mediaAssets, local, backLabel = "返回到访列表", onBack, onOpenPlace, onEdit, onDelete
@@ -53,14 +52,10 @@ export function FootprintVisitDetail({
         <button type="button" className="icon-button" aria-label={backLabel} onClick={onBack}><ArrowLeft size={18} /></button>
         {onEdit && entry.canDelete ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
       </div>
-      {currentPhoto >= 0 ? (
+      {currentPhoto >= 0 || entry.place ? (
         <div className="visit-detail-gallery">
-          <FootprintCoverImage
-            localMediaId={local ? photoIds[currentPhoto] : undefined}
-            serverMediaAssetId={local ? undefined : photoIds[currentPhoto]}
-            mediaAssets={mediaAssets}
-            alt={`${visit.placeName}到访照片 ${currentPhoto + 1}`}
-          />
+          <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} index={Math.max(0,currentPhoto)}
+            alt={visit.placeName + (currentPhoto >= 0 ? "到访照片 " + (currentPhoto+1) : "地点封面")} />
           {photoIds.length > 1 ? (
             <div className="visit-detail-photo-pages">
               <button className="icon-button" type="button" aria-label="上一张照片" disabled={currentPhoto === 0} onClick={() => setPhotoIndex(currentPhoto - 1)}><ChevronLeft size={16} /></button>

@@ -104,7 +104,7 @@ export function AppModal({
             </button>
           </header>
         ) : null}
-        {content}
+        <div className="modal-scroll">{content}</div>
       </section>
     </div>
   );

@@ -8,7 +8,7 @@
 
 用户可以在百度地图中输入部分地点名称，或直接点击地图查询附近 POI。地图点选和搜索候选点击都打开同一个地点详情弹窗；用户可在弹窗收藏/取消收藏或点亮/取消点亮。收藏与已点亮状态作为同坐标的独立地图标记展示；成员收藏独立保存为私密地点，并显示黄色星标。
 
-已点亮地点列表项打开编辑弹窗，在同一表单中编辑当前成员备注和地点封面；点击遮罩/Escape/取消关闭时放弃未保存编辑，保存按钮统一提交修改。地点详情只展示地图 provider 返回的信息，不补写 provider 未提供的介绍或图片。当前百度 JSAPI POI 结果没有代表图 URL 字段，因此默认显示无图占位；用户上传实拍封面优先覆盖 provider 代表图。地点游玩备注分别按成员保存。私密地点通过既有共享操作转为双方可见，封面随地点可见性管理。地图右下角的定位按钮在实时共享关闭时也可用，点击后请求浏览器当前位置并重置地图视野。
+已点亮地点列表项打开编辑弹窗，在同一表单中编辑当前成员备注和地点封面；点击遮罩/Escape/取消关闭时放弃未保存编辑，保存按钮统一提交修改。地点详情只展示地图 provider 返回的信息，不补写 provider 未提供的介绍或图片。地点封面、到访照片和代表图的展示见[封面组件](../../src/components/footprint/FootprintVisits.tsx)。地点游玩备注分别按成员保存。私密地点通过既有共享操作转为双方可见，封面随地点可见性管理。地图右下角的定位按钮在实时共享关闭时也可用，点击后请求浏览器当前位置并重置地图视野。
 
 百度地点搜索返回的 BD-09 坐标必须显式标记为 BD-09。地图 adapter 按坐标系渲染和转换，不能将其当作浏览器 WGS-84 坐标。
 
@@ -25,7 +25,8 @@
 - 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`；OpenStreetMap（Leaflet）默认底图搜索与逆地理编码位于 `src/services/osmMapService.ts`。两者共用 `FootprintPlace` 地点模型（支持 `bd09` 与 `wgs84`）与同一套地点详情弹窗。
 - 私人收藏以成员和地点唯一。想去清单以空间和地点唯一，两位成员共用，状态及权限见 [地点收藏契约](../../shared/partnerSpaceContracts.ts) 与 [空间存储](../../server/partnerSpace.ts)。
 - 本地 Demo 的照片 Blob 持久化位于 `src/services/localFootprintMedia.ts`；服务端照片复用 V2 媒体上传接口。
-- 地图交互和地点详情状态位于 `FootprintBaiduMap` / `FootprintView`，文件为 `src/App.tsx`；地点详情和已点亮区域编辑弹窗位于 `src/components/footprint/FootprintPlaceDetails.tsx`。
+- 地图交互见[画布](../../src/components/footprint/MapCanvas.tsx)、[视野和全屏](../../src/components/footprint/MapViewport.tsx)与[检索范围](../../src/components/footprint/PlaceSearch.tsx)。地图视野与本人定位独立，查看到访不会开启位置共享。
+- 地点列表和操作见[地点卡片](../../src/components/footprint/AreaCard.tsx)与[地点详情](../../src/components/footprint/FootprintPlaceDetails.tsx)。
 - 地点纪念坐标系位于 `shared/partnerSpaceContracts.ts`。
 - 服务端地点、备注、封面权限和快照引用校验位于 `server/partnerSpace.ts`，HTTP 路由位于 `server/v3JourneyHttp.ts`。
 - 到访入口和回看位于 [FootprintVisits.tsx](../../src/components/footprint/FootprintVisits.tsx)，元数据随 [共享记录契约](../../shared/partnerSpaceContracts.ts) 保存。

@@ -17,7 +17,7 @@ export const visitSortOptions = [
 
 export type FootprintVisitGrouping = typeof visitGroupOptions[number]["value"];
 export type FootprintVisitSorting = typeof visitSortOptions[number]["value"];
-export type FootprintVisitPlace = Pick<V3FootprintArea, "id" | "placeId" | "city" | "address" | "category">;
+export type FootprintVisitPlace = Pick<V3FootprintArea, "id" | "placeId" | "city" | "address" | "category" | "coverMediaAssetId" | "representativeImageUrl"> & { coverMediaId?: string };
 
 type VisitReviewEntry = {
   visit: V3FootprintVisit;

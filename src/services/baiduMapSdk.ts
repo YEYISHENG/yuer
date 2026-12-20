@@ -1,3 +1,5 @@
+import type { FootprintPlace } from "../../shared/placeSearch.js";
+export type { FootprintPlace } from "../../shared/placeSearch.js";
 import { rankPlaces, searchRadii } from "./placeSearch.js";
 import type { FootprintCoordinateSystem } from "./footprintMapProvider";
 
@@ -11,22 +13,6 @@ export type BaiduMapPoint = {
   lat: number;
   lng: number;
   coordinateSystem: "bd09";
-};
-
-export type FootprintPlace = {
-  id: string;
-  name: string;
-  address: string;
-  city: string;
-  category?: string;
-  detailUrl?: string;
-  phoneNumber?: string;
-  representativeImageUrl?: string;
-  lat: number;
-  lng: number;
-  distanceMeters?: number;
-  coordinateSystem: FootprintCoordinateSystem;
-  custom?: boolean;
 };
 
 export type BaiduFootprintPlace = FootprintPlace & {

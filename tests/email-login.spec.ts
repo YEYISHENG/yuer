@@ -29,6 +29,8 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
     }
   });
   let cloudRequests = 0;
+  let amapEnabled = false;
+  let amapConfigured = false;
   const profiles: {id:string;name:string;model:string;protocol:string;baseUrl:string}[] = [];
   let revision = 0;
   let routes = {};
@@ -37,6 +39,19 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
     cloudRequests++;
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/functions/v1/yuer", "");
+    if (path === "/api/amap") {
+      const data = request.postDataJSON();
+      if (data?.action === "save") amapEnabled = amapConfigured = true;
+      if (data?.action === "toggle") amapEnabled = data.enabled;
+      if (data?.action === "delete") amapEnabled = amapConfigured = false;
+      if (data?.action === "search") {
+        expect(data.city).toBe("北京");
+        expect(data.keyword).toBe("友仁居");
+        return route.fulfill({json:{city:"北京市",places:[{id:"amap:1",name:"友仁居(知春路店)",city:"北京市",
+          address:"海淀区 知春路",coordinateSystem:"wgs84",lat:39.97,lng:116.32}]}});
+      }
+      return route.fulfill({json:{configured:amapConfigured,enabled:amapEnabled}});
+    }
     if (path === "/api/ai-settings") {
       const data = request.postDataJSON();
       if (data?.action === "models") return route.fulfill({ json: { models: ["model-a","model-b"] } });
@@ -83,6 +98,31 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await page.getByRole("button",{name:"设置",exact:true}).click();
   await expect(page.getByLabel("V2 真实双人入口")).toContainText("试用空间");
   await expect(page.getByLabel("V2 当前恢复码")).toHaveCount(0);
+  const amap = page.getByRole("button",{name:/高德地点搜索/});
+  await amap.click({timeout:4000});
+  const mapDialog = page.getByRole("dialog",{name:"高德地点搜索"});
+  await mapDialog.getByLabel("Web 服务 Key").fill("personal-fixture-key");
+  await mapDialog.getByRole("button",{name:"验证并启用"}).click();
+  await expect(amap).toContainText("已启用");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("personal-fixture-key");
+  await page.getByRole("button",{name:"足迹",exact:true}).click();
+  await page.getByLabel("切换搜索城市").click();
+  await page.getByLabel("搜索城市名称").fill("北京");
+  await page.getByLabel("搜索城市名称").press("Enter");
+  await page.getByLabel("搜索地图位置").fill("友仁居");
+  await page.getByLabel("搜索地图位置").press("Enter");
+  await page.getByLabel("地图位置搜索结果").getByRole("button",{name:/友仁居/}).click();
+  await expect(page.getByRole("dialog",{name:"友仁居(知春路店)"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"设置",exact:true}).click();
+  await amap.click();
+  await expect(mapDialog.getByLabel("Web 服务 Key")).toHaveValue("");
+  await mapDialog.getByRole("button",{name:"停用高德"}).click();
+  await expect(amap).toContainText("已停用");
+  await amap.click();
+  page.once("dialog",d=>d.accept());
+  await mapDialog.getByRole("button",{name:"删除密钥"}).click();
+  await expect(amap).toContainText("未配置");
   const ai = page.getByLabel("AI 服务", { exact: true });
   await ai.getByRole("button", { name: "新增配置" }).click({ timeout: 3000 });
   const editorDialog = page.getByRole("dialog", { name: "新增 AI 配置" });

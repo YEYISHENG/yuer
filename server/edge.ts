@@ -15,6 +15,10 @@ async function rpc<T>(name: string, body: object): Promise<T> {
 
 const bucket = url + "/storage/v1/object/yuer-media";
 Deno.serve(cloudHandler({
+  amapRepository: {
+    load: actor => rpc("yuer_amap_read", { actor }),
+    save: (actor, data) => rpc("yuer_amap_write", { actor, data })
+  },
   aiRepository: {
     load: actor => rpc("yuer_ai_read", { actor }),
     save: (actor, data) => rpc("yuer_ai_write", { actor, data })

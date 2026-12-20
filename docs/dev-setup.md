@@ -23,10 +23,12 @@ npm ci
 
 ## 个人服务配置
 
-决策见 [ADR-0042](./adr/0042-personal-service-credentials.md)。云端账号在「设置 → AI 服务」管理配置。开通前先应用[个人模型存储迁移](../supabase/migrations/20261215000100_personal_models.sql)，项目需启用 Supabase Vault。密钥由云函数按已验证的账号存取，个人导出和双人空间快照均不包含配置。更换地址或协议时需重新输入密钥。
+决策见 [ADR-0042](./adr/0042-personal-service-credentials.md)。云端账号在「设置 → AI 服务」管理配置。开通前按[云端发布](#云端发布)应用迁移，项目需启用 Supabase Vault。密钥由云函数按已验证的账号存取，个人导出和双人空间快照均不包含配置。更换地址或协议时需重新输入密钥。
 
 - [服务商预设、协议及用途](../shared/aiSettings.ts) · [连接测试及密钥管理](../server/aiSettings.ts) · [模型调用](../server/modelClient.ts)
 - [足迹成员信息](../shared/partnerSpaceContracts.ts) · [地图浏览器 AK](../src/components/MapService.tsx) · [灵感与搜索来源](../server/todayInspirationProvider.ts)
+
+「设置 → 地图服务 → 高德地点搜索」使用高德 Web 服务 Key。凭据隔离与服务选择见 [ADR-0042](./adr/0042-personal-service-credentials.md)。
 
 自定义中转站请填写服务商提供的公网 HTTPS 接口前缀，保留版本路径。模型列表不可用时可手填模型 ID。浏览器端百度 AK 需限制来源域名，不能作为服务端密钥使用。
 

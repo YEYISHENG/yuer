@@ -1,5 +1,8 @@
+import type { AmapStatus } from "../../shared/placeSearch";
+import { requestAmap } from "../services/amapClient";
+import { AmapSettings } from "./AmapSettings";
 import { Check, ChevronRight, Compass, KeyRound, Layers } from "lucide-react";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { resolveFootprintMapProvider } from "../services/baiduMapSdk";
 import { AppModal } from "./AppModal";
 
@@ -90,6 +93,11 @@ function loadMapConfig(user?: string) {
 }
 
 type MapServiceContextValue = ReturnType<typeof loadMapConfig> & {
+  user?: string;
+  amap?: AmapStatus | null;
+  searchPending: boolean;
+  amapUser?: string;
+  setAmap: (next: AmapStatus) => void;
   mapStyle: MapStyleId;
   mapStyleConfig: MapStyleDefinition;
   setMapStyle: (next: MapStyleId) => void;
@@ -99,6 +107,14 @@ const MapContext = createContext<MapServiceContextValue | null>(null);
 
 export function MapServiceProvider({ user, children }: { user?: string; children: ReactNode }) {
   const base = useMemo(() => loadMapConfig(user), [user]);
+  const [amap,setAmap] = useState<AmapStatus | null>();
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void requestAmap(user).then(result => { if (active) setAmap(result); })
+      .catch(() => { if (active) setAmap(null); });
+    return () => { active = false; };
+  }, [user]);
   const [mapStyle, setMapStyleState] = useState<MapStyleId>(() => loadMapStyle());
 
   function setMapStyle(next: MapStyleId) {
@@ -112,8 +128,9 @@ export function MapServiceProvider({ user, children }: { user?: string; children
 
   const mapStyleConfig = mapStyleCatalog.find((item) => item.id === mapStyle) ?? mapStyleCatalog[0];
   const value = useMemo<MapServiceContextValue>(
-    () => ({ ...base, mapStyle, mapStyleConfig, setMapStyle }),
-    [base, mapStyle, mapStyleConfig]
+    () => ({ ...base, user, amap, setAmap, mapStyle, mapStyleConfig, setMapStyle,
+      searchPending: Boolean(user && !amap), amapUser: amap?.enabled ? user : undefined }),
+    [base, user, amap, mapStyle, mapStyleConfig]
   );
   return <MapContext.Provider value={value}>{children}</MapContext.Provider>;
 }
@@ -171,7 +188,7 @@ export function MapStyleModal({ onClose }: { onClose: () => void }) {
 }
 
 export function MapSettings() {
-  const { storage, personal, provider, mapStyleConfig } = useMapService();
+  const { storage, personal, provider, mapStyleConfig, user, amap, setAmap } = useMapService();
   const [keyOpen, setKeyOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [key, setKey] = useState("");
@@ -197,6 +214,7 @@ export function MapSettings() {
             ? "当前配置为百度地图，可在足迹里搜索地点并点选标记。"
             : "当前使用 OpenStreetMap / ArcGIS 免密钥底图，支持直接点击与搜索选点。"}
       </p>
+      {user && <AmapSettings user={user} status={amap} onChange={setAmap} />}
       <button type="button" className="settings-entry-row" onClick={() => setStyleOpen(true)}>
         <span className="settings-entry-copy">
           <strong><Layers size={15} />地图风格</strong>

@@ -10,11 +10,13 @@
 
 联网搜索与模型调用分开。只有走 DeepSeek 官方搜索并拿到来源时，今日灵感才标注为联网结果。
 
-百度地图浏览器 AK 天然暴露给页面脚本，因此只保存在当前浏览器，按账号区分，不上传云端。
+高德 Web 服务 Key 按账号存入 Vault，仅用于当前成员的地点检索和逆地理编码。搜索服务和底图分别选择。百度地图浏览器 AK 只保存在当前浏览器，按账号区分，不上传云端。
 
 足迹头像属于成员资料。每个人只能修改自己的头像，对方的头像通过空间成员信息同步显示。
 
 ## 代码索引
+
+- 高德凭据与调用：[存储](../../supabase/migrations/20261220000100_personal_amap.sql) · [接口](../../server/amap.ts) · [个人设置](../../src/components/AmapSettings.tsx)
 
 - 协议、预设、功能列表：[shared/aiSettings.ts](../../shared/aiSettings.ts)
 - 配置接口、版本冲突检查、按功能解析模型：[server/aiSettings.ts](../../server/aiSettings.ts)

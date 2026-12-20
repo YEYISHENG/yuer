@@ -1,3 +1,4 @@
+import { lookupAmapPoint } from "../../services/amapClient";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed } from "lucide-react";
 import L, { type LatLngExpression, type Map as LeafletMap } from "leaflet";
@@ -202,7 +203,7 @@ function FootprintBaiduMap({
   partnerCatLabel,
   onSelectSavedPlace
 }: FootprintInteractiveMapProps & { apiKey: string }) {
-  const { mapStyleConfig } = useMapService();
+  const { mapStyleConfig, amapUser, searchPending } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
   const mapRef = useRef<BaiduMap | null>(null);
@@ -438,6 +439,7 @@ function FootprintBaiduMap({
     if (!api || !map) return;
 
     const handleMapClick = (event: BaiduMapEvent) => {
+      if (searchPending) return;
       const savedPlaceId = event.overlay?.__footprintPlaceId;
       if (savedPlaceId) {
         savedPlaceSelectionRef.current(savedPlaceId);
@@ -446,7 +448,9 @@ function FootprintBaiduMap({
 
       const sequence = ++searchSequenceRef.current;
       setIsPlaceSearchBusy(true);
-      void searchBaiduPlacesAtPoint(api, map, event.point)
+      const places = amapUser ? lookupAmapPoint(amapUser, {lat:event.point.lat, lng:event.point.lng,coordinateSystem:"bd09"})
+        : searchBaiduPlacesAtPoint(api, map, event.point);
+      void places
         .then((places) => {
           if (sequence !== searchSequenceRef.current) return;
           if (places.length) selectPlace(places[0]);
@@ -464,7 +468,7 @@ function FootprintBaiduMap({
 
     map.addEventListener("click", handleMapClick);
     return () => map.removeEventListener("click", handleMapClick);
-  }, [api]);
+  }, [api, amapUser, searchPending]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -704,7 +708,7 @@ function FootprintLeafletMap({
   partnerCatLabel,
   onSelectSavedPlace
 }: FootprintInteractiveMapProps) {
-  const { mapStyleConfig } = useMapService();
+  const { mapStyleConfig, amapUser, searchPending } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -809,12 +813,16 @@ function FootprintLeafletMap({
     const map = mapRef.current;
     if (!map) return;
     const handleMapClick = (event: L.LeafletMouseEvent) => {
+      if (searchPending) return;
       const { lat, lng } = event.latlng;
       const sequence = ++searchSequenceRef.current;
       userHasMovedMapRef.current = true;
       showPickedPin(map, lat, lng);
       setIsPlaceSearchBusy(true);
-      void lookupOsmPlaceAtPoint(lat, lng)
+      const picked = amapUser ? lookupAmapPoint(amapUser,{lat,lng,coordinateSystem:"wgs84"})
+        .then(items=>items[0]).catch(()=>createCustomFootprintPlace(lat,lng,"wgs84"))
+        : lookupOsmPlaceAtPoint(lat,lng);
+      void picked
         .then((place) => {
           if (sequence !== searchSequenceRef.current) return;
           onOpenPlaceRef.current(place);
@@ -827,7 +835,7 @@ function FootprintLeafletMap({
     return () => {
       map.off("click", handleMapClick);
     };
-  }, []);
+  }, [amapUser, searchPending]);
 
   useEffect(() => {
     mapRef.current?.setMaxZoom(maxComfortZoom);

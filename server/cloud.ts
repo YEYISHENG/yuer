@@ -1,3 +1,4 @@
+import type { AmapRepository } from "./amap.js";
 import type { AiRepository } from "./aiSettings.js";
 import inject from "light-my-request";
 import { createApp, type MediaFiles, type GenerationWork } from "./index.js";
@@ -5,6 +6,7 @@ import { InMemoryPartnerSpaceStore, type V2StoreSnapshot } from "./partnerSpace.
 
 export type CloudState = { revision: number; snapshot: V2StoreSnapshot | Pick<V2StoreSnapshot, "accounts"> | null };
 type Cloud = {
+  amapRepository?: AmapRepository;
   aiRepository?: AiRepository;
   files: MediaFiles;
   authenticate(token: string): Promise<string | null>;
@@ -55,6 +57,7 @@ export function cloudHandler(cloud: Cloud) {
         const removed: string[] = [];
         const app = createApp({
           work, partnerSpaceStore: store, verifyUser: async () => user, aiRepository: cloud.aiRepository,
+          amapRepository: cloud.amapRepository,
           files: {
             read: name => cloud.files.read(name),
             async write(name, data, mime) {

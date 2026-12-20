@@ -1,3 +1,4 @@
+import { registerAmap, type AmapRepository } from "./amap.js";
 import { registerAiSettings, resolveModel, type AiRepository } from "./aiSettings.js";
 import { completeModel, ApiError, type Connection } from "./modelClient.js";
 import type { Feature } from "../shared/aiSettings.js";
@@ -105,6 +106,7 @@ export function createApp(
     partnerSpaceStore?: InMemoryPartnerSpaceStore;
     webRoot?: string;
     files?: MediaFiles;
+    amapRepository?: AmapRepository;
     aiRepository?: AiRepository;
     work?: GenerationWork;
     verifyUser?: (token: string) => Promise<string | null>;
@@ -160,6 +162,7 @@ export function createApp(
     });
   }
 
+  if (options.amapRepository) registerAmap(app, options.amapRepository, req => verifiedUsers.get(req));
   const repo = options.aiRepository;
   if (repo) registerAiSettings(app, repo, req => verifiedUsers.get(req));
 

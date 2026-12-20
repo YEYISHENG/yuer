@@ -1,3 +1,5 @@
+import { useMapService } from "../MapService";
+import { AmapError, requestAmap } from "../../services/amapClient";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { requestForegroundFootprintPosition, type FootprintMapCenter } from "../../services/footprintMapProvider";
@@ -12,6 +14,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
   api?: BaiduMapApi | null; map?: RefObject<BaiduMap | null>;
   picking: boolean; sequence: { current: number };
 }) {
+  const {amapUser,amap,searchPending,setAmap} = useMapService();
   const root = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("nearby");
@@ -67,7 +70,11 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
     signal.throwIfAborted();
     if (!point) return;
     if (point !== recent?.point) onPosition(point);
-    const near = mapPoint(point, api ? "bd09" : "wgs84");
+    const near = mapPoint(point, api && !amapUser ? "bd09" : "wgs84");
+    if (amapUser) {
+      cached.current = {point, at:point.locatedAt ?? Date.now()};
+      return {near};
+    }
     if (previous?.point === point) return { near, city: previous.city };
     const city = api
       ? (await Promise.race([resolveBaiduInspirationLocation(api, near), new Promise<undefined>(resolve => setTimeout(resolve, 4500))]))?.city
@@ -79,7 +86,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
 
   async function run(text: string, mode: Scope, chosen = city, force = false) {
     clearTimeout(timer.current);
-    if (!text.trim() || (map && (!api || !map.current))) return;
+    if (searchPending || !text.trim() || (map && (!api || !map.current))) return;
     const current = ++sequence.current;
     pending.current?.abort();
     const controller = new AbortController();
@@ -96,15 +103,22 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
         setEditing(true);
         return;
       }
-      if (mode === "nearby") setDetected(area.city ?? "");
-      const found = api && map?.current
-        ? await searchBaiduPlaces(api, map.current, text, area.near, area.city, controller.signal)
-        : await searchOsmPlaces(text, area.near ? { ...area.near, city: area.city } : area.city ? { city: area.city } : undefined, undefined, controller.signal);
+      let found: FootprintPlace[];
+      if (amapUser) {
+        const result = await requestAmap(amapUser, { action:"search", keyword:text, ...area, all:mode==="all" },controller.signal);
+        area.city = result.city;
+        found = api ? result.places.map(place => ({...place, ...mapPoint(place,"bd09")})) : result.places;
+      } else {
+        found = api && map?.current
+          ? await searchBaiduPlaces(api, map.current, text, area.near, area.city, controller.signal)
+          : await searchOsmPlaces(text, area.near ? { ...area.near, city: area.city } : area.city ? { city: area.city } : undefined, undefined, controller.signal);
+      }
       if (sequence.current !== current) return;
+      if (mode === "nearby") setDetected(area.city ?? "");
       setResults(found);
       if (!found.length) setError(`${area.city || (area.near ? "附近" : "")}未找到地点，可切换城市或直接点地图。`);
-    } catch {
-      if (sequence.current === current) setError("暂时无法搜索，请重试或在地图上选点。");
+    } catch (e) {
+      if (sequence.current === current) setError(e instanceof AmapError ? e.message : "暂时无法搜索，请重试或在地图上选点。");
     } finally {
       if (sequence.current === current) setBusy(false);
     }
@@ -132,7 +146,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
         onClick={() => { clearTimeout(timer.current); setDraftCity(city); setEditing(!editing); setOpen(false); }}>
         {scope === "all" ? "不限" : (scope === "city" ? city : detected).replace(/市$/, "") || "附近"}
       </button>
-      <input type="search" maxLength={80} value={query} placeholder="搜索小店或地点" aria-label="搜索地图位置"
+      <input type="search" maxLength={80} value={query} placeholder={amapUser ? "高德搜地点" : "搜索小店或地点"} aria-label="搜索地图位置"
         onFocus={() => { setEditing(false); setOpen(true); }}
         onChange={event => {
           const text = event.currentTarget.value;
@@ -141,12 +155,15 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
           clearTimeout(timer.current);
           setQuery(text); setResults([]); setBusy(false); setError("");
           // 公共 Nominatim 只在明确提交时查询。百度在已有搜索范围时提供输入联想。
-          if (api && text.trim() && (scope !== "nearby" || center.source === "foreground" || cached.current)) {
+          if (!searchPending && !amapUser && api && text.trim() && (scope !== "nearby" || center.source === "foreground" || cached.current)) {
             timer.current = window.setTimeout(() => void run(text, scope), 420);
           }
         }}/>
-      <button type="submit" aria-label="搜索地点" disabled={busy || !query.trim() || api === null}><Search size={16}/></button>
+      <button type="submit" aria-label="搜索地点" disabled={busy || !query.trim() || api === null || searchPending}><Search size={16}/></button>
     </form>
+    {searchPending && <div className="city-options">
+      {amap === undefined ? "正在读取搜索设置…" : <button onClick={() => setAmap({configured:false,enabled:false})}>设置读取失败，本次改用底图搜索</button>}
+    </div>}
     {editing && <div className="city-options">
       <form onSubmit={e => { e.preventDefault(); switchScope("city"); }}>
         <input aria-label="搜索城市名称" placeholder="输入城市，如北京" maxLength={32} value={draftCity} onChange={e => setDraftCity(e.target.value)}/>

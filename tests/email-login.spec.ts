@@ -98,11 +98,12 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await page.getByRole("button",{name:"设置",exact:true}).click();
   await expect(page.getByLabel("V2 真实双人入口")).toContainText("试用空间");
   await expect(page.getByLabel("V2 当前恢复码")).toHaveCount(0);
-  const amap = page.getByRole("button",{name:/高德地点搜索/});
+  const amap = page.getByLabel("地图服务", {exact:true}).getByRole("button",{name:/^高德地点搜索/});
   await amap.click({timeout:4000});
   const mapDialog = page.getByRole("dialog",{name:"高德地点搜索"});
   await mapDialog.getByLabel("Web 服务 Key").fill("personal-fixture-key");
   await mapDialog.getByRole("button",{name:"验证并启用"}).click();
+  await expect(mapDialog).toHaveCount(0);
   await expect(amap).toContainText("已启用");
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("personal-fixture-key");
   await page.getByRole("button",{name:"足迹",exact:true}).click();
@@ -118,10 +119,12 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await amap.click();
   await expect(mapDialog.getByLabel("Web 服务 Key")).toHaveValue("");
   await mapDialog.getByRole("button",{name:"停用高德"}).click();
+  await expect(mapDialog).toHaveCount(0);
   await expect(amap).toContainText("已停用");
   await amap.click();
   page.once("dialog",d=>d.accept());
   await mapDialog.getByRole("button",{name:"删除密钥"}).click();
+  await expect(mapDialog).toHaveCount(0);
   await expect(amap).toContainText("未配置");
   const ai = page.getByLabel("AI 服务", { exact: true });
   await ai.getByRole("button", { name: "新增配置" }).click({ timeout: 3000 });

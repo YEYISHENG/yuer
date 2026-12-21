@@ -21,6 +21,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
   const [open, setOpen] = useState(false);
   const cached = useRef<{at: number; point: FootprintMapCenter; city?: string} | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
+  const composing = useRef(false);
   const pending = useRef<AbortController | undefined>(undefined);
   const fix = useRef<{point: FootprintMapCenter; at: number} | null>(null);
   useEffect(() => {
@@ -45,6 +46,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
 
   useEffect(() => {
     if (picking) {
+      clearTimeout(timer.current);
       pending.current?.abort();
       setOpen(false);
       setBusy(false);
@@ -78,7 +80,7 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
 
   async function run(text: string) {
     clearTimeout(timer.current);
-    if (searchPending || !text.trim() || (map && (!api || !map.current))) return;
+    if (composing.current || searchPending || !text.trim() || (map && (!api || !map.current))) return;
     const current = ++sequence.current;
     pending.current?.abort();
     const controller = new AbortController();
@@ -114,21 +116,34 @@ export function PlaceSearch({ center, onPosition, onSelect, api, map, picking, s
     }
   }
 
+  function changeQuery(text: string) {
+    pending.current?.abort();
+    sequence.current++;
+    clearTimeout(timer.current);
+    setQuery(text);
+    setResults([]);
+    setBusy(false);
+    setError("");
+    const baiduReady = api && (center.source === "foreground" || cached.current);
+    // 高德与百度支持输入后自动检索，公共 Nominatim 仍使用主动提交。
+    if (!composing.current && !searchPending && text.trim() && (amapUser || baiduReady)) {
+      timer.current = window.setTimeout(() => void run(text), amapUser ? 600 : 420);
+    }
+  }
+
   return <div ref={root} className="footprint-place-search" aria-label="足迹地点搜索">
     <form onSubmit={event => { event.preventDefault(); void run(query); }}>
-      <input type="search" maxLength={80} value={query} placeholder={amapUser ? "高德搜地点" : "搜索小店或地点"} aria-label="搜索地图位置"
+      <input type="search" maxLength={80} value={query} disabled={searchPending || api === null} placeholder={amapUser ? "高德搜地点" : "搜索小店或地点"} aria-label="搜索地图位置"
         onFocus={() => setOpen(true)}
-        onChange={event => {
-          const text = event.currentTarget.value;
-          pending.current?.abort();
-          sequence.current++;
+        onCompositionStart={() => {
+          composing.current = true;
           clearTimeout(timer.current);
-          setQuery(text); setResults([]); setBusy(false); setError("");
-          // 公共 Nominatim 只在明确提交时查询。百度在已有搜索范围时提供输入联想。
-          if (!searchPending && !amapUser && api && text.trim() && (center.source === "foreground" || cached.current)) {
-            timer.current = window.setTimeout(() => void run(text), 420);
-          }
-        }}/>
+        }}
+        onCompositionEnd={event => {
+          composing.current = false;
+          changeQuery(event.currentTarget.value);
+        }}
+        onChange={event => changeQuery(event.currentTarget.value)}/>
       <button type="submit" aria-label="搜索地点" disabled={busy || !query.trim() || api === null || searchPending}><Search size={16}/></button>
     </form>
     {searchPending && <div className="footprint-place-search-status">

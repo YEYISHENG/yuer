@@ -111,8 +111,15 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation({latitude:39.97,longitude:116.32});
   await expect(page.getByLabel("切换搜索城市")).toHaveCount(0);
-  await page.getByLabel("搜索地图位置").fill("友仁居");
-  await page.getByLabel("搜索地图位置").press("Enter");
+  const placeSearch = page.getByLabel("搜索地图位置");
+  await placeSearch.dispatchEvent("compositionstart");
+  await placeSearch.fill("you");
+  await page.waitForTimeout(700);
+  await expect(page.getByLabel("地图位置搜索结果")).toHaveCount(0);
+  await placeSearch.fill("友仁居");
+  await placeSearch.dispatchEvent("compositionend", { data: "友仁居" });
+  // 等待输入联想自动出现，不触发提交。
+  await expect(page.getByLabel("地图位置搜索结果")).toContainText("友仁居(知春路店)");
   await page.getByLabel("地图位置搜索结果").getByRole("button",{name:/友仁居/}).click();
   await expect(page.getByRole("dialog",{name:"友仁居(知春路店)"})).toBeVisible();
   await page.keyboard.press("Escape");

@@ -1871,7 +1871,7 @@ test("到访无照片使用地点封面，历史和回顾一致，地图定位�
   await expect(pin).toHaveText("春日公园", {timeout:2500});
 });
 
-test("拒绝定位时可手动切换城市，不主动展示外地同名店", async ({ page }) => {
+test("拒绝定位时提示开启权限，不查询其他城市", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "geolocation", {value: undefined}));
   let requests = 0;
   await page.route("**/search?**", route => {
@@ -1885,18 +1885,9 @@ test("拒绝定位时可手动切换城市，不主动展示外地同名店", as
   await openAppTab(page,"足迹");
   await page.getByLabel("搜索地图位置").fill("友仁居");
   await page.getByLabel("搜索地图位置").press("Enter");
-  await expect(page.getByLabel("搜索城市名称")).toBeVisible();
+  await expect(page.getByText("请开启定位权限后搜索附近地点。")).toBeVisible();
   expect(requests).toBe(0);
-  await page.getByLabel("搜索城市名称").fill("北京");
-  await page.getByLabel("搜索城市名称").press("Enter");
-  const results=page.getByLabel("地图位置搜索结果");
-  await expect(results).toContainText("北京店");
-  await expect(results).not.toContainText("西安店");
-  await page.getByLabel("切换搜索城市").click();
-  await page.getByLabel("搜索城市名称").fill("天津");
-  await page.getByRole("heading",{name:"足迹",exact:true}).click();
-  await expect(page.getByLabel("切换搜索城市")).toContainText("北京");
-  await page.getByLabel("切换搜索城市").click();
-  await page.getByRole("button",{name:"不限城市"}).click();
-  await expect(results).toContainText("西安店");
+  await expect(page.getByLabel("切换搜索城市")).toHaveCount(0);
+  await expect(page.getByLabel("搜索城市名称")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"不限城市"})).toHaveCount(0);
 });

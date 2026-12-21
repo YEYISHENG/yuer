@@ -27,7 +27,7 @@
 - 百度地点检索 adapter 位于 `src/services/baiduMapSdk.ts`；OpenStreetMap（Leaflet）默认底图搜索与逆地理编码位于 `src/services/osmMapService.ts`。两者共用 `FootprintPlace` 地点模型（支持 `bd09` 与 `wgs84`）与同一套地点详情弹窗。
 - 私人收藏以成员和地点唯一。想去清单以空间和地点唯一，两位成员共用，状态及权限见 [地点收藏契约](../../shared/partnerSpaceContracts.ts) 与 [空间存储](../../server/partnerSpace.ts)。
 - 本地 Demo 的照片 Blob 持久化位于 `src/services/localFootprintMedia.ts`；服务端照片复用 V2 媒体上传接口。
-- 地图交互见[画布](../../src/components/footprint/MapCanvas.tsx)、[视野和全屏](../../src/components/footprint/MapViewport.tsx)与[检索范围](../../src/components/footprint/PlaceSearch.tsx)。地图视野与本人定位独立，查看到访不会开启位置共享。
+- 地图交互见[画布](../../src/components/footprint/MapCanvas.tsx)、[视野和全屏](../../src/components/footprint/MapViewport.tsx)与[检索范围](../../src/components/footprint/PlaceSearch.tsx)。地图视野与本人定位独立，查看到访不会开启位置共享。足迹搜索以本人定位为范围，界面仅保留关键词输入和搜索操作；定位不可用时提示开启权限。
 - 地点列表和操作见[地点卡片](../../src/components/footprint/AreaCard.tsx)与[地点详情](../../src/components/footprint/FootprintPlaceDetails.tsx)。
 - 地点纪念坐标系位于 `shared/partnerSpaceContracts.ts`。
 - 服务端地点、备注、封面权限和快照引用校验位于 `server/partnerSpace.ts`，HTTP 路由位于 `server/v3JourneyHttp.ts`。

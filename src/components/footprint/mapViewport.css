@@ -17,14 +17,10 @@
 .map-slot .footprint-map-style-button { bottom: calc(60px + env(safe-area-inset-bottom)); }
 .map-slot .map-expand { bottom: calc(108px + env(safe-area-inset-bottom)); }
 .map-slot .footprint-place-search { top: calc(10px + env(safe-area-inset-top)); width: min(310px, calc(100% - 66px)); }
-.map-slot .footprint-place-search > form { grid-template-columns: auto minmax(0,1fr) 38px; align-items: center; }
+.map-slot .footprint-place-search > form { grid-template-columns: minmax(0,1fr) 38px; align-items: center; }
 .map-slot .footprint-place-search form button { padding: 0; }
-.map-slot .footprint-place-search form .search-city {
-  width: auto; padding: 0 6px; font-size: 12px; max-width: 63px;
-  overflow: hidden; white-space: nowrap; background: var(--accent-soft); border: 0; box-shadow: none;
-}
 .map-slot .footprint-place-search input { width: 100%; font-size: 13px; opacity: 1; padding: 0 5px; }
-.city-options { margin-top: 5px; padding: 6px; background: var(--surface); border-radius: 12px; box-shadow: 0 3px 12px #40241322; }
-.city-options button { font-size: 13px; color: var(--accent-ink); background: transparent; border: none; }
 .map-slot [data-expanded=true] .footprint-place-results { max-height: min(45dvh, 370px); }
 .map-slot .map-target { color: var(--accent-ink); font-weight: 700; padding: 6px 10px; border: 2px solid var(--accent); border-radius: 12px; }
+
+.footprint-place-search-status button { font-size: 13px; color: var(--accent-ink); background: transparent; border: none; }

@@ -45,7 +45,8 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
       if (data?.action === "toggle") amapEnabled = data.enabled;
       if (data?.action === "delete") amapEnabled = amapConfigured = false;
       if (data?.action === "search") {
-        expect(data.city).toBe("北京");
+        expect(data.near).toMatchObject({lat:39.97,lng:116.32});
+        expect(data.all).toBeUndefined();
         expect(data.keyword).toBe("友仁居");
         return route.fulfill({json:{city:"北京市",places:[{id:"amap:1",name:"友仁居(知春路店)",city:"北京市",
           address:"海淀区 知春路",coordinateSystem:"wgs84",lat:39.97,lng:116.32}]}});
@@ -107,9 +108,9 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await expect(amap).toContainText("已启用");
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("personal-fixture-key");
   await page.getByRole("button",{name:"足迹",exact:true}).click();
-  await page.getByLabel("切换搜索城市").click();
-  await page.getByLabel("搜索城市名称").fill("北京");
-  await page.getByLabel("搜索城市名称").press("Enter");
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({latitude:39.97,longitude:116.32});
+  await expect(page.getByLabel("切换搜索城市")).toHaveCount(0);
   await page.getByLabel("搜索地图位置").fill("友仁居");
   await page.getByLabel("搜索地图位置").press("Enter");
   await page.getByLabel("地图位置搜索结果").getByRole("button",{name:/友仁居/}).click();

@@ -18,7 +18,7 @@ export type FootprintPlace = {
 };
 
 export type PlaceScope = { city?: string; near?: GeoPoint };
-// 0 表示按指定城市检索；只有手动选择不限城市时才允许无范围请求。
+// 0 表示不限制周边半径；已有城市时仍限定城市。
 export function searchRadii({ near, city }: PlaceScope): number[] {
   return near ? (city ? [5, 20, 0] : [5, 20]) : [0];
 }

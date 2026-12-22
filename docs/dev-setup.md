@@ -2,6 +2,8 @@
 
 ## 已选技术栈
 
+功能域与统一空间事务的组织方式见 [ADR-0043](adr/0043-feature-domain-modules.md)。
+
 **前端**:
 Vite + React + TypeScript，用于移动端 Web/PWA 原型。
 

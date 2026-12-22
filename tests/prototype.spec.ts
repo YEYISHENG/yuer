@@ -1891,3 +1891,76 @@ test("拒绝定位时提示开启权限，不查询其他城市", async ({ page 
   await expect(page.getByLabel("搜索城市名称")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"不限城市"})).toHaveCount(0);
 });
+
+test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并保持可读", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "主题验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    for (const visibility of ["private", "shared"]) {
+      const response = await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
+        headers: { Authorization: "Bearer " + token },
+        data: { visibility, title: visibility === "shared" ? "共同纪念" : "私人纪念", content: "主题可读性检查" }
+      });
+      expect(response.ok()).toBeTruthy();
+    }
+    await page.reload();
+    await openAppTab(page, "想法");
+    await createMainProposal(page, "周末读书", "去书店", "支线");
+
+    for (const theme of ["night", "warm", "sage", "sakura"]) {
+      await page.evaluate(value => localStorage.setItem("yuer:ui-theme", value), theme);
+      await page.reload();
+      for (const [tab, selector] of [
+        ["记忆", ".v2-memory-list-item.shared"],
+        ["想法", ".v2-main-proposal-card"],
+        ["记录", ".summary-preference-controls"],
+        ["记忆", ".phone-content"],
+        ["想法", ".phone-content"],
+        ["记录", ".phone-content"],
+        ["足迹", ".phone-content"],
+        ["设置", ".phone-content"]
+      ] as const) {
+        await openAppTab(page, tab);
+        const card = page.locator(selector).first();
+        await expect(card).toBeVisible();
+        const result = await card.evaluate(element => {
+          function rgba(value: string) {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d")!;
+            ctx.fillStyle = value;
+            ctx.fillRect(0, 0, 1, 1);
+            return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+          }
+          function blend(front: number[], back: number[]) {
+            const a = front[3] / 255;
+            return front.slice(0, 3).map((channel, i) => channel * a + back[i] * (1 - a)).concat(255);
+          }
+          function background(node: Element): number[] {
+            const parent = node.parentElement ? background(node.parentElement) : [255,255,255,255];
+            return blend(rgba(getComputedStyle(node).backgroundColor), parent);
+          }
+          function luminance(rgb: number[]) {
+            return rgb.slice(0,3).reduce((sum,c,i) => {
+              const v = c/255;
+              return sum + (v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4)*[0.2126,0.7152,0.0722][i];
+            },0);
+          }
+          const failures: string[] = [];
+          for (const node of [element,...element.querySelectorAll("*")]) {
+            const placeholder = (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) && !node.value && node.placeholder;
+            if ((!placeholder && !Array.from(node.childNodes).some(n => n.nodeType===Node.TEXT_NODE && n.textContent?.trim())) ||
+              !node.getClientRects().length || node.closest(":disabled")) continue;
+            const bg=background(node);
+            const fg=blend(rgba(getComputedStyle(node, placeholder ? "::placeholder" : null).color),bg);
+            const pair=[luminance(bg),luminance(fg)].sort((a,b)=>a-b);
+            const ratio=(pair[1]+0.05)/(pair[0]+0.05);
+            if (ratio < 4.5) failures.push(`${(placeholder || node.textContent?.trim())?.slice(0,30)} ${ratio.toFixed(2)}`);
+          }
+          return failures;
+        });
+        expect(result, `${theme} ${tab} 文字对比度`).toEqual([]);
+      }
+    }
+  } finally { await partner.context().close(); }
+});

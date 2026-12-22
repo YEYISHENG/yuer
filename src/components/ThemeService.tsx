@@ -29,7 +29,7 @@ export const uiThemeCatalog: ReadonlyArray<UiThemeDefinition> = [
     id: "sakura",
     label: "樱雾奶茶",
     description: "淡杏樱花纸感与柔雾玫瑰，柔和浪漫",
-    swatches: ["#fdf4f2", "#f6e7e5", "#b75c6f"]
+    swatches: ["#fdf4f2", "#f6e7e5", "#a34b60"]
   },
   {
     id: "night",

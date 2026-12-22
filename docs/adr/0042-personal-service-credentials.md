@@ -22,6 +22,7 @@
 - 配置接口、版本冲突检查、按功能解析模型：[server/aiSettings.ts](../../server/aiSettings.ts)
 - 服务商请求与公网地址校验：[server/modelClient.ts](../../server/modelClient.ts)
 - Vault 存储与权限：[personal_models 迁移](../../supabase/migrations/20261215000100_personal_models.sql)
+- 主题颜色以 [样式变量](../../src/styles.css) 为唯一来源。四套主题的主要页面文字对比度由 [浏览器回归](../../tests/prototype.spec.ts) 检查。
 - 通用弹窗、选项选择器与主题配置：[AppModal.tsx](../../src/components/AppModal.tsx) · [OptionPicker.tsx](../../src/components/OptionPicker.tsx) · [ThemeService.tsx](../../src/components/ThemeService.tsx)
 - 设置界面与地图风格：[AiServices.tsx](../../src/components/AiServices.tsx) · [MapService.tsx](../../src/components/MapService.tsx) · [SettingsDataTools.tsx](../../src/components/SettingsDataTools.tsx)
 - 头像成员字段：[partnerSpaceContracts.ts](../../shared/partnerSpaceContracts.ts) 中的 `catVariants`（选择器仅展示当前成员头像，对方头像在地图上同步展示）

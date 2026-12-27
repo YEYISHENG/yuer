@@ -1,7 +1,7 @@
 import {
   UNSPECIFIED_VISIT_REGION,
   compareVisitsByRecent,
-  identifyVisitRegion,
+  createVisitRegionResolver,
   type FootprintVisitGrouping
 } from "./footprintVisitReview";
 
@@ -31,6 +31,7 @@ export type FootprintSortableVisit = {
 };
 
 export type FootprintAreaRegionOption = {
+  key: string;
   label: string;
   count: number;
 };
@@ -83,18 +84,26 @@ export function sortFootprintAreasByRecency<Area extends FootprintSortableArea>(
 export function extractFootprintAreaRegions<Area extends Pick<FootprintSortableArea, "city" | "address">>(
   areas: readonly Area[]
 ): FootprintAreaRegionOption[] {
-  const counts = new Map<string, number>();
-  for (const area of areas) {
-    const label = identifyVisitRegion(area);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+  const resolveRegion = createVisitRegionResolver(areas);
+  const resolved = areas.map((area) => resolveRegion(area));
+  const distinctCities = new Set(resolved.flatMap((item) => (item.city ? [item.city] : [])));
+  const omitCityPrefix = distinctCities.size === 1;
+
+  const grouped = new Map<string, FootprintAreaRegionOption & { rank: number }>();
+  for (const item of resolved) {
+    const existing = grouped.get(item.key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const label = omitCityPrefix && item.district ? item.district : item.key;
+    const rank = item.key === UNSPECIFIED_VISIT_REGION ? 2 : (omitCityPrefix && !item.district ? 1 : 0);
+    grouped.set(item.key, { key: item.key, label, count: 1, rank });
   }
-  return [...counts.entries()]
-    .map(([label, count]) => ({ label, count }))
-    .sort((left, right) => {
-      if (left.label === UNSPECIFIED_VISIT_REGION && right.label !== UNSPECIFIED_VISIT_REGION) return 1;
-      if (right.label === UNSPECIFIED_VISIT_REGION && left.label !== UNSPECIFIED_VISIT_REGION) return -1;
-      return right.count - left.count || left.label.localeCompare(right.label, "zh-CN");
-    });
+
+  return [...grouped.values()]
+    .sort((left, right) => left.rank - right.rank || right.count - left.count || left.label.localeCompare(right.label, "zh-CN"))
+    .map(({ key, label, count }) => ({ key, label, count }));
 }
 
 export function filterFootprintAreas<Area extends FootprintSortableArea>(
@@ -103,9 +112,10 @@ export function filterFootprintAreas<Area extends FootprintSortableArea>(
 ): Area[] {
   const keyword = options.query.trim().toLocaleLowerCase();
   const region = options.region && options.region !== ALL_FOOTPRINT_REGIONS ? options.region : "";
+  const resolveRegion = region ? createVisitRegionResolver(areas) : undefined;
 
   return areas.filter((area) => {
-    if (region && identifyVisitRegion(area) !== region) return false;
+    if (region && resolveRegion && resolveRegion(area).key !== region) return false;
     if (!keyword) return true;
     const searchable = [area.name, area.city, area.address, area.category]
       .filter(Boolean)

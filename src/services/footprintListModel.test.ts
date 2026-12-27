@@ -41,14 +41,16 @@ test("地点列表支持按店名/地址/分类搜索与按区域筛选，覆盖
     { id: "a1", name: "河边咖啡", city: "杭州市", address: "杭州市西湖区北山街 8 号", category: "餐饮;咖啡厅" },
     { id: "a2", name: "拱墅面包房", city: "杭州市", address: "杭州市拱墅区桥西路 6 号", category: "餐饮;烘焙" },
     { id: "a3", name: "西湖书屋", city: "杭州市", address: "杭州市西湖区曙光路 9 号", category: "购物;书店", deleteRequestedBy: "me" },
-    { id: "a4", name: "无地址私藏店" }
+    { id: "a4", name: "无地址私藏店" },
+    { id: "a5", name: "静安茶馆", city: "上海市", address: "上海市静安区愚园路 2 号", category: "餐饮;茶馆" }
   ];
 
   const regions = extractFootprintAreaRegions(areas);
   assert.deepEqual(regions, [
-    { label: "杭州市 · 西湖区", count: 2 },
-    { label: "杭州市 · 拱墅区", count: 1 },
-    { label: "未标区域", count: 1 }
+    { key: "杭州市 · 西湖区", label: "杭州市 · 西湖区", count: 2 },
+    { key: "杭州市 · 拱墅区", label: "杭州市 · 拱墅区", count: 1 },
+    { key: "上海市 · 静安区", label: "上海市 · 静安区", count: 1 },
+    { key: "未标区域", label: "未标区域", count: 1 }
   ]);
 
   assert.deepEqual(
@@ -66,6 +68,52 @@ test("地点列表支持按店名/地址/分类搜索与按区域筛选，覆盖
   assert.deepEqual(
     filterFootprintAreas(areas, { query: "桥西路", region: "all" }).map((item) => item.id),
     ["a2"]
+  );
+});
+
+test("区域归一化合并多地图源的海淀区格式、过滤北京城区占位词，并在同城时省略重复城市前缀", () => {
+  const areas = [
+    { id: "hd-amap", name: "高德海淀店", city: "北京市", address: "北京市 海淀区 知春路 1 号" },
+    { id: "hd-osm", name: "OSM海淀店", city: "海淀区", address: "中关村大街 2 号" },
+    { id: "hd-nocity", name: "无城市连写店", city: "", address: "北京市海淀区北神路 3 号" },
+    { id: "hd-joinedcity", name: "城市连写区店", city: "北京市海淀区", address: "学院路 4 号" },
+    { id: "dc-real", name: "东城老馆", city: "北京市", address: "北京市 东城区 灯市口大街 5 号" },
+    { id: "bj-urban", name: "北京城区占位店", city: "北京市", address: "北京市 北京城区 某街道 6 号" },
+    { id: "bj-urban-city", name: "城市为北京城区店", city: "北京城区", address: "某路 7 号" },
+    { id: "bj-plain", name: "仅市无区店", city: "北京市", address: "长安街 8 号" }
+  ];
+
+  const regions = extractFootprintAreaRegions(areas);
+  assert.deepEqual(regions, [
+    { key: "北京市 · 海淀区", label: "海淀区", count: 4 },
+    { key: "北京市 · 东城区", label: "东城区", count: 1 },
+    { key: "北京市", label: "北京市", count: 3 }
+  ]);
+
+  // 选中海淀区 key 时，4 种历史格式全部被筛出
+  assert.deepEqual(
+    filterFootprintAreas(areas, { query: "", region: "北京市 · 海淀区" }).map((item) => item.id),
+    ["hd-amap", "hd-osm", "hd-nocity", "hd-joinedcity"]
+  );
+  // 北京城区占位词不再产生「城区」，而是归入北京市
+  assert.deepEqual(
+    filterFootprintAreas(areas, { query: "", region: "北京市" }).map((item) => item.id),
+    ["bj-urban", "bj-urban-city", "bj-plain"]
+  );
+
+  // 到访记录按区域分组同样归并，不分裂出「海淀区」「北京市海淀区」「北京市 · 城区」
+  const visits = areas.map((area, index) => ({
+    createdAt: `2026-12-${String(20 - index).padStart(2, "0")}T12:00:00Z`,
+    visit: { footprintAreaId: area.id, placeName: area.name, visitedOn: `2026-12-${String(20 - index).padStart(2, "0")}` }
+  }));
+  const review = reviewFootprintVisits(visits, areas, "region", "recent");
+  assert.deepEqual(
+    review.groups.map((group) => [group.label, group.entries.length]),
+    [
+      ["北京市 · 海淀区", 4],
+      ["北京市 · 东城区", 1],
+      ["北京市", 3]
+    ]
   );
 });
 

@@ -92,7 +92,7 @@ export function FootprintAllAreasModal<Area extends FootprintArea | V3FootprintA
 
   const sortedAreas = useMemo(() => sortFootprintAreasByRecency(areas, visits), [areas, visits]);
   const regionOptions = useMemo(() => extractFootprintAreaRegions(sortedAreas), [sortedAreas]);
-  const activeRegion = region === ALL_FOOTPRINT_REGIONS || regionOptions.some((item) => item.label === region)
+  const activeRegion = region === ALL_FOOTPRINT_REGIONS || regionOptions.some((item) => item.key === region)
     ? region
     : ALL_FOOTPRINT_REGIONS;
   const filteredAreas = useMemo(
@@ -157,10 +157,10 @@ export function FootprintAllAreasModal<Area extends FootprintArea | V3FootprintA
               </button>
               {regionOptions.map((option) => (
                 <button
-                  key={option.label}
+                  key={option.key}
                   type="button"
-                  aria-pressed={activeRegion === option.label}
-                  onClick={() => updateRegion(option.label)}
+                  aria-pressed={activeRegion === option.key}
+                  onClick={() => updateRegion(option.key)}
                 >
                   {option.label} · {option.count}
                 </button>

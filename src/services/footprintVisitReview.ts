@@ -59,6 +59,7 @@ export function reviewFootprintVisits<Entry extends VisitReviewEntry>(
   sorting: FootprintVisitSorting
 ) {
   const placesById = new Map(places.map((place) => [place.id, place]));
+  const resolveRegion = grouping === "region" ? createVisitRegionResolver(places) : undefined;
   const uniquePlaces = new Set<string>();
   const groups = new Map<string, VisitGroup & { entries: Entry[]; latestDay: string }>();
   let ratingTotal = 0;
@@ -76,7 +77,7 @@ export function reviewFootprintVisits<Entry extends VisitReviewEntry>(
       ratedVisits += 1;
     }
 
-    const descriptor = describeVisitGroup(visit, place, grouping);
+    const descriptor = describeVisitGroup(visit, place, grouping, resolveRegion);
     const group = groups.get(descriptor.key);
     if (group) {
       group.entries.push(entry);
@@ -127,7 +128,8 @@ function compareVisits(left: VisitReviewEntry, right: VisitReviewEntry, sorting:
 function describeVisitGroup(
   visit: V3FootprintVisit,
   place: FootprintVisitPlace | undefined,
-  grouping: FootprintVisitGrouping | "day"
+  grouping: FootprintVisitGrouping | "day",
+  resolveRegion?: (place: Pick<FootprintVisitPlace, "city" | "address"> | undefined) => ResolvedVisitRegion
 ): VisitGroup {
   switch (grouping) {
     case "outing":
@@ -144,7 +146,7 @@ function describeVisitGroup(
         ? { key: "unrated", label: "未评分" }
         : { key: String(visit.rating), label: `${visit.rating} 分` };
     case "region": {
-      const region = identifyVisitRegion(place);
+      const region = resolveRegion ? resolveRegion(place).key : identifyVisitRegion(place);
       return { key: region, label: region };
     }
     case "category":
@@ -156,17 +158,135 @@ function describeVisitGroup(
   }
 }
 
-export function identifyVisitRegion(place: Pick<FootprintVisitPlace, "city" | "address"> | undefined): string {
-  const city = place?.city?.trim();
-  let address = place?.address?.trim() ?? "";
-  if (city) {
-    const cityName = city.replace(/市$/, "");
-    const cityAt = address.indexOf(cityName);
-    if (cityAt >= 0) address = address.slice(cityAt + cityName.length).replace(/^市?[\s，,·]*/, "");
+export type ResolvedVisitRegion = {
+  key: string;
+  city?: string;
+  district?: string;
+};
+
+const DISTRICT_SUFFIX = /(?:自治县|自治旗|新区|区|县|旗)$/;
+const INVALID_DISTRICT_NAMES = new Set(["城区", "市辖区", "直辖区", "省直辖县", "市辖县", "郊区", "区", "县", "旗"]);
+const MUNICIPALITY_ONLY = /^(北京|上海|天津|重庆)(?:市|城区)?$/;
+const MUNICIPALITY_LEADING = /^(北京|上海|天津|重庆)(?:市|城区)?[\s，,·]*/;
+const PROVINCE_LEADING = /^(?:中国[\s，,·]*)?(?:[\p{Script=Han}]{2,6}(?:省|自治区|特别行政区))[\s，,·]*/u;
+const CITY_LEADING = /^([\p{Script=Han}]{2,8}?(?:市|自治州|地区|盟))[\s，,·]*/u;
+const DISTRICT_LEADING = /^([\p{Script=Han}]{2,8}?(?:自治县|自治旗|新区|区|县|旗))/u;
+const PLACEHOLDER_DISTRICT_LEADING = /^(?:(?:北京|上海|天津|重庆)城区|城区|市辖区|直辖区|省直辖县|市辖县)[\s，,·]*/;
+
+function sanitizeDistrict(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || INVALID_DISTRICT_NAMES.has(trimmed)) return undefined;
+  if (/^(?:北京|上海|天津|重庆)城区$/.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function normalizeCityAndDistrict(rawCity: string | undefined): { city?: string; district?: string } {
+  let value = rawCity?.trim().replace(PROVINCE_LEADING, "").trim() ?? "";
+  if (!value) return {};
+
+  const municipality = value.match(MUNICIPALITY_ONLY);
+  if (municipality) return { city: `${municipality[1]}市` };
+
+  const cityPrefix = value.match(CITY_LEADING);
+  if (cityPrefix) {
+    const city = cityPrefix[1];
+    let rest = value.slice(cityPrefix[0].length).trim();
+    rest = rest.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+    const district = sanitizeDistrict(rest.match(DISTRICT_LEADING)?.[1]);
+    return { city, district };
   }
 
-  const district = address.match(/^[\p{Script=Han}]{1,8}?(?:自治县|自治旗|新区|区|县|旗)/u)?.[0];
+  const municipalityPrefix = value.match(MUNICIPALITY_LEADING);
+  if (municipalityPrefix) {
+    const city = `${municipalityPrefix[1]}市`;
+    let rest = value.slice(municipalityPrefix[0].length).trim();
+    rest = rest.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+    const district = sanitizeDistrict(rest.match(DISTRICT_LEADING)?.[1]);
+    return { city, district };
+  }
+
+  if (DISTRICT_SUFFIX.test(value)) {
+    return { district: sanitizeDistrict(value) };
+  }
+
+  return { city: value };
+}
+
+export function parseVisitRegion(place: Pick<FootprintVisitPlace, "city" | "address"> | undefined): {
+  city?: string;
+  district?: string;
+} {
+  let { city, district } = normalizeCityAndDistrict(place?.city);
+  let address = place?.address?.trim().replace(PROVINCE_LEADING, "").trim() ?? "";
+
+  if (city) {
+    const bareCity = city.replace(/市$/, "");
+    const cityAt = address.indexOf(bareCity);
+    if (cityAt >= 0) {
+      address = address.slice(cityAt + bareCity.length).replace(/^(?:市|城区)?[\s，,·]*/, "");
+    }
+  } else if (address) {
+    const cityPrefix = address.match(CITY_LEADING);
+    if (cityPrefix) {
+      city = cityPrefix[1];
+      address = address.slice(cityPrefix[0].length).trim();
+    } else {
+      const municipalityPrefix = address.match(MUNICIPALITY_LEADING);
+      if (municipalityPrefix) {
+        city = `${municipalityPrefix[1]}市`;
+        address = address.slice(municipalityPrefix[0].length).trim();
+      } else {
+        // 兼容倒序地址（如 "海淀区, 北京市, 中国"）
+        const embeddedCity = address.match(/(?:^|[\s，,·])([\p{Script=Han}]{2,6}市)(?:$|[\s，,·])/u);
+        if (embeddedCity) city = embeddedCity[1];
+      }
+    }
+  }
+
+  if (!district && address) {
+    while (PLACEHOLDER_DISTRICT_LEADING.test(address)) {
+      address = address.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+    }
+    district = sanitizeDistrict(address.match(DISTRICT_LEADING)?.[1]);
+  }
+
+  return { city, district };
+}
+
+function formatVisitRegionKey(parsed: { city?: string; district?: string }): string {
+  const { city, district } = parsed;
   return district ? (city ? `${city} · ${district}` : district) : city || UNSPECIFIED_VISIT_REGION;
+}
+
+export function createVisitRegionResolver(
+  places: readonly Pick<FootprintVisitPlace, "city" | "address">[]
+): (place: Pick<FootprintVisitPlace, "city" | "address"> | undefined) => ResolvedVisitRegion {
+  const districtToCities = new Map<string, Set<string>>();
+  for (const place of places) {
+    const { city, district } = parseVisitRegion(place);
+    if (!city || !district) continue;
+    const cities = districtToCities.get(district) ?? new Set<string>();
+    cities.add(city);
+    districtToCities.set(district, cities);
+  }
+
+  return (place) => {
+    const parsed = parseVisitRegion(place);
+    let { city, district } = parsed;
+    if (!city && district) {
+      const knownCities = districtToCities.get(district);
+      if (knownCities?.size === 1) city = [...knownCities][0];
+    }
+    return {
+      key: formatVisitRegionKey({ city, district }),
+      city,
+      district
+    };
+  };
+}
+
+export function identifyVisitRegion(place: Pick<FootprintVisitPlace, "city" | "address"> | undefined): string {
+  return formatVisitRegionKey(parseVisitRegion(place));
 }
 
 export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(

@@ -453,3 +453,44 @@ test("手机视口底栏无遮挡，四套主题下长列表控件无横向溢�
     await page.getByRole("tab", { name: "地图" }).click();
   }
 });
+
+test("同城混杂历史地址归一化合并，查看全部区域筛选保持单行横滑不换行", async ({ page }) => {
+  await page.addInitScript(() => {
+    const footprintAreas = [
+      { id: "b1", name: "邻家小馆", city: "北京市", address: "北京市 海淀区 北神路 1 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-26T08:00:00Z", center: { lat: 39.95, lng: 116.3, coordinateSystem: "wgs84" } },
+      { id: "b2", name: "五道口咖啡", city: "海淀区", address: "成府路 2 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-25T08:00:00Z", center: { lat: 39.96, lng: 116.31, coordinateSystem: "wgs84" } },
+      { id: "b3", name: "学院路面馆", city: "", address: "北京市海淀区学院路 3 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-24T08:00:00Z", center: { lat: 39.97, lng: 116.32, coordinateSystem: "wgs84" } },
+      { id: "b4", name: "亮马桥汉堡", city: "北京市", address: "北京市 朝阳区 亮马桥路 4 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-23T08:00:00Z", center: { lat: 39.94, lng: 116.45, coordinateSystem: "wgs84" } },
+      { id: "b5", name: "石景山拌饭", city: "北京市", address: "北京市 石景山区 鲁谷路 5 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-22T08:00:00Z", center: { lat: 39.9, lng: 116.22, coordinateSystem: "wgs84" } },
+      { id: "b6", name: "灯市口茶馆", city: "北京市", address: "北京市 东城区 灯市口 6 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-21T08:00:00Z", center: { lat: 39.92, lng: 116.41, coordinateSystem: "wgs84" } },
+      { id: "b7", name: "城区测试店", city: "北京市", address: "北京市 北京城区 某街道 7 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-20T08:00:00Z", center: { lat: 39.91, lng: 116.39, coordinateSystem: "wgs84" } },
+      { id: "b8", name: "怀柔农家菜", city: "北京市", address: "北京市 怀柔区 雁栖路 8 号", note: "", createdBy: "me", visibility: "shared", source: "manual", litAt: "2026-12-19T08:00:00Z", center: { lat: 40.32, lng: 116.63, coordinateSystem: "wgs84" } }
+    ];
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({ footprintAreas }));
+  });
+  await page.goto("/");
+  await openPrototypeTab(page, "足迹");
+  await page.getByLabel("已点亮区域").getByRole("button", { name: /查看全部/ }).click();
+
+  const modal = page.getByRole("dialog", { name: "全部已点亮区域" });
+  const regionGroup = modal.getByRole("group", { name: "按区域筛选" });
+  await expect(regionGroup.getByRole("button", { name: "海淀区 · 3", exact: true })).toBeVisible();
+  await expect(regionGroup.getByRole("button", { name: "朝阳区 · 1", exact: true })).toBeVisible();
+  await expect(regionGroup.getByRole("button", { name: "东城区 · 1", exact: true })).toBeVisible();
+  await expect(regionGroup).not.toContainText("北京市 · 海淀区");
+  await expect(regionGroup).not.toContainText("北京市海淀区");
+  await expect(regionGroup.getByRole("button", { name: /^城区 ·/ })).toHaveCount(0);
+  await expect(regionGroup.getByRole("button", { name: /北京城区/ })).toHaveCount(0);
+
+  // 验证筛选栏为单行横向滚动，不换行堆高
+  const regionBarBox = await regionGroup.boundingBox();
+  expect(regionBarBox).toBeTruthy();
+  expect(regionBarBox!.height).toBeLessThan(48);
+
+  // 点击海淀区命中全部 3 种历史格式的地点
+  await regionGroup.getByRole("button", { name: "海淀区 · 3", exact: true }).click();
+  await expect(modal.locator(".area-card")).toHaveCount(3);
+  await expect(modal).toContainText("邻家小馆");
+  await expect(modal).toContainText("五道口咖啡");
+  await expect(modal).toContainText("学院路面馆");
+});

@@ -1,77 +1,68 @@
-import { assembleInspirationBatch, buildTodayInspirationSeeds } from "../shared/todayInspirationRules.js";
-import { z } from "zod";
-import { resolveTodayInspirationProvider, type TodayInspirationProviderResult } from "./todayInspirationProvider.js";
+import {
+  normalizeProposalStatus,
+  type FootprintFavoritePlace,
+  type MemberSettings,
+  type V2Account,
+  type V2Draft,
+  type V2ExplicitReminder,
+  type V2GameProposal,
+  type V2Invitation,
+  type V2MediaAsset,
+  type V2MediaKind,
+  type V2Member,
+  type V2MemberDataExport,
+  type V2MemoryCard,
+  type V2MemoryVisibility,
+  type V2OrganizationJob,
+  type V2OrganizationJobEngine,
+  type V2OrganizationSuggestion,
+  type V2PartnerSpace,
+  type V2ProposalKind,
+  type V2ProposalTerminalStatus,
+  type V2Session,
+  type V2SharedCardNotice,
+  type V2SharedRecord,
+  type V2SheetId,
+  type V2SpaceContent,
+  type V2StoreBackup,
+  type V2StoreSnapshot,
+  type V2StoreSnapshotCounts,
+  type V2SuggestionSource,
+  type V2SuggestionStatus,
+  type V2SummaryCadence,
+  type V2SummaryPreference,
+  type V2WeeklyOrganizationSchedule,
+  type V2WeeklySummary,
+  type V3CreateFootprintVisit,
+  type V3FootprintArea,
+  type V3FootprintAreaSource,
+  type V3FootprintAreaVisibility,
+  type V3FootprintCoordinateSystem,
+  type V3FootprintFavorite,
+  type V3FootprintLocationState,
+  type V3FootprintMode,
+  type V3FootprintModeState,
+  type V3FootprintVisitWrite,
+  type V3TodayInspiration,
+  type V3TodayInspirationProviderState,
+} from "../shared/partnerSpaceContracts.js";
+import {
+  resolveTodayInspirationProvider,
+  type TodayInspirationProviderResult,
+} from "./todayInspirationProvider.js";
+import {
+  assembleInspirationBatch,
+  buildTodayInspirationSeeds,
+} from "../shared/todayInspirationRules.js";
 import {
   buildFootprintAreaInspirationSeed,
   footprintModeKey,
-  footprintModeNote
+  footprintModeNote,
 } from "./v3JourneyStore.js";
-import {
-  catVariants, type MemberSettings,
-  footprintRevisitValues,
-  footprintVisitPhotoLimit,
-  footprintWishlistPriorities,
-  v2MemoryVisibilityValues,
-  v2ProposalKindValues,
-  legacyProposalStatusValues,
-  normalizeProposalStatus,
-  v2ProposalStatusValues,
-  v2ProposalTerminalStatusValues,
-  v2SheetIdValues,
-  v2SuggestionSourceValues,
-  v3FootprintAreaSourceValues,
-  v3FootprintCoordinateSystemValues,
-  v3FootprintModeValues
-} from "../shared/partnerSpaceContracts.js";
-import type {
-  V2Account,
-  V2Draft,
-  V2ExplicitReminder,
-  V2GameProposal,
-  V2Invitation,
-  V2MediaAsset,
-  V2MediaKind,
-  V2Member,
-  V2MemberDataExport,
-  V2MemoryCard,
-  V2MemoryVisibility,
-  V2OrganizationJob,
-  V2OrganizationJobEngine,
-  V2OrganizationSuggestion,
-  V2PartnerSpace,
-  V2ProposalKind,
-  V2ProposalStatus,
-  V2ProposalTerminalStatus,
-  V2SharedCardNotice,
-  V2SharedRecord,
-  V2Session,
-  V2SheetId,
-  V2SpaceContent,
-  V2StoreBackup,
-  V2StoreSnapshot,
-  V2StoreSnapshotCounts,
-  V2StoreValidationSummary,
-  V2SuggestionSource,
-  V2SuggestionStatus,
-  V2SummaryCadence,
-  V2SummaryPreference,
-  V2WeeklyOrganizationSchedule,
-  V2WeeklySummary,
-  V3CreateFootprintVisit,
-  V3FootprintVisitWrite,
-  V3FootprintArea,
-  V3FootprintAreaSource,
-  V3FootprintAreaVisibility,
-  V3FootprintFavorite,
-  FootprintFavoritePlace,
-  V3FootprintCoordinateSystem,
-  V3FootprintLocationState,
-  V3FootprintMode,
-  V3FootprintModeState,
-  V3FootprintVisitNote,
-  V3TodayInspiration,
-  V3TodayInspirationProviderState
-} from "../shared/partnerSpaceContracts.js";
+import { footprintFavoriteKey, isMemoryVisibleToMember } from "./space/identity.js";
+import { importV2StoreBackupSchema } from "./space/snapshotSchema.js";
+import { getSnapshotCounts, validateV2StoreSnapshot } from "./space/snapshotValidation.js";
+
 export type {
   V2Account,
   V2Draft,
@@ -123,6 +114,57 @@ export type {
   V3TodayInspirationProviderState,
   V3TodayInspirationStatus
 } from "../shared/partnerSpaceContracts.js";
+export {
+  createSpaceSchema,
+  createAccountSchema,
+  createInvitationSchema,
+  acceptInvitationSchema,
+  updateSummaryPreferenceSchema,
+  createReminderSchema,
+  updateReminderSchema,
+} from "./space/memberSchemas.js";
+export {
+  createDraftSchema,
+  updateDraftSchema,
+  publishDraftSchema,
+  createMediaAssetSchema,
+  uploadMediaAssetSchema,
+} from "./space/recordSchemas.js";
+export {
+  createMemoryCardSchema,
+  updateMemoryCardSchema,
+  updateMemoryDeleteRequestSchema,
+} from "./space/memorySchemas.js";
+export {
+  createSuggestionSchema,
+  updateSuggestionSchema,
+  saveSuggestionSchema,
+  runWeeklyOrganizationJobSchema,
+  createProposalSchema,
+  updateProposalStatusSchema,
+  inspirationLocationSchema,
+  runTodayInspirationJobSchema,
+  acceptTodayInspirationSchema,
+  saveTodayInspirationSchema,
+} from "./space/ideaSchemas.js";
+export {
+  updateFootprintModeSchema,
+  updateFootprintLocationSchema,
+  updateFootprintAreaVisitNoteSchema,
+  saveFootprintFavoriteSchema,
+  createFootprintAreaSchema,
+  updateFootprintVisitSchema,
+  createFootprintVisitSchema,
+  updateFootprintAreaCoverSchema,
+  sharePrivateFootprintAreaSchema,
+  lightPlannedFootprintAreaSchema,
+  saveFootprintAreaAsMemorySchema,
+  saveFootprintAreaAsRecordSchema,
+  updateFootprintAreaDeleteRequestSchema,
+} from "./space/footprintSchemas.js";
+export { v2StoreSnapshotSchema, v2StoreBackupSchema } from "./space/snapshotSchema.js";
+export { validateV2StoreSnapshot } from "./space/snapshotValidation.js";
+export { footprintFavoriteKey } from "./space/identity.js";
 
 export class PartnerSpaceError extends Error {
   constructor(
@@ -151,1084 +193,6 @@ export class PartnerSpaceError extends Error {
   ) {
     super(message);
   }
-}
-
-export const createSpaceSchema = z.object({
-  spaceName: z.string().trim().min(1).max(40).optional()
-});
-
-export const createAccountSchema = z.object({
-  displayName: z.string().trim().min(1, "请输入你的称呼。").max(24, "称呼先控制在 24 个字符以内。")
-});
-
-export const createInvitationSchema = z.object({
-  spaceId: z.string().trim().min(1)
-});
-
-export const acceptInvitationSchema = z.object({
-  code: z.string().trim().min(1)
-});
-
-export const createDraftSchema = z.object({
-  content: z.string().trim().min(1, "请输入草稿内容。").max(4000, "草稿太长了，先拆成几段。"),
-  mediaAssetIds: z.array(z.string().trim().min(1)).max(8).default([])
-});
-
-export const updateDraftSchema = z.object({
-  content: z.string().trim().min(1, "请输入草稿内容。").max(4000, "草稿太长了，先拆成几段。")
-});
-
-export const createMemoryCardSchema = z.object({
-  visibility: z.enum(v2MemoryVisibilityValues).default("private"),
-  title: z.string().trim().min(1, "请输入卡片标题。").max(80, "标题先控制在 80 个字符以内。"),
-  content: z.string().trim().min(1, "请输入卡片内容。").max(1200, "卡片内容先控制在 1200 个字符以内。"),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).default([]),
-  sheetId: z.enum(v2SheetIdValues).optional(),
-  sourceDraftId: z.string().trim().min(1).optional(),
-  mediaAssetIds: z.array(z.string().trim().min(1)).max(8).default([])
-});
-
-export const updateMemoryCardSchema = z.object({
-  title: z.string().trim().min(1, "请输入卡片标题。").max(80, "标题先控制在 80 个字符以内。").optional(),
-  content: z.string().trim().min(1, "请输入卡片内容。").max(1200, "卡片内容先控制在 1200 个字符以内。").optional(),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).optional(),
-  sheetId: z.enum(v2SheetIdValues).nullable().optional()
-});
-
-export const updateMemoryDeleteRequestSchema = z.object({
-  action: z.enum(["request", "withdraw", "approve"])
-});
-
-export const publishDraftSchema = z.object({
-  draftId: z.string().trim().min(1),
-  memoryCardIds: z.array(z.string().trim().min(1)).max(20).default([])
-});
-
-export const createSuggestionSchema = z.object({
-  source: z.enum(v2SuggestionSourceValues),
-  title: z.string().trim().min(1, "请输入建议标题。").max(80, "标题先控制在 80 个字符以内。"),
-  content: z.string().trim().min(1, "请输入建议内容。").max(1200, "建议内容先控制在 1200 个字符以内。"),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).default([]),
-  sheetId: z.enum(v2SheetIdValues).optional()
-});
-
-export const updateSuggestionSchema = z.object({
-  title: z.string().trim().min(1, "请输入建议标题。").max(80, "标题先控制在 80 个字符以内。").optional(),
-  content: z.string().trim().min(1, "请输入建议内容。").max(1200, "建议内容先控制在 1200 个字符以内。").optional(),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).optional(),
-  sheetId: z.enum(v2SheetIdValues).optional()
-});
-
-export const saveSuggestionSchema = z.object({
-  visibility: z.enum(v2MemoryVisibilityValues).default("private")
-});
-
-export const runWeeklyOrganizationJobSchema = z.object({
-  authorizedPrivateMemoryIds: z.array(z.string().trim().min(1)).max(5).default([]),
-  useAi: z.boolean().default(true),
-  batchMode: z.enum(["normal", "more"]).default("normal")
-});
-
-export const updateSummaryPreferenceSchema = z.object({
-  cadence: z.enum(["weekly", "manual"]).optional(),
-  paused: z.boolean().optional()
-});
-
-export const createProposalSchema = z.object({
-  kind: z.enum(v2ProposalKindValues),
-  title: z.string().trim().min(1, "请输入提案标题。").max(80, "标题先控制在 80 个字符以内。"),
-  note: z.string().trim().max(600, "说明先控制在 600 个字符以内。").optional()
-});
-
-export const createReminderSchema = z.object({
-  title: z.string().trim().min(1, "请输入提醒标题。").max(80, "提醒标题先控制在 80 个字符以内。"),
-  note: z.string().trim().max(300, "提醒说明先控制在 300 个字符以内。").optional(),
-  remindAt: z.string().trim().min(1, "请选择提醒时间。"),
-  sourceMemoryId: z.string().trim().min(1).optional()
-});
-
-export const updateReminderSchema = z.object({
-  status: z.literal("dismissed")
-});
-
-export const updateProposalStatusSchema = z.object({
-  status: z.enum(v2ProposalTerminalStatusValues)
-});
-
-export const inspirationLocationSchema = z.object({
-  city: z.string().trim().min(1).max(40),
-  district: z.string().trim().min(1).max(40).optional(),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180)
-});
-
-export const runTodayInspirationJobSchema = z.object({
-  batchMode: z.enum(["normal", "more"]).default("normal"),
-  providerMode: z.enum(["localRule", "online"]).default("localRule"),
-  location: inspirationLocationSchema.optional(),
-  timeZone: z.string().trim().max(80).optional(),
-  avoidTitles: z.array(z.string().trim().max(80)).max(12).optional(),
-  city: z.string().trim().max(40, "城市名先控制在 40 个字符以内。").optional(),
-  preference: z.string().trim().max(120, "偏好描述先控制在 120 个字符以内。").optional()
-});
-
-export const acceptTodayInspirationSchema = z.object({
-  kind: z.enum(v2ProposalKindValues),
-  title: z.string().trim().min(1, "请输入提案标题。").max(80, "标题先控制在 80 个字符以内。"),
-  note: z.string().trim().max(600, "说明先控制在 600 个字符以内。").optional(),
-  footprintPlan: z
-    .object({
-      name: z.string().trim().min(1, "请输入待探索区域名称。").max(80, "区域名称先控制在 80 个字符以内。"),
-      note: z.string().trim().max(500, "区域备注先控制在 500 个字符以内。").optional(),
-      center: z.object({
-        lat: z.number().min(-90).max(90),
-        lng: z.number().min(-180).max(180),
-        coordinateSystem: z.enum(v3FootprintCoordinateSystemValues).default("wgs84")
-      }),
-      radiusMeters: z.number().int().min(50).max(3000).default(300),
-      confirmShared: z.literal(true)
-    })
-    .optional()
-});
-
-export const saveTodayInspirationSchema = z.object({
-  visibility: z.enum(v2MemoryVisibilityValues).default("private"),
-  title: z.string().trim().min(1, "请输入卡片标题。").max(80, "标题先控制在 80 个字符以内。"),
-  content: z.string().trim().min(1, "请输入卡片内容。").max(1200, "卡片内容先控制在 1200 个字符以内。"),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).default(["今日灵感"]),
-  sheetId: z.enum(v2SheetIdValues).optional(),
-  confirmShared: z.boolean().default(false)
-});
-
-export const updateFootprintModeSchema = z.object({
-  mode: z.enum(v3FootprintModeValues),
-  note: z.string().trim().max(240, "说明先控制在 240 个字符以内。").optional(),
-  confirmRealtime: z.boolean().default(false)
-});
-
-export const updateFootprintLocationSchema = z.object({
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-  accuracyMeters: z.number().min(0).max(100000),
-  coordinateSystem: z.enum(["wgs84", "bd09"]).default("wgs84")
-});
-
-export const updateFootprintAreaVisitNoteSchema = z.object({
-  content: z.string().trim().max(2000, "游玩备注先控制在 2000 个字符以内。")
-});
-
-function isExternalHttpUrl(value: string): boolean {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-const externalHttpUrlSchema = z.string().trim().url().refine(isExternalHttpUrl, "地点详情链接必须使用 HTTP 或 HTTPS。");
-
-export const saveFootprintFavoriteSchema = z.object({
-  wishlistPriority: z.enum(footprintWishlistPriorities).optional(),
-  placeId: z.string().trim().min(1).max(160),
-  name: z.string().trim().min(1).max(120),
-  address: z.string().trim().max(500),
-  city: z.string().trim().max(80),
-  category: z.string().trim().max(80).optional(),
-  phoneNumber: z.string().trim().max(80).optional(),
-  detailUrl: externalHttpUrlSchema.max(1000).optional(),
-  representativeImageUrl: externalHttpUrlSchema.max(2000).optional(),
-  center: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    coordinateSystem: z.enum(v3FootprintCoordinateSystemValues)
-  })
-});
-
-export const createFootprintAreaSchema = z.object({
-  visibility: z.enum(v2MemoryVisibilityValues).default("private"),
-  name: z.string().trim().min(1, "请输入区域名称。").max(80, "区域名称先控制在 80 个字符以内。"),
-  address: z.string().trim().max(500).optional(),
-  city: z.string().trim().max(80).optional(),
-  note: z.string().trim().max(500, "区域备注先控制在 500 个字符以内。").optional(),
-  description: z.string().trim().max(1000, "地点简介先控制在 1000 个字符以内。").optional(),
-  category: z.string().trim().max(80, "地点类别先控制在 80 个字符以内。").optional(),
-  phoneNumber: z.string().trim().max(80).optional(),
-  detailUrl: externalHttpUrlSchema.max(1000).optional(),
-  representativeImageUrl: externalHttpUrlSchema.max(2000).optional(),
-  placeId: z.string().trim().min(1).max(160).optional(),
-  coverMediaAssetId: z.string().trim().min(1).optional(),
-  center: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    coordinateSystem: z.enum(v3FootprintCoordinateSystemValues).default("wgs84")
-  }),
-  radiusMeters: z.number().int().min(50).max(3000).default(300),
-  source: z.enum(v3FootprintAreaSourceValues).default("manual"),
-  relatedRecordId: z.string().trim().min(1).optional(),
-  relatedMemoryCardId: z.string().trim().min(1).optional(),
-  relatedProposalId: z.string().trim().min(1).optional(),
-  confirmShared: z.boolean().default(false)
-});
-
-const footprintVisitFieldsSchema = z.object({
-  visitedOn: z.iso.date(),
-  visitedTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
-  rating: z.number().min(0.5).max(5).multipleOf(0.5).optional(),
-  pricePerPerson: z.number().min(0).max(100_000).optional(),
-  highlights: z.string().trim().max(200).optional(),
-  category: z.string().trim().min(1).max(40).optional(),
-  subcategory: z.string().trim().min(1).max(40).optional(),
-  tags: z.array(z.string().trim().min(1).max(24)).max(8).transform((tags) => [...new Set(tags)]).optional(),
-  shopUrl: externalHttpUrlSchema.max(2000).optional(),
-  revisit: z.enum(footprintRevisitValues).optional(),
-  outingName: z.string().trim().min(1).max(60).optional()
-});
-
-export const updateFootprintVisitSchema = footprintVisitFieldsSchema.extend({
-  content: z.string().trim().max(2000).default(""),
-  mediaAssetIds: z.array(z.string().trim().min(1)).max(footprintVisitPhotoLimit).default([])
-});
-
-export const createFootprintVisitSchema = updateFootprintVisitSchema.extend({
-  id: z.uuid(),
-  destination: z.union([
-    z.object({ areaId: z.string().trim().min(1) }),
-    z.object({
-      place: createFootprintAreaSchema.pick({ name: true, address: true, city: true, category: true, center: true })
-        .extend({ placeId: z.string().trim().min(1).max(160) })
-    })
-  ]),
-  confirmShared: z.literal(true)
-});
-
-export const updateFootprintAreaCoverSchema = z.object({
-  mediaAssetId: z.string().trim().min(1).nullable(),
-  confirmShared: z.boolean().default(false)
-});
-
-export const sharePrivateFootprintAreaSchema = z.object({
-  confirmShared: z.literal(true)
-});
-
-export const lightPlannedFootprintAreaSchema = z.object({
-  note: z.string().trim().max(500, "区域备注先控制在 500 个字符以内。").optional(),
-  confirmLight: z.literal(true)
-});
-
-export const saveFootprintAreaAsMemorySchema = z.object({
-  visibility: z.enum(v2MemoryVisibilityValues),
-  title: z.string().trim().min(1, "请输入卡片标题。").max(80, "标题先控制在 80 个字符以内。"),
-  content: z.string().trim().min(1, "请输入卡片内容。").max(1200, "卡片内容先控制在 1200 个字符以内。"),
-  tags: z.array(z.string().trim().min(1).max(20)).max(8).default(["足迹"]),
-  sheetId: z.enum(v2SheetIdValues).optional(),
-  confirmShared: z.boolean().default(false)
-});
-
-export const saveFootprintAreaAsRecordSchema = z.object({
-  content: z.string().trim().min(1, "请输入共享记录内容。").max(4000, "共享记录太长了，先拆成几段。"),
-  confirmShared: z.literal(true)
-});
-
-export const updateFootprintAreaDeleteRequestSchema = z.object({
-  action: z.enum(["request", "withdraw", "approve"])
-});
-
-export const createMediaAssetSchema = z.object({
-  kind: z.enum(["image", "video", "audio", "link"]),
-  url: z.string().trim().url("请输入有效链接。").max(1000, "链接太长了。"),
-  title: z.string().trim().max(80, "标题先控制在 80 个字符以内。").optional()
-});
-
-export const uploadMediaAssetSchema = z.object({
-  kind: z.enum(["image", "video", "audio"]),
-  filename: z.string().trim().min(1, "请选择文件。").max(160, "文件名太长了。"),
-  mimeType: z.string().trim().min(1, "缺少文件类型。").max(120, "文件类型太长了。"),
-  dataBase64: z.string().trim().min(1, "文件内容为空。"),
-  title: z.string().trim().max(80, "标题先控制在 80 个字符以内。").optional()
-});
-
-const accountSchema = z.object({
-  id: z.string().trim().min(1),
-  displayName: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1)
-});
-
-const sessionSchema = z.object({
-  token: z.string().trim().min(1),
-  accountId: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1)
-});
-
-const memberSchema = z.object({
-  cat: z.enum(catVariants).optional(),
-  id: z.string().trim().min(1),
-  accountId: z.string().trim().min(1).optional(),
-  displayName: z.string().trim().min(1),
-  role: z.enum(["owner", "partner"]),
-  joinedAt: z.string().trim().min(1)
-});
-
-const partnerSpaceSchema = z.object({
-  id: z.string().trim().min(1),
-  name: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1),
-  members: z.array(memberSchema).max(2)
-});
-
-const invitationSchema = z.object({
-  id: z.string().trim().min(1),
-  code: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  createdBy: z.string().trim().min(1),
-  status: z.enum(["pending", "accepted"]),
-  createdAt: z.string().trim().min(1),
-  acceptedBy: z.string().trim().min(1).optional(),
-  acceptedAt: z.string().trim().min(1).optional()
-});
-
-const draftSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  authorId: z.string().trim().min(1),
-  content: z.string(),
-  mediaAssetIds: z.array(z.string().trim().min(1)),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const memoryCardSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  visibility: z.enum(v2MemoryVisibilityValues),
-  sourceDraftId: z.string().trim().min(1).optional(),
-  sourceRecordId: z.string().trim().min(1).optional(),
-  title: z.string(),
-  content: z.string(),
-  tags: z.array(z.string()),
-  sheetId: z.enum(v2SheetIdValues).optional(),
-  mediaAssetIds: z.array(z.string().trim().min(1)),
-  deleteRequestedBy: z.string().trim().min(1).optional(),
-  deleteRequestedAt: z.string().trim().min(1).optional(),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const sharedRecordSchema = z.object({
-  comments: z.array(z.object({
-    id: z.string(), recordId: z.string(), authorId: z.string(), authorLabel: z.string(),
-    content: z.string().trim().min(1).max(2000), createdAt: z.string()
-  })).optional(),
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  authorId: z.string().trim().min(1),
-  sourceDraftId: z.string().trim().min(1).optional(),
-  content: z.string(),
-  memoryCardIds: z.array(z.string().trim().min(1)),
-  mediaAssetIds: z.array(z.string().trim().min(1)),
-  visit: footprintVisitFieldsSchema.extend({
-    footprintAreaId: z.string().trim().min(1).optional(),
-    placeName: z.string().trim().min(1)
-  }).optional(),
-  createdAt: z.string().trim().min(1)
-});
-
-const organizationSuggestionSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  source: z.enum(v2SuggestionSourceValues),
-  status: z.enum(["pending", "ignored", "saved"]),
-  title: z.string(),
-  content: z.string(),
-  tags: z.array(z.string()),
-  sheetId: z.enum(v2SheetIdValues).optional(),
-  savedAsMemoryId: z.string().trim().min(1).optional(),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const organizationJobSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  source: z.literal("weekly"),
-  status: z.literal("completed"),
-  inputScope: z.enum(["sharedOnly", "sharedWithPrivateAuthorization"]),
-  engine: z.enum(["rule", "ai", "ruleFallback"]),
-  failureCode: z.string().trim().min(1).optional(),
-  failureMessage: z.string().trim().min(1).optional(),
-  authorizedPrivateMemoryIds: z.array(z.string().trim().min(1)),
-  generatedSuggestionIds: z.array(z.string().trim().min(1)),
-  createdAt: z.string().trim().min(1),
-  completedAt: z.string().trim().min(1)
-});
-
-const summaryPreferenceSchema = z.object({
-  spaceId: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  cadence: z.enum(["weekly", "manual"]),
-  paused: z.boolean(),
-  updatedAt: z.string().trim().min(1)
-});
-
-const gameProposalSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  kind: z.enum(v2ProposalKindValues),
-  status: z.enum([...v2ProposalStatusValues, ...legacyProposalStatusValues]).transform(normalizeProposalStatus),
-  title: z.string(),
-  note: z.string(),
-  createdBy: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1),
-  statusChangedBy: z.string().trim().min(1).optional(),
-  statusChangedAt: z.string().trim().min(1).optional()
-});
-
-const mediaAssetSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  kind: z.enum(["image", "video", "audio", "link"]),
-  url: z.string().trim().min(1),
-  title: z.string().optional(),
-  storage: z.enum(["url", "local"]).optional(),
-  filename: z.string().trim().min(1).optional(),
-  mimeType: z.string().trim().min(1).optional(),
-  size: z.number().int().nonnegative().optional(),
-  parentType: z.enum(["draft", "memory", "record", "footprint"]).optional(),
-  parentId: z.string().trim().min(1).optional(),
-  visibility: z.enum(v2MemoryVisibilityValues),
-  createdAt: z.string().trim().min(1)
-});
-
-const sharedCardNoticeSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  memoryCardId: z.string().trim().min(1),
-  createdBy: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1),
-  dismissedBy: z.array(z.string().trim().min(1)).default([])
-});
-
-const explicitReminderSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  title: z.string(),
-  note: z.string(),
-  remindAt: z.string().trim().min(1),
-  sourceMemoryId: z.string().trim().min(1).optional(),
-  status: z.enum(["active", "dismissed"]),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const todayInspirationSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  ownerId: z.string().trim().min(1),
-  status: z.enum(["candidate", "accepted", "dismissed", "saved"]),
-  title: z.string(),
-  content: z.string(),
-  reason: z.string(),
-  kindHint: z.enum(v2ProposalKindValues),
-  tags: z.array(z.string()),
-  source: z.enum(["localRule", "ai", "aiFallback"]),
-  sources: z.array(z.object({
-    title: z.string().trim().min(1).max(120),
-    url: externalHttpUrlSchema.max(2000)
-  })).max(2).optional(),
-  travelMinutes: z.number().int().positive().optional(),
-  place: z.object({
-    name: z.string().trim().min(1).max(120),
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    coordinateSystem: z.literal("bd09")
-  }).optional(),
-  linkedProposalId: z.string().trim().min(1).optional(),
-  savedAsMemoryId: z.string().trim().min(1).optional(),
-  generatedAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const footprintModeStateSchema = z.object({
-  spaceId: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  mode: z.enum(v3FootprintModeValues),
-  note: z.string(),
-  updatedAt: z.string().trim().min(1)
-});
-
-const footprintLocationStateSchema = z.object({
-  spaceId: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-  accuracyMeters: z.number().min(0).max(100000),
-  coordinateSystem: z.enum(["wgs84", "bd09"]),
-  updatedAt: z.string().trim().min(1)
-});
-
-const footprintAreaSchema = z.object({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  creatorId: z.string().trim().min(1),
-  visibility: z.enum(v2MemoryVisibilityValues),
-  name: z.string(),
-  address: z.string().optional(),
-  city: z.string().optional(),
-  note: z.string(),
-  description: z.string().optional(),
-  category: z.string().optional(),
-  phoneNumber: z.string().optional(),
-  detailUrl: externalHttpUrlSchema.optional(),
-  representativeImageUrl: externalHttpUrlSchema.optional(),
-  placeId: z.string().trim().min(1).max(160).optional(),
-  coverMediaAssetId: z.string().trim().min(1).optional(),
-  visitNotes: z.array(z.object({
-    memberId: z.string().trim().min(1),
-    content: z.string().max(2000),
-    updatedAt: z.string().trim().min(1)
-  })).default([]),
-  center: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    coordinateSystem: z.enum(v3FootprintCoordinateSystemValues).default("wgs84")
-  }),
-  radiusMeters: z.number().int().min(50).max(3000),
-  source: z.enum(v3FootprintAreaSourceValues),
-  relatedRecordId: z.string().trim().min(1).optional(),
-  relatedMemoryCardId: z.string().trim().min(1).optional(),
-  relatedProposalId: z.string().trim().min(1).optional(),
-  deleteRequestedBy: z.string().trim().min(1).optional(),
-  deleteRequestedAt: z.string().trim().min(1).optional(),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-const footprintFavoriteSchema = saveFootprintFavoriteSchema.extend({
-  id: z.string().trim().min(1),
-  spaceId: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  createdAt: z.string().trim().min(1),
-  updatedAt: z.string().trim().min(1)
-});
-
-export const v2StoreSnapshotSchema = z.object({
-  accounts: z.array(accountSchema).default([]),
-  sessions: z.array(sessionSchema).default([]),
-  spaces: z.array(partnerSpaceSchema),
-  invitations: z.array(invitationSchema),
-  drafts: z.array(draftSchema),
-  memories: z.array(memoryCardSchema),
-  records: z.array(sharedRecordSchema),
-  suggestions: z.array(organizationSuggestionSchema),
-  organizationJobs: z.array(organizationJobSchema),
-  summaryPreferences: z.array(summaryPreferenceSchema).default([]),
-  proposals: z.array(gameProposalSchema),
-  mediaAssets: z.array(mediaAssetSchema),
-  sharedCardNotices: z.array(sharedCardNoticeSchema).default([]),
-  reminders: z.array(explicitReminderSchema).default([]),
-  todayInspirations: z.array(todayInspirationSchema).default([]),
-  footprintModes: z.array(footprintModeStateSchema).default([]),
-  footprintLocations: z.array(footprintLocationStateSchema).default([]),
-  footprintAreas: z.array(footprintAreaSchema).default([]),
-  footprintFavorites: z.array(footprintFavoriteSchema).default([])
-});
-
-export const v2StoreBackupSchema = z.object({
-  version: z.literal(1),
-  exportedAt: z.string().trim().min(1),
-  snapshot: v2StoreSnapshotSchema
-});
-
-const importV2StoreBackupSchema = v2StoreBackupSchema.extend({
-  confirmReplace: z.literal(true)
-});
-
-export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValidationSummary {
-  const counts = getSnapshotCounts(snapshot);
-  const issues: string[] = [];
-  const spaceIds = new Set(snapshot.spaces.map((space) => space.id));
-  const accountIds = new Set(snapshot.accounts.map((account) => account.id));
-  const draftIds = new Set(snapshot.drafts.map((draft) => draft.id));
-  const memoryIds = new Set(snapshot.memories.map((memory) => memory.id));
-  const recordIds = new Set(snapshot.records.map((record) => record.id));
-  const suggestionIds = new Set(snapshot.suggestions.map((suggestion) => suggestion.id));
-  const mediaAssetIds = new Set(snapshot.mediaAssets.map((mediaAsset) => mediaAsset.id));
-  const proposalIds = new Set(snapshot.proposals.map((proposal) => proposal.id));
-  const memberIdsBySpace = new Map<string, Set<string>>();
-  const boundSpaceIdsByAccount = new Map<string, Set<string>>();
-
-  reportDuplicateIds("账号", snapshot.accounts.map((account) => account.id), issues);
-  reportDuplicateIds("session", snapshot.sessions.map((session) => session.token), issues);
-  reportDuplicateIds("伴侣空间", snapshot.spaces.map((space) => space.id), issues);
-  reportDuplicateIds("邀请码", snapshot.invitations.map((invitation) => invitation.code), issues);
-  reportDuplicateIds("草稿", snapshot.drafts.map((draft) => draft.id), issues);
-  reportDuplicateIds("记忆卡片", snapshot.memories.map((memory) => memory.id), issues);
-  reportDuplicateIds("共享记录", snapshot.records.map((record) => record.id), issues);
-  reportDuplicateIds("整理建议", snapshot.suggestions.map((suggestion) => suggestion.id), issues);
-  reportDuplicateIds("整理任务", snapshot.organizationJobs.map((job) => job.id), issues);
-  reportDuplicateIds("摘要偏好", snapshot.summaryPreferences.map((preference) => `${preference.spaceId}:${preference.memberId}`), issues);
-  reportDuplicateIds("游戏化提案", snapshot.proposals.map((proposal) => proposal.id), issues);
-  reportDuplicateIds("媒体素材", snapshot.mediaAssets.map((mediaAsset) => mediaAsset.id), issues);
-  reportDuplicateIds("共享卡片告知", snapshot.sharedCardNotices.map((notice) => notice.id), issues);
-  reportDuplicateIds("明确提醒", snapshot.reminders.map((reminder) => reminder.id), issues);
-  reportDuplicateIds("今日灵感", snapshot.todayInspirations.map((inspiration) => inspiration.id), issues);
-  reportDuplicateIds("足迹模式", snapshot.footprintModes.map((mode) => `${mode.spaceId}:${mode.memberId}`), issues);
-  reportDuplicateIds(
-    "足迹位置",
-    (snapshot.footprintLocations ?? []).map((location) => `${location.spaceId}:${location.memberId}`),
-    issues
-  );
-  reportDuplicateIds("足迹区域", snapshot.footprintAreas.map((area) => area.id), issues);
-  reportDuplicateIds("足迹收藏", (snapshot.footprintFavorites ?? []).map((favorite) => favorite.id), issues);
-  reportDuplicateIds(
-    "成员地点收藏",
-    (snapshot.footprintFavorites ?? []).map((favorite) => footprintFavoriteKey(favorite)),
-    issues
-  );
-
-  snapshot.spaces.forEach((space) => {
-    const memberIds = new Set(space.members.map((member) => member.id));
-    memberIdsBySpace.set(space.id, memberIds);
-    reportDuplicateIds(`空间 ${space.id} 的成员`, space.members.map((member) => member.id), issues);
-    space.members.forEach((member) => {
-      if (member.accountId && !accountIds.has(member.accountId)) {
-        issues.push(`空间 ${space.id} 的成员 ${member.id} 绑定了不存在的账号。`);
-      }
-      if (member.accountId) {
-        const boundSpaceIds = boundSpaceIdsByAccount.get(member.accountId) ?? new Set<string>();
-        boundSpaceIds.add(space.id);
-        boundSpaceIdsByAccount.set(member.accountId, boundSpaceIds);
-      }
-    });
-  });
-
-  boundSpaceIdsByAccount.forEach((boundSpaceIds, accountId) => {
-    if (boundSpaceIds.size > 1) {
-      issues.push(`账号 ${accountId} 同时绑定了多个 active 伴侣空间。`);
-    }
-  });
-
-  snapshot.sessions.forEach((session) => {
-    if (!accountIds.has(session.accountId)) {
-      issues.push(`session ${session.token} 指向不存在的账号。`);
-    }
-  });
-
-  snapshot.invitations.forEach((invitation) => {
-    if (!spaceIds.has(invitation.spaceId)) {
-      issues.push(`邀请码 ${invitation.code} 指向不存在的伴侣空间。`);
-      return;
-    }
-    if (!isMemberInSpace(memberIdsBySpace, invitation.spaceId, invitation.createdBy)) {
-      issues.push(`邀请码 ${invitation.code} 的创建者不在对应伴侣空间中。`);
-    }
-    if (invitation.acceptedBy && !isMemberInSpace(memberIdsBySpace, invitation.spaceId, invitation.acceptedBy)) {
-      issues.push(`邀请码 ${invitation.code} 的接受者不在对应伴侣空间中。`);
-    }
-  });
-
-  snapshot.drafts.forEach((draft) => {
-    requireSpaceAndMember("草稿", draft.id, draft.spaceId, draft.authorId, memberIdsBySpace, spaceIds, issues);
-    draft.mediaAssetIds.forEach((mediaAssetId) => {
-      const mediaAsset = snapshot.mediaAssets.find((item) => item.id === mediaAssetId);
-      if (!mediaAsset) {
-        issues.push(`草稿 ${draft.id} 引用了不存在的媒体素材。`);
-      } else if (
-        mediaAsset.spaceId !== draft.spaceId ||
-        mediaAsset.ownerId !== draft.authorId ||
-        mediaAsset.visibility !== "private" ||
-        mediaAsset.parentType !== "draft" ||
-        mediaAsset.parentId !== draft.id
-      ) {
-        issues.push(`草稿 ${draft.id} 引用的媒体素材不是同一空间内附加到该草稿且属于作者的私密素材。`);
-      }
-    });
-  });
-
-  snapshot.memories.forEach((memory) => {
-    requireSpaceAndMember("记忆卡片", memory.id, memory.spaceId, memory.ownerId, memberIdsBySpace, spaceIds, issues);
-    const sourceDraft = memory.sourceDraftId
-      ? snapshot.drafts.find((draft) => draft.id === memory.sourceDraftId)
-      : undefined;
-    if (sourceDraft && (sourceDraft.spaceId !== memory.spaceId || sourceDraft.authorId !== memory.ownerId)) {
-      issues.push(`记忆卡片 ${memory.id} 指向的来源草稿不是同一空间内属于卡片创建者的私密草稿。`);
-    }
-    const sourceRecord = memory.sourceRecordId
-      ? snapshot.records.find((record) => record.id === memory.sourceRecordId)
-      : undefined;
-    if (memory.sourceRecordId && !sourceRecord) {
-      issues.push(`记忆卡片 ${memory.id} 指向不存在的来源记录。`);
-    } else if (sourceRecord && sourceRecord.spaceId !== memory.spaceId) {
-      issues.push(`记忆卡片 ${memory.id} 指向的来源记录不在同一伴侣空间中。`);
-    }
-    if (memory.deleteRequestedBy && !isMemberInSpace(memberIdsBySpace, memory.spaceId, memory.deleteRequestedBy)) {
-      issues.push(`记忆卡片 ${memory.id} 的删除请求发起人不在对应伴侣空间中。`);
-    }
-    if ((memory.deleteRequestedBy || memory.deleteRequestedAt) && memory.visibility !== "shared") {
-      issues.push(`记忆卡片 ${memory.id} 是私密卡片，不能携带共享删除请求状态。`);
-    }
-    if (memory.deleteRequestedAt && !memory.deleteRequestedBy) {
-      issues.push(`记忆卡片 ${memory.id} 存在删除请求时间但缺少删除请求发起人。`);
-    }
-    memory.mediaAssetIds.forEach((mediaAssetId) => {
-      const mediaAsset = snapshot.mediaAssets.find((item) => item.id === mediaAssetId);
-      if (!mediaAsset) {
-        issues.push(`记忆卡片 ${memory.id} 引用了不存在的媒体素材。`);
-      } else if (
-        mediaAsset.spaceId !== memory.spaceId ||
-        mediaAsset.visibility !== memory.visibility ||
-        mediaAsset.parentType !== "memory" ||
-        mediaAsset.parentId !== memory.id
-      ) {
-        issues.push(`记忆卡片 ${memory.id} 引用的媒体素材不是同一空间内附加到该卡片且可见性一致的素材。`);
-      }
-    });
-  });
-
-  snapshot.records.forEach((record) => {
-    requireSpaceAndMember("共享记录", record.id, record.spaceId, record.authorId, memberIdsBySpace, spaceIds, issues);
-    if (record.visit?.footprintAreaId) {
-      const area = snapshot.footprintAreas.find((item) => item.id === record.visit?.footprintAreaId);
-      if (!area || area.spaceId !== record.spaceId || area.visibility !== "shared") {
-        issues.push(`到访记录 ${record.id} 必须关联同一空间的共享地点。`);
-      }
-    }
-    record.memoryCardIds.forEach((memoryId) => {
-      const memory = snapshot.memories.find((item) => item.id === memoryId);
-      if (!memory) {
-        issues.push(`共享记录 ${record.id} 引用了不存在的记忆卡片。`);
-      } else if (memory.spaceId !== record.spaceId || memory.visibility !== "shared") {
-        issues.push(`共享记录 ${record.id} 引用的记忆卡片不是同一空间内的共享卡片。`);
-      }
-    });
-    record.mediaAssetIds.forEach((mediaAssetId) => {
-      const mediaAsset = snapshot.mediaAssets.find((item) => item.id === mediaAssetId);
-      if (!mediaAsset) {
-        issues.push(`共享记录 ${record.id} 引用了不存在的媒体素材。`);
-      } else if (
-        mediaAsset.spaceId !== record.spaceId ||
-        mediaAsset.visibility !== "shared" ||
-        mediaAsset.parentType !== "record" ||
-        mediaAsset.parentId !== record.id
-      ) {
-        issues.push(`共享记录 ${record.id} 引用的媒体素材不是同一空间内附加到该记录的共享素材。`);
-      }
-    });
-  });
-
-  snapshot.suggestions.forEach((suggestion) => {
-    requireSpaceAndMember("整理建议", suggestion.id, suggestion.spaceId, suggestion.ownerId, memberIdsBySpace, spaceIds, issues);
-    const savedMemory = suggestion.savedAsMemoryId
-      ? snapshot.memories.find((memory) => memory.id === suggestion.savedAsMemoryId)
-      : undefined;
-    if (suggestion.savedAsMemoryId && !savedMemory) {
-      issues.push(`整理建议 ${suggestion.id} 指向不存在的已保存记忆卡片。`);
-    } else if (savedMemory && (savedMemory.spaceId !== suggestion.spaceId || savedMemory.ownerId !== suggestion.ownerId)) {
-      issues.push(`整理建议 ${suggestion.id} 指向的已保存记忆卡片不是同一空间内属于建议创建者的卡片。`);
-    }
-  });
-
-  snapshot.organizationJobs.forEach((job) => {
-    requireSpaceAndMember("整理任务", job.id, job.spaceId, job.ownerId, memberIdsBySpace, spaceIds, issues);
-    job.authorizedPrivateMemoryIds.forEach((memoryId) => {
-      const memory = snapshot.memories.find((item) => item.id === memoryId);
-      if (!memory) {
-        issues.push(`整理任务 ${job.id} 授权了不存在的私密卡片。`);
-      } else if (memory.spaceId !== job.spaceId || memory.ownerId !== job.ownerId || memory.visibility !== "private") {
-        issues.push(`整理任务 ${job.id} 授权的私密卡片不是同一空间内属于任务创建者的私密卡片。`);
-      }
-    });
-    job.generatedSuggestionIds.forEach((suggestionId) => {
-      const suggestion = snapshot.suggestions.find((item) => item.id === suggestionId);
-      if (!suggestion) {
-        issues.push(`整理任务 ${job.id} 指向不存在的整理建议。`);
-      } else if (suggestion.spaceId !== job.spaceId || suggestion.ownerId !== job.ownerId) {
-        issues.push(`整理任务 ${job.id} 指向的整理建议不是同一空间内属于任务创建者的个人建议。`);
-      }
-    });
-  });
-
-  snapshot.summaryPreferences.forEach((preference) => {
-    requireSpaceAndMember("摘要偏好", `${preference.spaceId}:${preference.memberId}`, preference.spaceId, preference.memberId, memberIdsBySpace, spaceIds, issues);
-  });
-
-  snapshot.proposals.forEach((proposal) => {
-    requireSpaceAndMember("游戏化提案", proposal.id, proposal.spaceId, proposal.createdBy, memberIdsBySpace, spaceIds, issues);
-    if (proposal.statusChangedBy && !isMemberInSpace(memberIdsBySpace, proposal.spaceId, proposal.statusChangedBy)) {
-      issues.push(`游戏化提案 ${proposal.id} 的最近操作人不在对应伴侣空间中。`);
-    }
-  });
-
-  snapshot.mediaAssets.forEach((mediaAsset) => {
-    requireSpaceAndMember("媒体素材", mediaAsset.id, mediaAsset.spaceId, mediaAsset.ownerId, memberIdsBySpace, spaceIds, issues);
-    if (mediaAsset.parentType && !mediaAsset.parentId) {
-      issues.push(`媒体素材 ${mediaAsset.id} 缺少父内容 ID。`);
-      return;
-    }
-    if (mediaAsset.parentType === "draft" && mediaAsset.parentId) {
-      const draft = snapshot.drafts.find((item) => item.id === mediaAsset.parentId);
-      if (!draft) {
-        issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的草稿。`);
-      } else if (
-        draft.spaceId !== mediaAsset.spaceId ||
-        draft.authorId !== mediaAsset.ownerId ||
-        mediaAsset.visibility !== "private" ||
-        !draft.mediaAssetIds.includes(mediaAsset.id)
-      ) {
-        issues.push(`媒体素材 ${mediaAsset.id} 与父草稿的空间、作者、可见性或反向引用不一致。`);
-      }
-    }
-    if (mediaAsset.parentType === "memory" && mediaAsset.parentId) {
-      const memory = snapshot.memories.find((item) => item.id === mediaAsset.parentId);
-      if (!memory) {
-        issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的记忆卡片。`);
-      } else if (
-        memory.spaceId !== mediaAsset.spaceId ||
-        memory.ownerId !== mediaAsset.ownerId ||
-        memory.visibility !== mediaAsset.visibility ||
-        !memory.mediaAssetIds.includes(mediaAsset.id)
-      ) {
-        issues.push(`媒体素材 ${mediaAsset.id} 与父记忆卡片的空间、创建者、可见性或反向引用不一致。`);
-      }
-    }
-    if (mediaAsset.parentType === "record" && mediaAsset.parentId) {
-      const record = snapshot.records.find((item) => item.id === mediaAsset.parentId);
-      if (!record) {
-        issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的共享记录。`);
-      } else if (
-        record.spaceId !== mediaAsset.spaceId ||
-        record.authorId !== mediaAsset.ownerId ||
-        mediaAsset.visibility !== "shared" ||
-        !record.mediaAssetIds.includes(mediaAsset.id)
-      ) {
-        issues.push(`媒体素材 ${mediaAsset.id} 与父共享记录的空间、作者、可见性或反向引用不一致。`);
-      }
-    }
-    if (mediaAsset.parentType === "footprint" && mediaAsset.parentId) {
-      const area = snapshot.footprintAreas.find((item) => item.id === mediaAsset.parentId);
-      if (!area) {
-        issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的足迹区域。`);
-      } else if (
-        area.spaceId !== mediaAsset.spaceId ||
-        area.creatorId !== mediaAsset.ownerId ||
-        mediaAsset.kind !== "image" ||
-        mediaAsset.visibility !== area.visibility ||
-        area.coverMediaAssetId !== mediaAsset.id
-      ) {
-        issues.push(`媒体素材 ${mediaAsset.id} 与父足迹区域的空间、创建者、可见性或封面引用不一致。`);
-      }
-    }
-  });
-
-  snapshot.sharedCardNotices.forEach((notice) => {
-    requireSpaceAndMember("共享卡片告知", notice.id, notice.spaceId, notice.createdBy, memberIdsBySpace, spaceIds, issues);
-    reportDuplicateIds(`共享卡片告知 ${notice.id} 的关闭成员`, notice.dismissedBy, issues);
-    const memory = snapshot.memories.find((item) => item.id === notice.memoryCardId);
-    if (!memory) {
-      issues.push(`共享卡片告知 ${notice.id} 指向不存在的记忆卡片。`);
-    } else if (memory.spaceId !== notice.spaceId || memory.visibility !== "shared") {
-      issues.push(`共享卡片告知 ${notice.id} 指向的不是同一空间内的共享卡片。`);
-    } else if (memory.ownerId !== notice.createdBy) {
-      issues.push(`共享卡片告知 ${notice.id} 的创建者不是对应共享卡片的创建者。`);
-    }
-    notice.dismissedBy.forEach((memberId) => {
-      if (!isMemberInSpace(memberIdsBySpace, notice.spaceId, memberId)) {
-        issues.push(`共享卡片告知 ${notice.id} 的关闭成员不在对应伴侣空间中。`);
-      }
-    });
-  });
-
-  snapshot.reminders.forEach((reminder) => {
-    requireSpaceAndMember("明确提醒", reminder.id, reminder.spaceId, reminder.ownerId, memberIdsBySpace, spaceIds, issues);
-    const sourceMemory = reminder.sourceMemoryId
-      ? snapshot.memories.find((memory) => memory.id === reminder.sourceMemoryId)
-      : undefined;
-    if (reminder.sourceMemoryId && !sourceMemory) {
-      issues.push(`明确提醒 ${reminder.id} 指向不存在的记忆卡片。`);
-    } else if (sourceMemory && !isMemoryVisibleToMember(sourceMemory, reminder.spaceId, reminder.ownerId)) {
-      issues.push(`明确提醒 ${reminder.id} 指向的记忆卡片不在同一空间，或对提醒创建者不可见。`);
-    }
-  });
-
-  snapshot.todayInspirations.forEach((inspiration) => {
-    requireSpaceAndMember("今日灵感", inspiration.id, inspiration.spaceId, inspiration.ownerId, memberIdsBySpace, spaceIds, issues);
-    if (inspiration.linkedProposalId) {
-      const proposal = snapshot.proposals.find((item) => item.id === inspiration.linkedProposalId);
-      if (!proposal) {
-        issues.push(`今日灵感 ${inspiration.id} 指向不存在的游戏化提案。`);
-      } else if (proposal.spaceId !== inspiration.spaceId || proposal.createdBy !== inspiration.ownerId) {
-        issues.push(`今日灵感 ${inspiration.id} 指向的游戏化提案不是同一空间内由灵感 owner 创建。`);
-      }
-    }
-    if (inspiration.savedAsMemoryId) {
-      const memory = snapshot.memories.find((item) => item.id === inspiration.savedAsMemoryId);
-      if (!memory) {
-        issues.push(`今日灵感 ${inspiration.id} 指向不存在的已保存记忆卡片。`);
-      } else if (memory.spaceId !== inspiration.spaceId || memory.ownerId !== inspiration.ownerId) {
-        issues.push(`今日灵感 ${inspiration.id} 指向的记忆卡片不是同一空间内属于灵感 owner 的卡片。`);
-      }
-    }
-    if (inspiration.status === "accepted" && !inspiration.linkedProposalId) {
-      issues.push(`今日灵感 ${inspiration.id} 已接下但缺少关联提案。`);
-    }
-    if (inspiration.status === "saved" && !inspiration.savedAsMemoryId) {
-      issues.push(`今日灵感 ${inspiration.id} 已存入记忆但缺少关联记忆卡片。`);
-    }
-  });
-
-  snapshot.footprintModes.forEach((mode) => {
-    requireSpaceAndMember("足迹模式", `${mode.spaceId}:${mode.memberId}`, mode.spaceId, mode.memberId, memberIdsBySpace, spaceIds, issues);
-  });
-
-  (snapshot.footprintLocations ?? []).forEach((location) => {
-    requireSpaceAndMember("足迹位置", `${location.spaceId}:${location.memberId}`, location.spaceId, location.memberId, memberIdsBySpace, spaceIds, issues);
-    const mode = snapshot.footprintModes.find(
-      (item) => item.spaceId === location.spaceId && item.memberId === location.memberId
-    );
-    if (mode?.mode !== "realtime") {
-      issues.push(`足迹位置 ${location.spaceId}:${location.memberId} 没有对应的实时共享模式。`);
-    }
-  });
-
-  snapshot.footprintAreas.forEach((area) => {
-    requireSpaceAndMember("足迹区域", area.id, area.spaceId, area.creatorId, memberIdsBySpace, spaceIds, issues);
-    const visitNotes = area.visitNotes ?? [];
-    reportDuplicateIds(`足迹区域 ${area.id} 的游玩备注成员`, visitNotes.map((visitNote) => visitNote.memberId), issues);
-    visitNotes.forEach((visitNote) => {
-      if (!isMemberInSpace(memberIdsBySpace, area.spaceId, visitNote.memberId)) {
-        issues.push(`足迹区域 ${area.id} 的游玩备注作者不在对应伴侣空间中。`);
-      }
-      if (area.visibility === "private" && visitNote.memberId !== area.creatorId) {
-        issues.push(`私密足迹区域 ${area.id} 不能包含其他成员的游玩备注。`);
-      }
-    });
-    if (area.coverMediaAssetId) {
-      const cover = snapshot.mediaAssets.find((mediaAsset) => mediaAsset.id === area.coverMediaAssetId);
-      if (!cover) {
-        issues.push(`足迹区域 ${area.id} 的封面图片不存在。`);
-      } else if (
-        cover.spaceId !== area.spaceId ||
-        cover.ownerId !== area.creatorId ||
-        cover.kind !== "image" ||
-        cover.visibility !== area.visibility ||
-        cover.parentType !== "footprint" ||
-        cover.parentId !== area.id
-      ) {
-        issues.push(`足迹区域 ${area.id} 的封面图片与空间、创建者、可见性或附加关系不一致。`);
-      }
-    }
-    if (area.relatedRecordId) {
-      const record = snapshot.records.find((item) => item.id === area.relatedRecordId);
-      if (!record) {
-        issues.push(`足迹区域 ${area.id} 关联了不存在的共享记录。`);
-      } else if (record.spaceId !== area.spaceId) {
-        issues.push(`足迹区域 ${area.id} 关联的共享记录不在同一伴侣空间中。`);
-      }
-    }
-    if (area.relatedMemoryCardId) {
-      const memory = snapshot.memories.find((item) => item.id === area.relatedMemoryCardId);
-      if (!memory) {
-        issues.push(`足迹区域 ${area.id} 关联了不存在的记忆卡片。`);
-      } else if (memory.spaceId !== area.spaceId || (area.visibility === "shared" && memory.visibility !== "shared")) {
-        issues.push(`足迹区域 ${area.id} 关联的记忆卡片不在同一空间，或共享足迹关联了私密卡片。`);
-      } else if (area.visibility === "private" && memory.visibility === "private" && memory.ownerId !== area.creatorId) {
-        issues.push(`足迹区域 ${area.id} 关联的私密记忆卡片不属于地点创建者。`);
-      }
-    }
-    if (area.relatedProposalId && !proposalIds.has(area.relatedProposalId)) {
-      issues.push(`足迹区域 ${area.id} 关联了不存在的游戏化提案。`);
-    }
-    if (area.relatedProposalId) {
-      const proposal = snapshot.proposals.find((item) => item.id === area.relatedProposalId);
-      if (proposal && proposal.spaceId !== area.spaceId) {
-        issues.push(`足迹区域 ${area.id} 关联的游戏化提案不在同一伴侣空间中。`);
-      }
-    }
-    if (area.deleteRequestedBy && !isMemberInSpace(memberIdsBySpace, area.spaceId, area.deleteRequestedBy)) {
-      issues.push(`足迹区域 ${area.id} 的删除请求发起人不在对应伴侣空间中。`);
-    }
-    if ((area.deleteRequestedBy || area.deleteRequestedAt) && area.visibility !== "shared") {
-      issues.push(`足迹区域 ${area.id} 是私密地点，不能携带共享删除请求状态。`);
-    }
-    if (area.deleteRequestedBy && !area.deleteRequestedAt) {
-      issues.push(`足迹区域 ${area.id} 存在删除请求发起人但缺少删除请求时间。`);
-    }
-    if (area.deleteRequestedAt && !area.deleteRequestedBy) {
-      issues.push(`足迹区域 ${area.id} 存在删除请求时间但缺少删除请求发起人。`);
-    }
-  });
-
-  (snapshot.footprintFavorites ?? []).forEach((favorite) => {
-    requireSpaceAndMember("足迹收藏", favorite.id, favorite.spaceId, favorite.memberId, memberIdsBySpace, spaceIds, issues);
-  });
-
-  return { counts, issues };
-}
-
-function getSnapshotCounts(snapshot: V2StoreSnapshot): V2StoreSnapshotCounts {
-  return {
-    accounts: snapshot.accounts.length,
-    sessions: snapshot.sessions.length,
-    spaces: snapshot.spaces.length,
-    invitations: snapshot.invitations.length,
-    drafts: snapshot.drafts.length,
-    memories: snapshot.memories.length,
-    records: snapshot.records.length,
-    suggestions: snapshot.suggestions.length,
-    organizationJobs: snapshot.organizationJobs.length,
-    summaryPreferences: snapshot.summaryPreferences.length,
-    proposals: snapshot.proposals.length,
-    mediaAssets: snapshot.mediaAssets.length,
-    sharedCardNotices: snapshot.sharedCardNotices.length,
-    reminders: snapshot.reminders.length,
-    todayInspirations: snapshot.todayInspirations.length,
-    footprintModes: snapshot.footprintModes.length,
-    footprintLocations: snapshot.footprintLocations?.length ?? 0,
-    footprintAreas: snapshot.footprintAreas.length,
-    footprintFavorites: snapshot.footprintFavorites?.length ?? 0
-  };
-}
-
-function reportDuplicateIds(label: string, ids: string[], issues: string[]) {
-  const seen = new Set<string>();
-  ids.forEach((id) => {
-    if (seen.has(id)) {
-      issues.push(`${label} 存在重复 ID：${id}`);
-      return;
-    }
-    seen.add(id);
-  });
-}
-
-function isMemberInSpace(memberIdsBySpace: Map<string, Set<string>>, spaceId: string, memberId: string) {
-  return memberIdsBySpace.get(spaceId)?.has(memberId) ?? false;
-}
-
-function requireSpaceAndMember(
-  label: string,
-  id: string,
-  spaceId: string,
-  memberId: string,
-  memberIdsBySpace: Map<string, Set<string>>,
-  spaceIds: Set<string>,
-  issues: string[]
-) {
-  if (!spaceIds.has(spaceId)) {
-    issues.push(`${label} ${id} 指向不存在的伴侣空间。`);
-    return;
-  }
-  if (!isMemberInSpace(memberIdsBySpace, spaceId, memberId)) {
-    issues.push(`${label} ${id} 的成员不在对应伴侣空间中。`);
-  }
-}
-
-function isMemoryVisibleToMember(memory: V2MemoryCard, spaceId: string, memberId: string) {
-  return memory.spaceId === spaceId && (memory.visibility === "shared" || memory.ownerId === memberId);
 }
 
 const WEEK_IN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -3860,8 +2824,4 @@ function cloneFootprintFavorite(favorite: V3FootprintFavorite): V3FootprintFavor
 
 function footprintLocationKey(spaceId: string, memberId: string): string {
   return `${spaceId}:${memberId}`;
-}
-
-export function footprintFavoriteKey({ spaceId, memberId, placeId, wishlistPriority }: Pick<V3FootprintFavorite, "spaceId" | "memberId" | "placeId" | "wishlistPriority">): string {
-  return JSON.stringify([spaceId, wishlistPriority ? null : memberId, placeId]);
 }

@@ -1,5 +1,5 @@
 import { lookupAmapPoint } from "../../services/amapClient";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { LocateFixed } from "lucide-react";
 import L, { type LatLngExpression, type Map as LeafletMap } from "leaflet";
 import type { FootprintCatVariant, V3FootprintLocationState } from "../../../shared/partnerSpaceContracts";
@@ -9,7 +9,7 @@ import { PlaceSearch } from "./PlaceSearch";
 import type { MapTarget } from "./MapViewport";
 import {
   buildFootprintMapFitPadding, buildFootprintMapParticipants, resolveFootprintMapMaxComfortZoom,
-  type FootprintCoordinateSystem, type FootprintMapCenter
+  type FootprintMapCenter
 } from "../../services/footprintMapProvider";
 import {
   convertPointsToBaidu,
@@ -25,21 +25,9 @@ import {
   type FootprintPlace
 } from "../../services/baiduMapSdk";
 import { lookupOsmPlaceAtPoint } from "../../services/osmMapService";
+import { layoutPlaceMarkers, PlaceMarkerList, type FootprintMapPlaceMarker } from "./PlaceMarkers";
 
-export type FootprintMapPlaceMarker = {
-  id: string;
-  placeId?: string;
-  litTargetId?: string;
-  favoriteTargetId?: string;
-  name: string;
-  lat: number;
-  lng: number;
-  coordinateSystem: FootprintCoordinateSystem;
-  representativeImageUrl?: string;
-  isLit: boolean;
-  isFavorite: boolean;
-  isPlanned: boolean;
-};
+export type { FootprintMapPlaceMarker } from "./PlaceMarkers";
 
 export function IllustratedFootprintCat({ variant }: { variant: FootprintCatVariant }) {
   const isCalico = variant === "calico";
@@ -180,15 +168,50 @@ type FootprintInteractiveMapProps = {
 
 export function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
   const { provider: footprintMapProvider, apiKey: footprintMapApiKey } = useMapService();
-  if (footprintMapProvider === "baidu") {
-    return <FootprintBaiduMap {...props} apiKey={footprintMapApiKey} />;
-  }
-
-  return <FootprintLeafletMap {...props} />;
+  const [groupIds, setGroupIds] = useState<Set<string> | null>(null);
+  const { savedPlaces, onSelectSavedPlace } = props;
+  const group = groupIds ? savedPlaces.filter(place => groupIds.has(place.id) && (place.isLit || place.isFavorite)) : [];
+  const showGroup = (places: FootprintMapPlaceMarker[]) => setGroupIds(new Set(places.map(place => place.id)));
+  return (
+    <>
+      {footprintMapProvider === "baidu"
+        ? <FootprintBaiduMap {...props} apiKey={footprintMapApiKey} showGroup={showGroup} />
+        : <FootprintLeafletMap {...props} showGroup={showGroup} />}
+      {group.length > 0 && (
+        <PlaceMarkerList places={group} onSelect={onSelectSavedPlace} onClose={() => setGroupIds(null)} />
+      )}
+      <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
+        {savedPlaces.map(place => {
+          const source = place.id.startsWith("server:") ? "服务端" : "";
+          const status = place.isLit ? "已点亮" : "待探索";
+          return (
+            <Fragment key={place.id}>
+              {(place.isLit || place.isPlanned) && (
+                <button type="button" aria-label={source + status + "地图标记"}
+                  onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}>
+                  {source}{status}：{place.name}
+                </button>
+              )}
+              {place.isFavorite && (
+                <button type="button" aria-label="收藏地图标记"
+                  onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}>
+                  收藏地点：{place.name}
+                </button>
+              )}
+            </Fragment>
+          );
+        })}
+      </div>
+    </>
+  );
 }
 
+type MapCanvasProps = FootprintInteractiveMapProps & {
+  showGroup: (places: FootprintMapPlaceMarker[]) => void;
+};
+
 function FootprintBaiduMap({
-  target, expanded,
+  target, expanded, showGroup,
   apiKey,
   mapCenter,
   partnerLocation,
@@ -202,7 +225,7 @@ function FootprintBaiduMap({
   selfCatLabel,
   partnerCatLabel,
   onSelectSavedPlace
-}: FootprintInteractiveMapProps & { apiKey: string }) {
+}: MapCanvasProps & { apiKey: string }) {
   const { mapStyleConfig, amapUser, searchPending } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
@@ -210,9 +233,8 @@ function FootprintBaiduMap({
   const geolocationControlRef = useRef<BaiduGeolocationControl | null>(null);
   const userHasMovedMapRef = useRef(false);
   const accuracyCircleRef = useRef<unknown>(null);
-  const savedPlaceOverlaysRef = useRef<unknown[]>([]);
-  const savedPlaceSelectionRef = useRef(onSelectSavedPlace);
-  savedPlaceSelectionRef.current = onSelectSavedPlace;
+  const selectSaved = useEffectEvent(onSelectSavedPlace);
+  const openGroup = useEffectEvent(showGroup);
   const [api, setApi] = useState<BaiduMapApi | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
@@ -308,7 +330,6 @@ function FootprintBaiduMap({
       geolocationControlRef.current = null;
       if (locationTimeoutRef.current !== null) window.clearTimeout(locationTimeoutRef.current);
       accuracyCircleRef.current = null;
-      savedPlaceOverlaysRef.current = [];
     };
   }, [api]);
 
@@ -379,60 +400,62 @@ function FootprintBaiduMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!api || !map || savedPlaces.length === 0) return;
-    let isCancelled = false;
-    const points = savedPlaces.map((place) => ({
-      lat: place.lat,
-      lng: place.lng,
-      coordinateSystem: place.coordinateSystem
-    }));
-
-    void convertPointsToBaidu(api, points)
-      .then((converted) => {
-        if (isCancelled) return;
-        converted.forEach((point, index) => {
-          const place = savedPlaces[index];
-          const markerStates = [
-            ...(place.isLit ? [{ glyph: "👣", favorite: false, targetId: place.litTargetId ?? place.id, offset: -15 }] : []),
-            ...(place.isFavorite ? [{ glyph: "★", favorite: true, targetId: place.favoriteTargetId ?? place.id, offset: place.isLit ? 15 : -15 }] : [])
-          ];
-          markerStates.forEach((state) => {
-            const marker = new api.Label(state.glyph, toBaiduPoint(api, point), {
-              offset: new api.Size(state.offset, -16)
-            });
-            marker.__footprintPlaceId = state.targetId;
-            marker.addEventListener("click", () => {
-              if (marker.__footprintPlaceId) savedPlaceSelectionRef.current(marker.__footprintPlaceId);
-            });
+    const viewport = mapElementRef.current;
+    if (!api || !map || !viewport || savedPlaces.length === 0) return;
+    let cancelled = false;
+    let overlays: unknown[] = [];
+    const events = ["zoomend", "moveend", "resize"];
+    let redraw: (() => void) | undefined;
+    void convertPointsToBaidu(api, savedPlaces)
+      .then(converted => {
+        if (cancelled) return;
+        const points = savedPlaces.map((place, index) => ({ place, point: toBaiduPoint(api, converted[index]) }));
+        redraw = () => {
+          const zoom = map.getZoom();
+          const maxZoom = Math.min(maxComfortZoom, map.getMapType?.().getMaxZoom() ?? maxComfortZoom);
+          const groups = layoutPlaceMarkers(points, point => map.pointToPixel(point), viewport, zoom, maxZoom, {
+            select: id => selectSaved(id),
+            list: items => openGroup(items),
+            zoomTo: (point, level) => {
+              userHasMovedMapRef.current = true;
+              map.centerAndZoom(point, level);
+            }
+          });
+          overlays.forEach(overlay => map.removeOverlay(overlay));
+          overlays = groups.map(({ point, size, html, activate }) => {
+            const marker = new api.Label(html, point, { offset: new api.Size(-size / 2, -size / 2) });
+            // 百度的标注和底图可能在同一轮事件中都收到点击。
+            let handling = false;
+            marker.__activateFootprint = () => {
+              if (handling) return;
+              handling = true;
+              queueMicrotask(() => { handling = false; });
+              activate();
+            };
+            marker.addEventListener("click", marker.__activateFootprint);
             marker.setStyle({
-              width: "30px",
-              height: "30px",
-              lineHeight: "30px",
-              border: `1px solid ${state.favorite ? "#c08d16" : "#315f67"}`,
-              borderRadius: "50%",
-              background: state.favorite ? "#ffe59a" : "#fffdf8",
-              color: state.favorite ? "#a97800" : "#315f67",
-              fontSize: state.favorite ? "20px" : "18px",
-              fontWeight: "700",
-              textAlign: "center",
-              boxShadow: "0 2px 7px rgba(31, 53, 49, .3)",
-              cursor: "pointer"
+              width: size + "px", height: size + "px",
+              background: "transparent", border: "none", padding: "0", cursor: "pointer"
             });
             map.addOverlay(marker);
-            savedPlaceOverlaysRef.current.push(marker);
+            return marker;
           });
-        });
+        };
+        redraw();
+        for (const event of events) map.addEventListener(event, redraw);
       })
       .catch(() => {
-        if (!isCancelled) setLoadError("已保存足迹的坐标转换失败，暂时无法显示地点标记。");
+        if (!cancelled) setLoadError("已保存足迹的坐标转换失败，暂时无法显示地点标记。");
       });
 
     return () => {
-      isCancelled = true;
-      savedPlaceOverlaysRef.current.forEach((overlay) => map.removeOverlay(overlay));
-      savedPlaceOverlaysRef.current = [];
+      cancelled = true;
+      if (redraw) {
+        for (const event of events) map.removeEventListener(event, redraw);
+      }
+      overlays.forEach(overlay => map.removeOverlay(overlay));
     };
-  }, [api, savedPlaces]);
+  }, [api, savedPlaces, maxComfortZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -440,11 +463,7 @@ function FootprintBaiduMap({
 
     const handleMapClick = (event: BaiduMapEvent) => {
       if (searchPending) return;
-      const savedPlaceId = event.overlay?.__footprintPlaceId;
-      if (savedPlaceId) {
-        savedPlaceSelectionRef.current(savedPlaceId);
-        return;
-      }
+      if (event.overlay?.__activateFootprint) return event.overlay.__activateFootprint();
 
       const sequence = ++searchSequenceRef.current;
       setIsPlaceSearchBusy(true);
@@ -574,7 +593,7 @@ function FootprintBaiduMap({
     text.textContent = target.name;
     const label = new api.Label(text.innerHTML, point, { offset: new api.Size(-28, -54) });
     label.setStyle({ background: "#fffaf4", color: "#9e422b", border: "2px solid #ad442d", borderRadius: "12px", padding: "6px 10px" });
-    label.addEventListener("click", () => savedPlaceSelectionRef.current(target.id));
+    label.addEventListener("click", () => selectSaved(target.id));
     map.addOverlay(label);
     return () => map.removeOverlay(label);
   }, [api, target]);
@@ -622,39 +641,6 @@ function FootprintBaiduMap({
         onLocate({ ...point, ...location });
       }} map={mapRef} api={api} picking={isPlaceSearchBusy} sequence={searchSequenceRef} onSelect={selectPlace} />
       {locationError && <div className="footprint-map-error footprint-location-error">{locationError}</div>}
-        <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
-          {savedPlaces.map((place) => (
-            <Fragment key={place.id}>
-              {place.isPlanned ? (
-              <button
-                type="button"
-                aria-label={place.id.startsWith("server:") ? "服务端待探索地图标记" : "待探索地图标记"}
-                onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-              >
-                {place.id.startsWith("server:") ? "服务端待探索" : "待探索"}：{place.name}
-              </button>
-            ) : null}
-            {place.isLit ? (
-              <button
-                type="button"
-                aria-label={place.id.startsWith("server:") ? "服务端已点亮地图标记" : "已点亮地图标记"}
-                onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-              >
-                {place.id.startsWith("server:") ? "服务端已点亮" : "已点亮"}：{place.name}
-              </button>
-            ) : null}
-            {place.isFavorite ? (
-              <button
-                type="button"
-                aria-label="收藏地图标记"
-                onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}
-              >
-                收藏地点：{place.name}
-              </button>
-            ) : null}
-            </Fragment>
-          ))}
-        </div>
       <button
         className="footprint-map-recenter"
         type="button"
@@ -694,7 +680,7 @@ function FootprintBaiduMap({
 }
 
 function FootprintLeafletMap({
-  target, expanded,
+  target, expanded, showGroup,
   mapCenter,
   partnerLocation,
   savedPlaces,
@@ -707,7 +693,7 @@ function FootprintLeafletMap({
   selfCatLabel,
   partnerCatLabel,
   onSelectSavedPlace
-}: FootprintInteractiveMapProps) {
+}: MapCanvasProps) {
   const { mapStyleConfig, amapUser, searchPending } = useMapService();
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const scaleBarRef = useRef<HTMLSpanElement | null>(null);
@@ -716,7 +702,6 @@ function FootprintLeafletMap({
   const accuracyCircleRef = useRef<L.Circle | null>(null);
   const pickedPinRef = useRef<L.Marker | null>(null);
   const userHasMovedMapRef = useRef(false);
-  const savedPlaceMarkersRef = useRef<L.Marker[]>([]);
   const onOpenPlaceRef = useRef(onOpenPlace);
   onOpenPlaceRef.current = onOpenPlace;
   const searchSequenceRef = useRef(0);
@@ -868,41 +853,47 @@ function FootprintLeafletMap({
     }).addTo(map);
   }, [mapStyleConfig.maxNativeZoom, mapStyleConfig.subdomains, mapStyleConfig.tileUrl, maxComfortZoom]);
 
+  const selectSaved = useEffectEvent(onSelectSavedPlace);
+  const openGroup = useEffectEvent(showGroup);
+
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    savedPlaceMarkersRef.current.forEach((marker) => marker.remove());
-    savedPlaceMarkersRef.current = savedPlaces
-      .flatMap((saved) => {
-        const place = { ...saved, ...mapPoint(saved, "wgs84") };
-        const markers: L.Marker[] = [];
-        const icons = [
-          ...(place.isLit ? [{ glyph: "👣", favorite: false, targetId: place.litTargetId ?? place.id }] : []),
-          ...(place.isFavorite ? [{ glyph: "★", favorite: true, targetId: place.favoriteTargetId ?? place.id }] : [])
-        ];
-        icons.forEach((icon, index) => {
-          const title = document.createElement("span");
-          title.textContent = place.name + (icon.favorite ? " · 收藏地点" : " · 已点亮");
-          const marker = L.marker([place.lat, place.lng], {
-            icon: L.divIcon({
-              className: icon.favorite ? "footprint-leaflet-favorite-marker" : "footprint-leaflet-marker",
-              html: icon.glyph,
-              iconSize: [30, 30],
-              iconAnchor: [15 + (icons.length > 1 ? (index ? 14 : -14) : 0), 15]
-            })
-          })
-            .bindTooltip(title)
-            .on("click", () => onSelectSavedPlace(icon.targetId))
-            .addTo(map);
-          markers.push(marker);
-        });
-        return markers;
-      });
-    return () => {
-      savedPlaceMarkersRef.current.forEach((marker) => marker.remove());
-      savedPlaceMarkersRef.current = [];
+    const viewport = mapElementRef.current;
+    if (!map || !viewport) return;
+    const points = savedPlaces.map(place => {
+      const point = mapPoint(place, "wgs84");
+      return { place, point: L.latLng(point.lat, point.lng) };
+    });
+    const layer = L.layerGroup().addTo(map);
+    const redraw = () => {
+      // 聚合使用浮点像素，避免将不足一像素的不同坐标误判为同址。
+      const origin = map.getPixelBounds().getTopLeft();
+      const groups = layoutPlaceMarkers(
+        points, point => map.project(point).subtract(origin), viewport, map.getZoom(), map.getMaxZoom(), {
+          select: id => selectSaved(id),
+          list: items => openGroup(items),
+          zoomTo: (point, level) => {
+            userHasMovedMapRef.current = true;
+            map.flyTo(point, level, { duration: 0.4 });
+          }
+        }
+      );
+      layer.clearLayers();
+      for (const { point, size, html, title, activate } of groups) {
+        const tooltip = document.createElement("span");
+        tooltip.textContent = title;
+        L.marker(point, {
+          icon: L.divIcon({ className: "footprint-marker", html, iconSize: [size, size] })
+        }).bindTooltip(tooltip).on("click", activate).addTo(layer);
+      }
     };
-  }, [onSelectSavedPlace, savedPlaces]);
+    redraw();
+    map.on("moveend resize", redraw);
+    return () => {
+      map.off("moveend resize", redraw);
+      layer.remove();
+    };
+  }, [savedPlaces, maxComfortZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1055,30 +1046,6 @@ function FootprintLeafletMap({
         mapRef.current?.setView([point.lat, point.lng], point.zoom, { animate: false });
         onLocate(point);
       }} picking={isPlaceSearchBusy} sequence={searchSequenceRef} onSelect={selectPlace} />
-        <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
-          {savedPlaces.map((place) => (
-            <Fragment key={place.id}>
-              {place.isLit ? (
-                <button
-                  type="button"
-                  aria-label={place.id.startsWith("server:") ? "服务端已点亮地图标记" : "已点亮地图标记"}
-                  onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}
-                >
-                  {place.id.startsWith("server:") ? "服务端已点亮" : "已点亮"}：{place.name}
-                </button>
-              ) : null}
-              {place.isFavorite ? (
-                <button
-                  type="button"
-                  aria-label="收藏地图标记"
-                  onClick={() => onSelectSavedPlace(place.favoriteTargetId ?? place.id)}
-                >
-                  收藏地点：{place.name}
-                </button>
-              ) : null}
-            </Fragment>
-          ))}
-        </div>
       <button
         className="footprint-map-recenter"
         type="button"

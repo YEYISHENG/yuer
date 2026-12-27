@@ -4921,31 +4921,61 @@ button:disabled {
   font-size: 11px;
 }
 
-.footprint-leaflet-marker {
+.footprint-symbol {
+  position: relative;
   display: grid;
-  width: 30px !important;
-  height: 30px !important;
   place-items: center;
-  border: 1px solid #315f67;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   border-radius: 50%;
+  border: 1px solid var(--accent-line);
   background: var(--surface);
+  color: var(--accent-ink);
   box-shadow: 0 2px 7px rgba(31, 53, 49, .3);
-  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
 }
 
-.footprint-leaflet-favorite-marker {
-  display: grid;
-  width: 30px !important;
-  height: 30px !important;
-  place-items: center;
-  border: 1px solid #c08d16;
+.footprint-symbol::before {
+  content: "";
+  position: absolute;
+  width: max(100%, 40px);
+  height: max(100%, 40px);
   border-radius: 50%;
+}
+
+.footprint-symbol.favorite,
+.footprint-star {
+  border: 1px solid #c08d16;
   background: #ffe59a;
-  box-shadow: 0 2px 7px rgba(31, 53, 49, .3);
-  color: #a97800;
-  font-size: 20px;
-  line-height: 1;
+  color: #805600;
+}
+
+.footprint-star {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  border-radius: 50%;
+  font-size: 10px;
+  padding: 1px;
+}
+
+.app-modal-backdrop:has(.footprint-place-list) {
+  align-items: end;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.footprint-place-list .modal-scroll button {
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.footprint-place-list small {
+  flex-shrink: 0;
+  color: var(--accent-ink);
 }
 
 .footprint-leaflet-picked-marker {

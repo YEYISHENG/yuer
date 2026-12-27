@@ -136,11 +136,21 @@
 
 .footprint-all-areas-regions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.footprint-all-areas-regions::-webkit-scrollbar {
+  display: none;
 }
 
 .footprint-all-areas-regions button {
+  flex: 0 0 auto;
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--line);
@@ -149,6 +159,7 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .footprint-all-areas-regions button[aria-pressed="true"] {

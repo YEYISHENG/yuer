@@ -71,6 +71,7 @@ export type BaiduMap = {
   clearOverlays(): void;
   setZoom(zoom: number): void;
   getZoom(): number;
+  getMapType?(): { getMaxZoom(): number };
   getBounds(): { getSouthWest(): BaiduPoint; getNorthEast(): BaiduPoint };
   getDistance(start: BaiduPoint, end: BaiduPoint): number;
   pointToPixel(point: BaiduPoint): BaiduPixel;
@@ -83,7 +84,7 @@ export type BaiduMap = {
 
 export type BaiduMapEvent = {
   point: BaiduPoint;
-  overlay?: { __footprintPlaceId?: string };
+  overlay?: Pick<BaiduLabel, "__activateFootprint">;
 };
 
 export type BaiduGeolocationEvent = {
@@ -140,7 +141,7 @@ type BaiduGeocoder = {
 };
 
 type BaiduLabel = {
-  __footprintPlaceId?: string;
+  __activateFootprint?: () => void;
   setStyle(style: Record<string, string>): void;
   addEventListener(eventName: string, handler: (event: BaiduMapEvent) => void): void;
 };

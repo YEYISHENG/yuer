@@ -1,4 +1,4 @@
-import { CalendarDays, Camera, ChevronRight, MapPin, Plus, Star, StarHalf, X } from "lucide-react";
+import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, StarHalf, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import {
   footprintRevisitValues,
@@ -12,8 +12,14 @@ import {
   footprintCategoryLevels, formatFootprintVisitDay, resolveFootprintVisitCategory, reviewFootprintVisits, visitGroupOptions, visitSortOptions,
   type FootprintVisitGrouping, type FootprintVisitPlace, type FootprintVisitSorting
 } from "../../services/footprintVisitReview";
+import {
+  getVisitGroupVisibleCount,
+  isVisitGroupExpanded,
+  type VisitGroupDisclosure
+} from "../../services/footprintListModel";
 import { FootprintCoverImage, FootprintDialogShell } from "./FootprintPlaceDetails";
 import { OptionPicker } from "../OptionPicker";
+import "./footprintLongLists.css";
 
 const visitSortDescriptions: Record<FootprintVisitSorting, string> = {
   recent: "按到访日期从近到远排列",
@@ -288,13 +294,20 @@ export type FootprintVisitReviewControls = {
   onSortingChange: (value: FootprintVisitSorting) => void;
 };
 
-export function FootprintVisitList({ entries, mediaAssets, local, showPlace = false, places = [], controls, onOpenVisit }: {
+export type FootprintVisitCollapsible = {
+  disclosure?: VisitGroupDisclosure;
+  onToggleGroup: (groupKey: string, isFirstGroup: boolean) => void;
+  onShowMore: (groupKey: string) => void;
+};
+
+export function FootprintVisitList({ entries, mediaAssets, local, showPlace = false, places = [], controls, collapsible, onOpenVisit }: {
   entries: FootprintVisitEntry[];
   mediaAssets: V2MediaAsset[];
   local: boolean;
   showPlace?: boolean;
   places?: readonly FootprintVisitPlace[];
   controls?: FootprintVisitReviewControls;
+  collapsible?: FootprintVisitCollapsible;
   onOpenVisit: (recordId: string) => void;
 }) {
   const grouping = controls?.grouping ?? "day";
@@ -334,44 +347,85 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
         </div>
       ) : <h3>到访历史</h3>}
       {!review.groups.length ? <p className="footprint-visit-empty">还没有到访记录。</p> : null}
-      {review.groups.map((group) => (
-        <section key={group.key} className="footprint-visit-day" aria-label={group.label}>
-          <h4>
-            {group.dateTime ? <><CalendarDays size={14} /><time dateTime={group.dateTime}>{group.label}</time></> : group.label}
-            {showPlace && grouping === "outing" ? <span>{group.entries.length} 次到访</span> : null}
-          </h4>
-          {group.entries.map((entry) => {
-            const { visit } = entry;
-            const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
-            const levels = resolveFootprintVisitCategory(visit, place?.category);
-            const category = levels.subcategory ?? levels.category;
-            return (
-              <article key={entry.id} className="footprint-visit-card visit-compact-card">
+      {review.groups.map((group, groupIndex) => {
+        const isFirstGroup = groupIndex === 0;
+        const expanded = collapsible
+          ? isVisitGroupExpanded(collapsible.disclosure, group.key, isFirstGroup)
+          : true;
+        const visibleCount = collapsible
+          ? getVisitGroupVisibleCount(collapsible.disclosure, group.key)
+          : group.entries.length;
+        const visibleEntries = expanded ? group.entries.slice(0, visibleCount) : [];
+        const remainingCount = expanded ? Math.max(0, group.entries.length - visibleEntries.length) : 0;
+        const groupTitle = group.dateTime
+          ? <><CalendarDays size={14} aria-hidden="true" /><time dateTime={group.dateTime}>{group.label}</time></>
+          : group.label;
+
+        return (
+          <section key={group.key} className="footprint-visit-day" aria-label={group.label}>
+            {collapsible ? (
+              <h4 className="footprint-visit-day-heading">
                 <button
-                  className="visit-compact-row" type="button"
-                  aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
-                  onClick={() => onOpenVisit(entry.id)}
+                  type="button"
+                  className="footprint-visit-group-toggle"
+                  aria-expanded={expanded}
+                  onClick={() => collapsible.onToggleGroup(group.key, isFirstGroup)}
                 >
-                  <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
-                  <span className="visit-compact-copy">
-                    <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
-                    <span className="footprint-visit-card-meta">
-                      <small>{entry.author}</small>
-                      {showPlace && (grouping !== "outing" || visit.outingName) ? (
-                        <time dateTime={visit.visitedOn}>{formatFootprintVisitDay(visit.visitedOn)}{visit.visitedTime ? ` ${visit.visitedTime}` : ""}</time>
-                      ) : null}
-                      {visit.rating !== undefined ? <small><Star size={12} />{visit.rating} 分</small> : null}
-                      {visit.pricePerPerson !== undefined ? <small>¥{visit.pricePerPerson}/人</small> : null}
-                      {category && showPlace ? <small>{category}</small> : null}
-                    </span>
+                  <span className="footprint-visit-group-title">{groupTitle}</span>
+                  <span className="footprint-visit-group-meta">
+                    <span>{group.entries.length} 次到访</span>
+                    {expanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
                   </span>
-                  <ChevronRight size={15} aria-hidden="true" />
                 </button>
-              </article>
-            );
-          })}
-        </section>
-      ))}
+              </h4>
+            ) : (
+              <h4>
+                {groupTitle}
+                {showPlace && grouping === "outing" ? <span>{group.entries.length} 次到访</span> : null}
+              </h4>
+            )}
+            {visibleEntries.map((entry) => {
+              const { visit } = entry;
+              const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
+              const levels = resolveFootprintVisitCategory(visit, place?.category);
+              const category = levels.subcategory ?? levels.category;
+              return (
+                <article key={entry.id} className="footprint-visit-card visit-compact-card">
+                  <button
+                    className="visit-compact-row" type="button"
+                    aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
+                    onClick={() => onOpenVisit(entry.id)}
+                  >
+                    <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
+                    <span className="visit-compact-copy">
+                      <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
+                      <span className="footprint-visit-card-meta">
+                        <small>{entry.author}</small>
+                        {showPlace && (grouping !== "outing" || visit.outingName) ? (
+                          <time dateTime={visit.visitedOn}>{formatFootprintVisitDay(visit.visitedOn)}{visit.visitedTime ? ` ${visit.visitedTime}` : ""}</time>
+                        ) : null}
+                        {visit.rating !== undefined ? <small><Star size={12} />{visit.rating} 分</small> : null}
+                        {visit.pricePerPerson !== undefined ? <small>¥{visit.pricePerPerson}/人</small> : null}
+                        {category && showPlace ? <small>{category}</small> : null}
+                      </span>
+                    </span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                </article>
+              );
+            })}
+            {remainingCount > 0 ? (
+              <button
+                type="button"
+                className="footprint-list-more-button"
+                onClick={() => collapsible?.onShowMore(group.key)}
+              >
+                继续查看（剩余 {remainingCount} 条）
+              </button>
+            ) : null}
+          </section>
+        );
+      })}
     </section>
   );
 }

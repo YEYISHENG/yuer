@@ -5849,7 +5849,7 @@ button:disabled {
   }
 }
 
-.footprint-visit-day h4 span {
+.footprint-visit-day h4 > span {
   margin-inline-start: auto;
   font-size: 11px;
   font-weight: 500;

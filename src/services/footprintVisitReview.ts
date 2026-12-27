@@ -30,6 +30,8 @@ type VisitGroup = {
   dateTime?: string;
 };
 
+export const UNSPECIFIED_VISIT_REGION = "未标区域";
+
 const monthFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", timeZone: "UTC" });
 const dayFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
@@ -87,7 +89,10 @@ export function reviewFootprintVisits<Entry extends VisitReviewEntry>(
   const orderedGroups = [...groups.values()];
   // 日期和评分本身有固定顺序，排序选项只改变其中卡片的顺序。
   if (grouping === "outing") {
-    orderedGroups.sort((left, right) => right.latestDay.localeCompare(left.latestDay));
+    orderedGroups.sort((left, right) =>
+      right.latestDay.localeCompare(left.latestDay)
+      || Number(right.key.startsWith("outing:")) - Number(left.key.startsWith("outing:"))
+    );
   } else if (grouping === "month" || grouping === "day") {
     orderedGroups.sort((left, right) => right.key.localeCompare(left.key));
   } else if (grouping === "rating") {
@@ -103,10 +108,17 @@ export function reviewFootprintVisits<Entry extends VisitReviewEntry>(
   };
 }
 
-function compareVisits(left: VisitReviewEntry, right: VisitReviewEntry, sorting: FootprintVisitSorting): number {
-  const recent = right.visit.visitedOn.localeCompare(left.visit.visitedOn) ||
+export function compareVisitsByRecent(
+  left: { visit: Pick<V3FootprintVisit, "visitedOn" | "visitedTime">; createdAt: string },
+  right: { visit: Pick<V3FootprintVisit, "visitedOn" | "visitedTime">; createdAt: string }
+): number {
+  return right.visit.visitedOn.localeCompare(left.visit.visitedOn) ||
     (right.visit.visitedTime ?? "").localeCompare(left.visit.visitedTime ?? "") ||
     right.createdAt.localeCompare(left.createdAt);
+}
+
+function compareVisits(left: VisitReviewEntry, right: VisitReviewEntry, sorting: FootprintVisitSorting): number {
+  const recent = compareVisitsByRecent(left, right);
   if (sorting === "rating") return (right.visit.rating ?? -1) - (left.visit.rating ?? -1) || recent;
   if (sorting === "price") return (right.visit.pricePerPerson ?? -1) - (left.visit.pricePerPerson ?? -1) || recent;
   return recent;
@@ -144,7 +156,7 @@ function describeVisitGroup(
   }
 }
 
-function identifyVisitRegion(place: FootprintVisitPlace | undefined): string {
+export function identifyVisitRegion(place: Pick<FootprintVisitPlace, "city" | "address"> | undefined): string {
   const city = place?.city?.trim();
   let address = place?.address?.trim() ?? "";
   if (city) {
@@ -154,7 +166,7 @@ function identifyVisitRegion(place: FootprintVisitPlace | undefined): string {
   }
 
   const district = address.match(/^[\p{Script=Han}]{1,8}?(?:自治县|自治旗|新区|区|县|旗)/u)?.[0];
-  return district ? (city ? `${city} · ${district}` : district) : city || "未标区域";
+  return district ? (city ? `${city} · ${district}` : district) : city || UNSPECIFIED_VISIT_REGION;
 }
 
 export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
@@ -168,7 +180,7 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
     return { key, label: monthFormat.format(month), count: counts.get(key) ?? 0 };
   });
   const topGroups = (grouping: "region" | "category") => reviewFootprintVisits(entries, places, grouping, "recent")
-    .groups.filter(({ key }) => key !== "未标区域" && key !== "未分类")
+    .groups.filter(({ key }) => key !== UNSPECIFIED_VISIT_REGION && key !== "未分类")
     .sort((left, right) => right.entries.length - left.entries.length || left.label.localeCompare(right.label, "zh-CN"))
     .slice(0, 5)
     .map(({ label, entries: grouped }) => ({ label, count: grouped.length }));

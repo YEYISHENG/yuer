@@ -34,10 +34,13 @@ import {
 } from "../../components/footprint/FootprintVisits";
 import {
   AreaActions,
-  AreaCard,
   type ServerFootprintDeleteAction,
 } from "../../components/footprint/AreaCard";
-import { useMemo, useRef, useState } from "react";
+import {
+  FootprintAllAreasModal,
+  FootprintAreaSection,
+} from "../../components/footprint/FootprintAreaSection";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   FootprintInteractiveMap,
   IllustratedFootprintCat,
@@ -47,6 +50,11 @@ import {
   type FootprintVisitGrouping,
   type FootprintVisitSorting,
 } from "../../services/footprintVisitReview";
+import {
+  expandMoreVisitsInGroup,
+  toggleVisitGroup,
+  type VisitDisclosureByGrouping,
+} from "../../services/footprintListModel";
 import {
   actorLabels,
   footprintCatVariantOptions,
@@ -281,10 +289,48 @@ export function FootprintView({
   const [footprintTab, setFootprintTab] = useState<"map" | "visits" | "wishlist" | "review">("map");
   const [visitGrouping, setVisitGrouping] = useState<FootprintVisitGrouping>("month");
   const [visitSorting, setVisitSorting] = useState<FootprintVisitSorting>("recent");
+  const [visitDisclosureByGrouping, setVisitDisclosureByGrouping] = useState<VisitDisclosureByGrouping>({});
+  const [allAreasScope, setAllAreasScope] = useState<"server-shared" | "server-private" | "local-lit" | "local-planned" | null>(null);
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [editingVisitId, setEditingVisitId] = useState<string | null>(null);
   const [visitTarget, setVisitTarget] = useState<{ destination: V3FootprintVisitDestination; name: string; category?: string } | null>(null);
   const savedVisitArea = useRef<string | undefined>(undefined);
+  const viewRef = useRef<HTMLElement | null>(null);
+  const savedVisitScrollTopRef = useRef(0);
+  const shouldRestoreVisitScrollRef = useRef(false);
+
+  function getScrollContainer(): HTMLElement | null {
+    const scroller = viewRef.current?.closest(".phone-content");
+    return scroller instanceof HTMLElement ? scroller : (document.scrollingElement as HTMLElement | null);
+  }
+
+  function openVisitDetail(recordId: string) {
+    if (footprintTab === "visits") {
+      savedVisitScrollTopRef.current = getScrollContainer()?.scrollTop ?? window.scrollY;
+      shouldRestoreVisitScrollRef.current = true;
+    } else {
+      shouldRestoreVisitScrollRef.current = false;
+    }
+    setSelectedVisitId(recordId);
+  }
+
+  useLayoutEffect(() => {
+    const scroller = getScrollContainer();
+    if (selectedVisitId) {
+      if (scroller) scroller.scrollTop = 0;
+      return;
+    }
+    if (shouldRestoreVisitScrollRef.current && footprintTab === "visits") {
+      shouldRestoreVisitScrollRef.current = false;
+      const targetTop = savedVisitScrollTopRef.current;
+      if (scroller) scroller.scrollTop = targetTop;
+      const frame = requestAnimationFrame(() => {
+        const latestScroller = getScrollContainer();
+        if (latestScroller) latestScroller.scrollTop = targetTop;
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [selectedVisitId, footprintTab]);
   const useLocalVisits = !serverActiveMemberId;
   const visitAreas = useLocalVisits ? areas : serverAreas;
   const visitPlaces = new Map(visitAreas.map(area => [area.id, area] as const));
@@ -519,24 +565,58 @@ export function FootprintView({
     return undefined;
   }
 
-  const renderAreaButton = (area: FootprintArea) => (
-    <AreaCard key={area.id} area={area} visits={visitEntries} mediaAssets={[]} onOpen={() => {
-      onSelectArea(area.id);
-      if (area.source !== "proposal") setEditingLocalAreaId(area.id);
-    }} />
-  );
+  function openLocalArea(area: FootprintArea) {
+    onSelectArea(area.id);
+    if (area.source !== "proposal") setEditingLocalAreaId(area.id);
+    else setAllAreasScope(null);
+  }
+
+  function openServerArea(area: V3FootprintArea) {
+    if (area.source === "proposal") setSelectedServerMapAreaId(area.id);
+    else setEditingServerAreaId(area.id);
+  }
 
   function changeFootprintTab(tab: typeof footprintTab) {
+    shouldRestoreVisitScrollRef.current = false;
     setSelectedPlace(null);
     setEditingLocalAreaId(null);
     setEditingServerAreaId(null);
+    setAllAreasScope(null);
     setFootprintTab(tab);
     if (tab === "wishlist" && serverActiveMemberId) onRefreshWishlist();
   }
 
+  const allAreasModal = allAreasScope ? (
+    serverActiveMemberId ? (
+      allAreasScope === "server-shared" ? {
+        title: "全部共同足迹",
+        areas: serverAreas.filter((area) => area.visibility === "shared"),
+        mediaAssets: serverMediaAssets,
+        onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
+      } : allAreasScope === "server-private" ? {
+        title: "全部私密地点",
+        areas: serverAreas.filter((area) => area.visibility === "private"),
+        mediaAssets: serverMediaAssets,
+        onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
+      } : null
+    ) : (
+      allAreasScope === "local-lit" ? {
+        title: "全部已点亮区域",
+        areas: litAreas,
+        mediaAssets: [] as V2MediaAsset[],
+        onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
+      } : allAreasScope === "local-planned" ? {
+        title: "全部待探索区域",
+        areas: plannedAreas,
+        mediaAssets: [] as V2MediaAsset[],
+        onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
+      } : null
+    )
+  ) : null;
+
   if (selectedVisit) {
     return (
-      <section className="footprint-view" aria-label="足迹页面">
+      <section className="footprint-view" aria-label="足迹页面" ref={viewRef}>
         <FootprintVisitDetail
           key={selectedVisit.id}
           entry={selectedVisit}
@@ -574,7 +654,7 @@ export function FootprintView({
   }
 
   return (
-    <section className="footprint-view" aria-label="足迹页面">
+    <section className="footprint-view" aria-label="足迹页面" ref={viewRef}>
       <div className="footprint-head">
         <div>
           <h1>足迹</h1>
@@ -606,7 +686,7 @@ export function FootprintView({
         <div className="footprint-visit-panel" role="tabpanel" aria-label="到访回看">
           <FootprintVisitList
             entries={visitEntries}
-            onOpenVisit={setSelectedVisitId}
+            onOpenVisit={openVisitDetail}
             places={visitAreas}
             mediaAssets={serverMediaAssets}
             local={useLocalVisits}
@@ -614,6 +694,17 @@ export function FootprintView({
             controls={{
               grouping: visitGrouping, sorting: visitSorting,
               onGroupingChange: setVisitGrouping, onSortingChange: setVisitSorting
+            }}
+            collapsible={{
+              disclosure: visitDisclosureByGrouping[visitGrouping],
+              onToggleGroup: (groupKey, isFirstGroup) => setVisitDisclosureByGrouping((current) => ({
+                ...current,
+                [visitGrouping]: toggleVisitGroup(current[visitGrouping], groupKey, isFirstGroup)
+              })),
+              onShowMore: (groupKey) => setVisitDisclosureByGrouping((current) => ({
+                ...current,
+                [visitGrouping]: expandMoreVisitsInGroup(current[visitGrouping], groupKey)
+              }))
             }}
           />
           {showExample ? <OnboardingExample kind="visit" /> : null}
@@ -802,51 +893,44 @@ export function FootprintView({
 
 
 
-      {serverActiveMemberId ? (["shared", "private"] as const).map(visibility => {
-        const items = serverAreas.filter(area => area.visibility === visibility);
+      {serverActiveMemberId ? (["shared", "private"] as const).map((visibility) => {
+        const items = serverAreas.filter((area) => area.visibility === visibility);
         if (visibility === "private" && !items.length) return null;
         const title = visibility === "shared" ? "共同足迹" : "私密地点";
-        return <section key={visibility} className="footprint-area-group" aria-label={title}>
-          <div className="footprint-area-group-head"><h3>{title}</h3><span>{items.length}</span></div>
-          <div className="footprint-area-list">
-            {items.map(area => <AreaCard key={area.id} area={area} visits={visitEntries} mediaAssets={serverMediaAssets}
-              onOpen={() => {
-                if (area.source === "proposal") setSelectedServerMapAreaId(area.id);
-                else setEditingServerAreaId(area.id);
-              }} />)}
-            {!items.length && <p className="footprint-empty">在地图上点选地点，记下第一次到访。</p>}
-          </div>
-        </section>;
+        const scope = visibility === "shared" ? "server-shared" : "server-private";
+        return (
+          <FootprintAreaSection
+            key={visibility}
+            title={title}
+            areas={items}
+            visits={visitEntries}
+            mediaAssets={serverMediaAssets}
+            empty={<p className="footprint-empty">在地图上点选地点，记下第一次到访。</p>}
+            onOpenArea={openServerArea}
+            onViewAll={() => setAllAreasScope(scope)}
+          />
+        );
       }) : (
       <div className="footprint-area-sections">
-        <section className="footprint-area-group" aria-label="已点亮区域">
-          <div className="footprint-area-group-head">
-            <h3>已点亮区域</h3>
-            <span>{litAreas.length}</span>
-          </div>
-          <div className="footprint-area-list">
-            {litAreas.length ? (
-              litAreas.map(renderAreaButton)
-            ) : (
-              showExample ? <OnboardingExample kind="place" /> :
-              <p className="footprint-empty">还没有共同区域。到访后可以手动点亮一个片区。</p>
-            )}
-          </div>
-        </section>
+        <FootprintAreaSection
+          title="已点亮区域"
+          areas={litAreas}
+          visits={visitEntries}
+          mediaAssets={[]}
+          empty={showExample ? <OnboardingExample kind="place" /> : <p className="footprint-empty">还没有共同区域。到访后可以手动点亮一个片区。</p>}
+          onOpenArea={openLocalArea}
+          onViewAll={() => setAllAreasScope("local-lit")}
+        />
 
-        <section className="footprint-area-group" aria-label="待探索区域">
-          <div className="footprint-area-group-head">
-            <h3>待探索区域</h3>
-            <span>{plannedAreas.length}</span>
-          </div>
-          <div className="footprint-area-list">
-            {plannedAreas.length ? (
-              plannedAreas.map(renderAreaButton)
-            ) : (
-              <p className="footprint-empty">接下附近探索灵感后，会先出现在这里；真正点亮前不算共同足迹。</p>
-            )}
-          </div>
-        </section>
+        <FootprintAreaSection
+          title="待探索区域"
+          areas={plannedAreas}
+          visits={visitEntries}
+          mediaAssets={[]}
+          empty={<p className="footprint-empty">接下附近探索灵感后，会先出现在这里；真正点亮前不算共同足迹。</p>}
+          onOpenArea={openLocalArea}
+          onViewAll={() => setAllAreasScope("local-planned")}
+        />
       </div>
       )}
 
@@ -991,6 +1075,17 @@ export function FootprintView({
 
         </>
       )}
+
+      {allAreasModal ? (
+        <FootprintAllAreasModal
+          title={allAreasModal.title}
+          areas={allAreasModal.areas}
+          visits={visitEntries}
+          mediaAssets={allAreasModal.mediaAssets}
+          onOpenArea={allAreasModal.onOpenArea}
+          onClose={() => setAllAreasScope(null)}
+        />
+      ) : null}
 
       {selectedPlace ? (
         <FootprintPlaceDetailDialog

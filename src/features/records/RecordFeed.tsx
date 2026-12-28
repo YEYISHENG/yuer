@@ -9,8 +9,6 @@ import { type V3FootprintVisit } from "../../../shared/partnerSpaceContracts";
 import { describeSharedRecord } from "../../../shared/footprintVisit";
 import { Archive, ArrowLeft, BookOpen, ClipboardList, Link, Send } from "lucide-react";
 import { OnboardingExample } from "../../components/OnboardingExample";
-import { MediaNearViewport, V2MediaLink } from "../shared/SpaceMedia";
-import { FootprintCoverImage } from "../../components/footprint/FootprintPlaceDetails";
 import { FootprintVisitPhotos } from "../../components/footprint/FootprintVisits";
 import { localDateKey } from "../../services/calendar";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
@@ -119,9 +117,7 @@ export function FeedSection({
       {feedItems.length ? [...byDate].slice(0, page?.limit).map(([date, items]) => (
         <section className="diary-day" key={date} aria-label={date || "未标日期"}>
           <h3>{date ? <time dateTime={date}>{new Date(items[0].createdAt).toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" })}</time> : "未标日期"}</h3>
-          {items.map(record => {
-            const firstImage = record.mediaAssets.find(item => item.kind === "image");
-            return (
+          {items.map(record => (
               <article
                 className={`record-card ${record.authorSide}-record-card ${record.source === "v2" ? "v2-record-card" : ""} ${
                   highlightRecordId === record.id ? "highlight" : ""
@@ -146,26 +142,6 @@ export function FeedSection({
                   {date && <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}</time>}
                 </div>
                 <p>{record.content}</p>
-                {(record.localPhotoIds?.[0] || record.mediaAssets.length > 0) && (
-                  <MediaNearViewport>
-                    {record.localPhotoIds?.[0] && (
-                      <div className="diary-cover">
-                        <FootprintCoverImage localMediaId={record.localPhotoIds[0]} mediaAssets={record.mediaAssets} alt="" fallback={false} />
-                      </div>
-                    )}
-                    {record.mediaAssets.length > 0 && (
-                      <div className="record-media-list" aria-label="V2 记录素材">
-                        {record.mediaAssets.map((asset, index) => (
-                          <V2MediaLink asset={asset} key={asset.id} stopPropagation showCover={asset === firstImage}>
-                            <Link size={13} />
-                            <span>{mediaKindLabels[asset.kind]}</span>
-                            {formatRecordMediaLabel(asset, index)}
-                          </V2MediaLink>
-                        ))}
-                      </div>
-                    )}
-                  </MediaNearViewport>
-                )}
                 {record.memoryCount > 0 && (
                   <div className="record-footer">
                     <div className="memory-links">
@@ -175,8 +151,7 @@ export function FeedSection({
                   </div>
                 )}
               </article>
-            );
-          })}
+            ))}
         </section>
       )) : (
         showExample ? null : <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>

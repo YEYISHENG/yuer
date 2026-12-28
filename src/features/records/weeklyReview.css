@@ -1,8 +1,9 @@
-.summary-card {
+.summary-card,
+.reminder-card {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-3);
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background: var(--surface);
@@ -10,19 +11,33 @@
   box-shadow: var(--shadow-card);
 }
 
-.summary-title-row {
+.summary-title-row,
+.reminder-card-head {
   display: flex;
   gap: 12px;
   align-items: center;
-  flex-wrap: wrap;
   justify-content: space-between;
 }
 
 .summary-card h1,
-.summary-card h2 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--font-section-title);
-  font: var(--font-display-weight) 1.3rem/1.3 var(--font-display);
+.summary-card h2,
+.reminder-card h2 {
+  margin: 0;
+  font: var(--font-display-weight) 1.25rem/1.3 var(--font-display);
+  color: var(--ink);
+}
+
+.reminder-card-head > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reminder-card-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.45;
 }
 
 .summary-card p {
@@ -32,26 +47,33 @@
 }
 
 .rich-summary .ghost-button {
-  min-width: 120px;
+  min-width: 112px;
+}
+
+.summary-editorial-sections {
+  display: grid;
+  gap: 0;
 }
 
 .summary-block {
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--well);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
 }
 
 .summary-block h3 {
-  margin-bottom: var(--space-1);
+  margin: 0 0 6px;
   color: var(--ink);
   font-size: var(--font-label);
+  font-weight: 700;
 }
 
 .summary-block ul {
   display: grid;
-  gap: 7px;
+  gap: 6px;
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
 }
 
 .summary-scroll-list {
@@ -68,7 +90,11 @@
 .summary-block li {
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+.summary-block li strong {
+  color: var(--ink);
 }
 
 .summary-block li span {
@@ -76,7 +102,7 @@
   margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .summary-block .muted-line,
@@ -87,112 +113,187 @@
 
 .summary-time {
   margin: 0;
-  font-size: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--font-caption);
 }
 
 .summary-notice {
-  padding: 9px 12px;
-  border-radius: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-caption);
+  font-weight: 650;
 }
 
 .home-v2-summary {
   display: grid;
   gap: 10px;
-  margin-top: 2px;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--well);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-soft);
 }
 
-.home-v2-summary .summary-block {
-  background: var(--surface);
-}
-
-.home-v2-reminders {
+.summary-preference-controls {
   display: grid;
-  gap: 10px;
-  margin-top: 2px;
-  padding: 12px;
+  gap: 6px;
+}
+
+.summary-cadence-segment {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.summary-cadence-segment button {
+  min-height: 36px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-card);
-  background: var(--well);
-}
-
-.home-v2-summary h3 {
-  margin: 2px 0 0;
-  color: var(--ink);
-  font-size: var(--font-body);
-}
-
-.home-v2-reminders h3 {
-  margin: 2px 0 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--font-caption);
+  font-weight: 650;
+  white-space: nowrap;
 }
 
-.home-v2-reminders p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.home-v2-summary-kicker {
-  margin: 0;
+.summary-cadence-segment button.active {
   color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
+}
+
+.summary-cadence-segment button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.summary-preference-caption {
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.45;
+  padding-inline: 2px;
 }
 
 .home-v2-summary-empty {
   margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
 }
 
-.home-v2-reminder-form,
 .home-v2-reminder-list {
   display: grid;
-  gap: 8px;
-}
-
-.home-v2-reminder-form {
-  grid-template-columns: minmax(0, 1fr) 136px;
-}
-
-.home-v2-reminder-form textarea,
-.home-v2-reminder-form .select-label,
-.home-v2-reminder-form button {
-  grid-column: 1 / -1;
+  gap: 0;
 }
 
 .home-v2-reminder-item {
-  display: grid;
-  gap: 5px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--surface);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
 }
 
-.home-v2-reminder-item time,
-.home-v2-reminder-item small {
+.reminder-item-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.reminder-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reminder-item-meta time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reminder-memory-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--well);
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .home-v2-reminder-item strong {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-body);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.home-v2-reminder-item button {
-  justify-self: start;
+.home-v2-reminder-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.reminder-dismiss-btn {
+  flex: 0 0 auto;
+}
+
+.reminder-empty-line {
+  margin: 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.home-v2-reminder-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.reminder-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reminder-field > span {
+  color: var(--ink);
+  font-size: var(--font-label);
+  font-weight: 650;
+}
+
+.reminder-field textarea {
+  min-height: 88px;
+  margin-top: 0;
+}
+
+.settings-entry-row.diary-summary-entry {
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }

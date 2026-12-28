@@ -57,7 +57,7 @@
   width: 100%;
   min-height: 2px;
   border-radius: inherit;
-  background: var(--ink);
+  background: var(--action-fill);
 }
 
 .time-bars.dense .time-bar-track {
@@ -100,6 +100,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
 .time-trend :is(header, .time-trend-range, dl > div) {
@@ -150,13 +151,20 @@
 
 .time-trend path {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.5;
+  stroke: var(--action-fill);
+  stroke-width: 1.75;
   stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.time-trend .time-trend-area {
+  fill: var(--accent-soft);
+  stroke: none;
+  opacity: 0.55;
 }
 
 .time-trend circle {
-  fill: var(--ink);
+  fill: var(--action-fill);
 }
 
 .time-trend .time-trend-point {

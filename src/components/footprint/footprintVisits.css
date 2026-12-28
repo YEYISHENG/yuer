@@ -15,7 +15,7 @@
   padding: var(--space-1);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--neutral-fill);
+  background: var(--well);
 }
 
 .footprint-view-tabs button {
@@ -38,7 +38,8 @@
 
 .footprint-view-tabs button[aria-selected="true"] {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow-card);
 }
 
 .footprint-visit-panel,
@@ -75,7 +76,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
-  box-shadow: 0 4px 13px rgba(93, 58, 36, 0.06);
+  box-shadow: var(--shadow-card);
   overflow-wrap: anywhere;
 }
 
@@ -129,7 +130,7 @@
 
 .footprint-visit-primary:focus-visible,
 .footprint-view-tabs button:focus-visible {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -229,7 +230,7 @@
 }
 
 .footprint-rating-star:has(:focus-visible) {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -252,7 +253,7 @@
 }
 
 .footprint-rating-feedback button:focus-visible {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -273,7 +274,7 @@
   border-radius: 12px;
   padding: 5px 12px;
   background: var(--accent-soft);
-  color: var(--danger-ink);
+  color: var(--accent-ink);
   cursor: pointer;
 }
 
@@ -285,7 +286,7 @@
 }
 
 .footprint-visit-photo-picker:focus-within {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -340,9 +341,9 @@
 }
 
 .visit-revisit-options button[aria-pressed="true"] {
-  background: var(--danger-soft);
+  background: var(--accent-soft);
   border-color: var(--accent-line);
-  color: var(--danger-ink);
+  color: var(--accent-ink);
 }
 
 .footprint-visit-review-tools {
@@ -409,7 +410,7 @@
 
 .footprint-visit-grouping button:focus-visible,
 .footprint-visit-review-summary select:focus-visible {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -474,7 +475,7 @@
 
 .visit-compact-row:focus-visible,
 .inspiration-location-trigger:focus-visible {
-  outline: 2px solid #873d2d;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -574,7 +575,7 @@
   display: flex;
   gap: 13px;
   padding-block: 8px;
-  border-block: 1px solid #eadacc;
+  border-block: 1px solid var(--line);
   font-size: 14px;
 }
 

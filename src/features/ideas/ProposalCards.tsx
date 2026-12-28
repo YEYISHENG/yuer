@@ -49,7 +49,7 @@ export function ProposalHistoryItem({
     >
       <div className="proposal-history-main">
         <div className="proposal-history-meta">
-          <span className="proposal-kind-pill">{proposalLabels[kind]}</span>
+          <span className="proposal-kind-pill" data-kind={kind}>{proposalLabels[kind]}</span>
           <small>{creatorLabel ? `由 ${creatorLabel} 提议 · ${statusLabel}` : statusLabel}</small>
         </div>
         <h3>{title}</h3>
@@ -101,7 +101,7 @@ export function V2MainProposalCard({
     >
       <div className="proposal-card-content">
         <div className="proposal-topline">
-          <span>{proposalLabels[proposal.kind as ProposalKind]}</span>
+          <span className="proposal-kind-pill" data-kind={proposal.kind}>{proposalLabels[proposal.kind as ProposalKind]}</span>
           <div className="proposal-badges">
             <small>由 {creatorName} 提议</small>
             <small>{statusLabels[proposal.status]}</small>
@@ -151,7 +151,7 @@ export function ProposalCard({
     >
       <div className="proposal-card-content">
         <div className="proposal-topline">
-          <span>{proposalLabels[proposal.kind]}</span>
+          <span className="proposal-kind-pill" data-kind={proposal.kind}>{proposalLabels[proposal.kind]}</span>
           <div className="proposal-badges">
             {proposal.createdBy ? <small>由 {actorLabels[proposal.createdBy]} 提议</small> : null}
             <small>{statusLabels[proposal.status]}</small>

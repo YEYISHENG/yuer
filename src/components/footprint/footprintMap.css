@@ -373,8 +373,8 @@
   width: 64px;
   height: 3px;
   border-radius: 999px;
-  background: #31534f;
-  box-shadow: 0 1px 0 rgba(255, 253, 248, 0.82);
+  background: var(--action-fill);
+  box-shadow: 0 1px 0 rgb(var(--surface-rgb) / 0.72);
 }
 
 .footprint-map.baidu-map .footprint-map-scale {
@@ -388,7 +388,7 @@
   place-items: center;
   width: 116px;
   height: 88px;
-  filter: drop-shadow(0 14px 14px rgba(56, 47, 37, 0.2));
+  filter: drop-shadow(0 14px 14px rgb(var(--shadow-rgb) / 0.2));
 }
 
 .cat-illustration {

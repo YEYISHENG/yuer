@@ -1010,12 +1010,14 @@
   font-weight: 700;
 }
 
-.view-tabs button[aria-current="page"],
-.kind-selector button.active {
-  background: var(--neutral-fill);
-  color: var(--ink);
+.view-tabs button[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 
 .kind-selector button.active {
   border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }

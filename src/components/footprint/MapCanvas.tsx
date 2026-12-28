@@ -592,7 +592,11 @@ function FootprintBaiduMap({
     const text = document.createElement("span");
     text.textContent = target.name;
     const label = new api.Label(text.innerHTML, point, { offset: new api.Size(-28, -54) });
-    label.setStyle({ background: "#fffaf4", color: "#9e422b", border: "2px solid #ad442d", borderRadius: "12px", padding: "6px 10px" });
+    const themeStyles = getComputedStyle(document.documentElement);
+    const labelBg = themeStyles.getPropertyValue("--surface").trim() || "#fffefb";
+    const labelColor = themeStyles.getPropertyValue("--accent-ink").trim() || "#8c391e";
+    const labelBorder = themeStyles.getPropertyValue("--accent").trim() || "#bd512e";
+    label.setStyle({ background: labelBg, color: labelColor, border: `2px solid ${labelBorder}`, borderRadius: "12px", padding: "6px 10px" });
     label.addEventListener("click", () => selectSaved(target.id));
     map.addOverlay(label);
     return () => map.removeOverlay(label);
@@ -789,7 +793,8 @@ function FootprintLeafletMap({
     name.textContent = target.name;
     const label = L.tooltip({ permanent: true, direction: "top", offset: [0, -18], className: "map-target" })
       .setLatLng(coord).setContent(name).addTo(map);
-    const ring = L.circleMarker(coord, { radius: 20, color: "#c85434", weight: 2, fillOpacity: 0.14, interactive: false }).addTo(map);
+    const ringColor = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#bd512e";
+    const ring = L.circleMarker(coord, { radius: 20, color: ringColor, weight: 2, fillOpacity: 0.16, interactive: false }).addTo(map);
     map.setView(coord, Math.min(17, map.getMaxZoom()), { animate: false });
     return () => { label.remove(); ring.remove(); };
   }, [target]);

@@ -67,7 +67,7 @@ export function TodayInspirationPanel({
               inspirations.map((inspiration) => (
                 <article className="today-inspiration-card" key={inspiration.id}>
                   <div className="proposal-topline">
-                    <span>{proposalLabels[inspiration.kindHint]}倾向</span>
+                    <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>{proposalLabels[inspiration.kindHint]}倾向</span>
                     <small>候选</small>
                   </div>
                   <strong>{inspiration.title}</strong>
@@ -80,15 +80,15 @@ export function TodayInspirationPanel({
                     ))}
                   </div>
                   <div className="today-inspiration-actions">
-                    <button type="button" onClick={() => onAccept(inspiration)}>
+                    <button className="inspiration-accept-btn" type="button" onClick={() => onAccept(inspiration)}>
                       <Check size={14} />
                       接下
                     </button>
-                    <button type="button" onClick={() => onDismiss(inspiration.id)}>
+                    <button className="inspiration-dismiss-btn" type="button" onClick={() => onDismiss(inspiration.id)}>
                       <X size={14} />
                       划掉
                     </button>
-                    <button type="button" onClick={() => onSaveAsMemory(inspiration)}>
+                    <button className="inspiration-memory-btn" type="button" onClick={() => onSaveAsMemory(inspiration)}>
                       <ClipboardList size={14} />
                       存入记忆
                     </button>
@@ -186,7 +186,9 @@ export function ServerInspirationPreview({
           <div className="server-inspiration-preview-list">
             {inspirations.map((inspiration) => (
               <article key={inspiration.id}>
-                <span>{proposalLabels[inspiration.kindHint as ProposalKind]}倾向</span>
+                <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
+                  {proposalLabels[inspiration.kindHint as ProposalKind]}倾向
+                </span>
                 <strong>{inspiration.title}</strong>
                 <p>{inspiration.content}</p>
                 <small>出现原因：{inspiration.reason}</small>
@@ -194,16 +196,23 @@ export function ServerInspirationPreview({
 
                 <div className="v2-suggestion-actions">
                   <button
+                    className="inspiration-accept-btn"
                     type="button"
                     onClick={() => setActiveDialog({ mode: "proposal", inspirationId: inspiration.id })}
                     disabled={isBusy}
                   >
                     接下
                   </button>
-                  <button type="button" onClick={() => onDismiss(inspiration.id)} disabled={isBusy}>
+                  <button
+                    className="inspiration-dismiss-btn"
+                    type="button"
+                    onClick={() => onDismiss(inspiration.id)}
+                    disabled={isBusy}
+                  >
                     划掉
                   </button>
                   <button
+                    className="inspiration-memory-btn"
                     type="button"
                     onClick={() => setActiveDialog({ mode: "memory", inspirationId: inspiration.id })}
                     disabled={isBusy}

@@ -41,6 +41,33 @@ export function TimeTrend({ points, title, max, unit, format, formatTick }: {
   const focusedPoint = positions[focusedIndex];
   const path = positions.map(({ x, y }, index) => y === undefined ? "" :
     `${positions[index - 1]?.y === undefined ? "M" : "L"} ${x} ${y}`).join(" ");
+  const areaSegments: string[] = [];
+  let currentSegment: Array<{ x: number; y: number }> = [];
+  for (const pos of positions) {
+    if (pos.y !== undefined) {
+      currentSegment.push({ x: pos.x, y: pos.y });
+    } else if (currentSegment.length >= 2) {
+      const first = currentSegment[0];
+      const last = currentSegment[currentSegment.length - 1];
+      areaSegments.push(
+        `M ${first.x} ${plotBottom} ` +
+        currentSegment.map(({ x, y }) => `L ${x} ${y}`).join(" ") +
+        ` L ${last.x} ${plotBottom} Z`
+      );
+      currentSegment = [];
+    } else {
+      currentSegment = [];
+    }
+  }
+  if (currentSegment.length >= 2) {
+    const first = currentSegment[0];
+    const last = currentSegment[currentSegment.length - 1];
+    areaSegments.push(
+      `M ${first.x} ${plotBottom} ` +
+      currentSegment.map(({ x, y }) => `L ${x} ${y}`).join(" ") +
+      ` L ${last.x} ${plotBottom} Z`
+    );
+  }
 
   const tickFormatter = formatTick ?? format;
   const ticks = [
@@ -70,6 +97,9 @@ export function TimeTrend({ points, title, max, unit, format, formatTick }: {
             </text>
             <line x1={plotLeft} x2={plotRight} y1={y} y2={y} />
           </g>
+        ))}
+        {areaSegments.map((segment, index) => (
+          <path key={index} className="time-trend-area" d={segment} />
         ))}
         <path d={path} />
         {positions.map(({ key, label, value, x, y }, index) => y !== undefined && (

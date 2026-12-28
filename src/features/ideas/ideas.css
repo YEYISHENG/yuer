@@ -4,11 +4,12 @@
 }
 
 .sheet-board {
-  margin-top: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
+  margin-top: var(--space-4);
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .ideas-feed-view {
@@ -52,11 +53,11 @@
   margin-inline: 4px;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: rgb(var(--surface-rgb) / 0.88);
+  border-radius: var(--radius-panel);
+  background: rgb(var(--surface-rgb) / 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 14px rgba(56, 47, 37, 0.06);
+  box-shadow: var(--shadow-panel);
 }
 
 .ideas-proposal-panel,
@@ -74,9 +75,12 @@
 }
 
 .ideas-fold-count {
-  color: var(--muted);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: var(--font-caption);
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -199,17 +203,19 @@
 
 .server-inspiration-preview-list article {
   display: grid;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
+  padding: 13px 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--well);
 }
 
 .server-inspiration-preview-list strong {
   color: var(--ink);
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-weight: var(--font-display-weight);
+  font-size: 1rem;
   line-height: 1.35;
 }
 
@@ -299,10 +305,10 @@
 .today-inspiration-card {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
+  padding: 13px 14px;
+  border: 0;
   border-radius: var(--radius-card);
-  background: var(--paper);
+  background: var(--well);
 }
 
 .today-inspiration-card strong {
@@ -320,34 +326,59 @@
 .today-inspiration-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
+  margin-top: 2px;
 }
 
-.today-inspiration-actions button {
+.today-inspiration-actions button,
+.v2-suggestion-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--font-caption);
   font-weight: 700;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.today-inspiration-actions .inspiration-accept-btn,
+.v2-suggestion-actions .inspiration-accept-btn {
+  border-color: var(--action-fill);
+  background: var(--action-fill);
+  color: var(--action-ink);
+}
+
+.today-inspiration-actions .inspiration-dismiss-btn,
+.v2-suggestion-actions .inspiration-dismiss-btn {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.today-inspiration-actions .inspiration-memory-btn,
+.v2-suggestion-actions .inspiration-memory-btn {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .today-inspiration-empty {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px;
+  padding: 11px 12px;
   border: 1px dashed var(--accent-line);
   border-radius: 14px;
+  background: var(--well);
   color: var(--accent-ink);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 
@@ -440,7 +471,7 @@
   background:
     linear-gradient(135deg, var(--paper-gloss), transparent 44%),
     var(--surface);
-  box-shadow: 0 20px 48px rgba(47, 42, 37, 0.14);
+  box-shadow: var(--shadow-dialog);
 }
 
 .proposal-detail-modal.tearing::before {
@@ -772,7 +803,7 @@
 
 .proposal-card {
   --proposal-card-width: 184px;
-  --proposal-paper-bg: var(--surface);
+  --proposal-paper-bg: var(--well);
   flex: 0 0 var(--proposal-card-width);
   width: var(--proposal-card-width);
   max-width: var(--proposal-card-width);
@@ -795,7 +826,7 @@
 .proposal-card:hover,
 .proposal-card:focus-visible {
   border-color: var(--accent-line);
-  box-shadow: 0 8px 18px rgba(56, 47, 37, 0.08);
+  box-shadow: var(--shadow-card);
 }
 
 .proposal-card.completed {
@@ -804,7 +835,7 @@
 }
 
 .proposal-card.v2-main-proposal-card {
-  --proposal-paper-bg: var(--surface);
+  --proposal-paper-bg: var(--well);
   border-color: var(--line);
   background: var(--proposal-paper-bg);
 }
@@ -861,7 +892,7 @@
   background:
     linear-gradient(135deg, var(--paper-gloss), transparent 42%),
     var(--proposal-paper-bg);
-  box-shadow: 0 12px 26px rgba(56, 47, 37, 0.08);
+  box-shadow: var(--shadow-panel);
 }
 
 .proposal-card.removing::before {
@@ -1109,16 +1140,32 @@
 }
 
 .proposal-kind-pill {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--muted);
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: var(--neutral-fill);
+  color: var(--ink);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.3;
+}
+
+.proposal-kind-pill[data-kind="main"] {
+  background: var(--chip-butter);
+  color: var(--chip-butter-ink);
+}
+
+.proposal-kind-pill[data-kind="side"] {
+  background: var(--chip-sage);
+  color: var(--chip-sage-ink);
+}
+
+.proposal-kind-pill[data-kind="dlc"] {
+  background: var(--chip-mist);
+  color: var(--chip-mist-ink);
 }
 
 .proposal-history-meta small {

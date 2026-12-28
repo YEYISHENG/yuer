@@ -368,7 +368,7 @@ export function MemorySection({
         </div>
         <div className="section-actions">
           <button
-            className="ghost-button"
+            className="secondary-button compact-action-btn"
             type="button"
             aria-haspopup="dialog"
             aria-expanded={suggestionInboxOpen}
@@ -378,7 +378,7 @@ export function MemorySection({
             AI 整理
             {pendingSuggestionCount > 0 ? <span className="pill-badge">{pendingSuggestionCount}</span> : null}
           </button>
-          <button className="ghost-button" type="button" onClick={onToggleForm}>
+          <button className="primary-button compact-action-btn" type="button" onClick={onToggleForm}>
             {formOpen ? <X size={15} /> : <Plus size={15} />}
             新建卡片
           </button>
@@ -802,7 +802,11 @@ export function MemorySection({
         </AppModal>
       ) : null}
 
-      <div className={showMobileDetail ? "memory-grid memory-detail-open" : "memory-grid"}>
+      <div
+        className={`memory-grid ${selectedV2Memory || selectedMemory ? "has-selection" : ""} ${
+          showMobileDetail ? "memory-detail-open" : ""
+        }`.trim()}
+      >
         <div className="memory-list" aria-label="记忆卡片列表">
           {v2ActiveMember ? (
             <>

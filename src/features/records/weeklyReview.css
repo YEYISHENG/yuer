@@ -1,12 +1,13 @@
 .summary-card {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin-top: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background: var(--surface);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
 }
 
 .summary-title-row {
@@ -35,9 +36,9 @@
 }
 
 .summary-block {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border-radius: var(--radius-card);
-  background: var(--paper);
+  background: var(--well);
 }
 
 .summary-block h3 {
@@ -90,12 +91,12 @@
 }
 
 .summary-notice {
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-radius: 12px;
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .home-v2-summary {
@@ -103,9 +104,13 @@
   gap: 10px;
   margin-top: 2px;
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-card);
-  background: var(--paper);
+  background: var(--well);
+}
+
+.home-v2-summary .summary-block {
+  background: var(--surface);
 }
 
 .home-v2-reminders {
@@ -113,9 +118,9 @@
   gap: 10px;
   margin-top: 2px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--well);
 }
 
 .home-v2-summary h3 {
@@ -170,10 +175,10 @@
 .home-v2-reminder-item {
   display: grid;
   gap: 5px;
-  padding: 10px;
-  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border: 0;
   border-radius: 12px;
-  background: var(--paper);
+  background: var(--surface);
 }
 
 .home-v2-reminder-item time,

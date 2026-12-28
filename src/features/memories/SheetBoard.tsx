@@ -83,11 +83,18 @@ export function SheetBoard({
           const sheetMemories = visibleLocalMemories.filter((memory) => memory.sheetId === sheetId);
           const sheetV2Memories = visibleV2Memories.filter((memory) => memory.sheetId === sheetId);
           const hasAnyMemory = sheetMemories.length || sheetV2Memories.length;
+          const totalCount = sheetMemories.length + sheetV2Memories.length;
           return (
-            <article className="sheet-panel" key={sheetId}>
+            <article className="sheet-panel" data-sheet={sheetId} key={sheetId}>
               <div className="sheet-panel-head">
-                <h3>{sheetLabels[sheetId]}</h3>
-                <small>{sheetDescriptions[sheetId]}</small>
+                <div>
+                  <span className="sheet-panel-title">
+                    <span className="sheet-panel-dot" aria-hidden="true" />
+                    <h3>{sheetLabels[sheetId]}</h3>
+                  </span>
+                  <small>{sheetDescriptions[sheetId]}</small>
+                </div>
+                <span className="sheet-panel-chip">{totalCount}</span>
               </div>
               {hasAnyMemory ? (
                 <div className="sheet-memory-list">

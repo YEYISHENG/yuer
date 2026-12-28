@@ -156,7 +156,7 @@ h1 {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(35, 40, 38, 0.28);
+  background: rgb(var(--backdrop-rgb) / 0.34);
   backdrop-filter: blur(8px);
   animation: modal-backdrop-in 160ms ease-out both;
 }

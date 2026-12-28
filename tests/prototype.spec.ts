@@ -1381,20 +1381,40 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
     ["足迹", ".footprint-map"],
     ["设置", ".v2-space-panel"]
   ] as const;
-  const paper = "rgb(247, 245, 240)";
-  const selected = "rgb(239, 237, 232)";
+  const resolveToken = (token: string) => page.evaluate((cssVar) => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = `var(${cssVar})`;
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }, token);
+  const paper = await resolveToken("--paper");
+  const surface = await resolveToken("--surface");
+  const selected = await resolveToken("--accent-soft");
   for (const [name, selector] of tabs) {
     const item = nav.getByRole("button", { name, exact: true });
     await item.click();
     await expect(page.locator(".phone-frame")).toHaveCSS("background-color", paper);
     await expect(page.locator(selector).first()).toBeVisible();
-    await expect(nav).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(nav).toHaveCSS("background-color", surface);
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(item).toHaveAttribute("aria-current", "page");
     await expect(item).toHaveCSS("background-color", selected);
     const bounds = await item.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
   }
+  // 切换至鼠尾草茶主题后，画布纸面与导航选中态跟随主题色变化
+  await page.evaluate(() => {
+    localStorage.setItem("yuer:ui-theme", "sage");
+  });
+  await page.reload();
+  const sagePaper = await resolveToken("--paper");
+  const sageSelected = await resolveToken("--accent-soft");
+  expect(sagePaper).not.toBe(paper);
+  expect(sageSelected).not.toBe(selected);
+  await expect(page.locator(".phone-frame")).toHaveCSS("background-color", sagePaper);
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS("background-color", sageSelected);
 });
 
 test("底部导航各页面保持同一手机视口高度", async ({ page }) => {

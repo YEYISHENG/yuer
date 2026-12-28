@@ -3075,7 +3075,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         </button>
         {!ideasProposalCollapsed ? (
           <button
-            className="ghost-button"
+            className="secondary-button compact-action-btn"
             type="button"
             onClick={() => setProposalFormOpen(true)}
           >

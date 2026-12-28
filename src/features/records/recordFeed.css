@@ -30,7 +30,7 @@
 
 .record-card.highlight {
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 4px rgba(124, 155, 117, 0.18);
+  box-shadow: 0 0 0 4px var(--accent-soft);
   transform: translateY(-2px);
 }
 

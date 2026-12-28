@@ -1,6 +1,7 @@
 import { Bookmark, MapPin, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FootprintFavoritePlace, FootprintWishlistPriority } from "../../../shared/partnerSpaceContracts";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 
 type WishlistEntry = FootprintFavoritePlace & { id: string };
 
@@ -15,9 +16,22 @@ export function FootprintWishlist({
   onRecordVisit: (place: FootprintFavoritePlace) => void;
 }) {
   const [priority, setPriority] = useState<FootprintWishlistPriority>("want");
+  const prevPriorityRef = useRef<FootprintWishlistPriority>(priority);
+  const transitionDir = useMemo<"none" | "forward" | "backward">(
+    () => (prevPriorityRef.current === priority ? "none" : priority === "must" ? "forward" : "backward"),
+    [priority]
+  );
+  useEffect(() => {
+    prevPriorityRef.current = priority;
+  }, [priority]);
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState("");
   const visible = places.filter((place) => place.wishlistPriority === priority);
+  const priorityPill = useGlidingPill<HTMLDivElement>({
+    activeIndex: priority === "want" ? 0 : 1,
+    itemCount: 2,
+    onSelectIndex: (index) => setPriority(index === 0 ? "want" : "must"),
+  });
 
   async function update(place: WishlistEntry, action: FootprintWishlistPriority | "remove") {
     setPending(place.id);
@@ -37,10 +51,24 @@ export function FootprintWishlist({
         <div><Bookmark size={17} /><h2>想去清单</h2></div>
         <span className="footprint-wishlist-scope">{shared ? "双方共用" : "本机清单"}</span>
       </div>
-      <div className="footprint-visit-grouping footprint-wishlist-priorities" role="group" aria-label="地点优先级">
+      <div
+        ref={priorityPill.containerRef}
+        className="footprint-visit-grouping footprint-wishlist-priorities glass-segment-track glass-pill-bar"
+        role="group"
+        aria-label="地点优先级"
+        {...priorityPill.pointerHandlers}
+      >
+        <GlassActivePill
+          style={priorityPill.pillStyle}
+          ready={priorityPill.isReady}
+          gliding={priorityPill.isGliding}
+          dragging={priorityPill.isDragging}
+          variant="segment"
+        />
         <button type="button" aria-pressed={priority === "want"} onClick={() => setPriority("want")}>想去</button>
         <button type="button" aria-pressed={priority === "must"} onClick={() => setPriority("must")}>必去</button>
       </div>
+      <div key={priority} className="subview-stage" data-transition={transitionDir}>
       {visible.length ? visible.map((place) => (
         <article className="footprint-visit-card" key={place.id}>
           <h3>{place.name}</h3>
@@ -59,6 +87,7 @@ export function FootprintWishlist({
           </div>
         </article>
       )) : <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>}
+      </div>
       <button className="ghost-button" type="button" onClick={onSelectOnMap}><MapPin size={15} />去地图找地点</button>
       {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
     </section>

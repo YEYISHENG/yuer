@@ -10,6 +10,7 @@
 @import "./components/settings.css";
 @import "./components/optionPicker.css";
 @import "./components/account.css";
+@import "./ui/glass.css";
 
 .compose-button,
 .primary-button,
@@ -624,7 +625,7 @@ button:disabled {
 
 @media (max-width: 430px) {
   .phone-frame {
-    padding: var(--space-2) var(--space-3) max(var(--space-2), env(safe-area-inset-bottom));
+    padding: var(--space-2) var(--space-3) 0;
   }
 
   h1 {

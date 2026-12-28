@@ -40,7 +40,8 @@ import {
   FootprintAllAreasModal,
   FootprintAreaSection,
 } from "../../components/footprint/FootprintAreaSection";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import {
   FootprintInteractiveMap,
   IllustratedFootprintCat,
@@ -286,7 +287,18 @@ export function FootprintView({
   const serverMemoriesById = new Map(serverMemories.map((memory) => [memory.id, memory]));
   const serverMemberNames = new Map(serverMembers.map((member) => [member.id, member.displayName]));
   const [selectedServerMapAreaId, setSelectedServerMapAreaId] = useState<string | null>("");
-  const [footprintTab, setFootprintTab] = useState<"map" | "visits" | "wishlist" | "review">("map");
+  const footprintTabs = ["map", "visits", "wishlist", "review"] as const;
+  const [footprintTab, setFootprintTab] = useState<(typeof footprintTabs)[number]>("map");
+  const prevFootprintTabRef = useRef(footprintTab);
+  const subTabTransitionDir = useMemo<"none" | "forward" | "backward">(() => {
+    const prevIndex = footprintTabs.indexOf(prevFootprintTabRef.current);
+    const nextIndex = footprintTabs.indexOf(footprintTab);
+    if (prevIndex === nextIndex) return "none";
+    return nextIndex > prevIndex ? "forward" : "backward";
+  }, [footprintTab]);
+  useEffect(() => {
+    prevFootprintTabRef.current = footprintTab;
+  }, [footprintTab]);
   const [reviewDay, setReviewDay] = useState<string>();
   const [visitGrouping, setVisitGrouping] = useState<FootprintVisitGrouping>("month");
   const [visitSorting, setVisitSorting] = useState<FootprintVisitSorting>("recent");
@@ -587,6 +599,15 @@ export function FootprintView({
     if (tab === "wishlist" && serverActiveMemberId) onRefreshWishlist();
   }
 
+  const subNavPill = useGlidingPill<HTMLDivElement>({
+    activeIndex: Math.max(0, footprintTabs.indexOf(footprintTab)),
+    itemCount: footprintTabs.length,
+    onSelectIndex: (index) => {
+      const target = footprintTabs[index];
+      if (target && target !== footprintTab) changeFootprintTab(target);
+    },
+  });
+
   const allAreasModal = allAreasScope ? (
     serverActiveMemberId ? (
       allAreasScope === "server-shared" ? {
@@ -663,12 +684,26 @@ export function FootprintView({
         </div>
       </div>
 
-      <div className="footprint-view-tabs" role="tablist" aria-label="足迹视图">
+      <div
+        ref={subNavPill.containerRef}
+        className="footprint-view-tabs glass-segment-track glass-pill-bar"
+        role="tablist"
+        aria-label="足迹视图"
+        {...subNavPill.pointerHandlers}
+      >
+        <GlassActivePill
+          style={subNavPill.pillStyle}
+          ready={subNavPill.isReady}
+          gliding={subNavPill.isGliding}
+          dragging={subNavPill.isDragging}
+          variant="segment"
+        />
         <button type="button" role="tab" aria-selected={footprintTab === "map"} onClick={() => changeFootprintTab("map")}><MapPin size={15} />地图</button>
         <button type="button" role="tab" aria-selected={footprintTab === "visits"} onClick={() => changeFootprintTab("visits")}><BookOpen size={15} />到访记录</button>
         <button type="button" role="tab" aria-selected={footprintTab === "wishlist"} onClick={() => changeFootprintTab("wishlist")}><Bookmark size={15} />想去清单</button>
         <button type="button" role="tab" aria-selected={footprintTab === "review"} onClick={() => changeFootprintTab("review")}><BarChart3 size={15} />回顾</button>
       </div>
+      <div key={footprintTab} className="subview-stage" data-transition={subTabTransitionDir}>
       {footprintTab === "wishlist" ? (
         <FootprintWishlist
           places={wishlistPlaces}
@@ -1084,6 +1119,7 @@ export function FootprintView({
 
         </>
       )}
+      </div>
 
       {allAreasModal ? (
         <FootprintAllAreasModal

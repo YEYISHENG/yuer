@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
 import { resolveFootprintMapCenter, type FootprintMapCenter } from "./services/footprintMapProvider";
 import {
   actorLabels,
@@ -952,6 +953,18 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setRecordCommentDraft("");
   }
 
+  const viewOrder: readonly ViewMode[] = ["records", "drafts", "memories", "footprints", "settings"];
+  const prevViewModeRef = useRef<ViewMode>(viewMode);
+  const viewTransitionDir = useMemo<"none" | "forward" | "backward">(() => {
+    const prevIndex = viewOrder.indexOf(prevViewModeRef.current);
+    const nextIndex = viewOrder.indexOf(viewMode);
+    if (prevIndex === nextIndex) return "none";
+    return nextIndex > prevIndex ? "forward" : "backward";
+  }, [viewMode]);
+  useEffect(() => {
+    prevViewModeRef.current = viewMode;
+  }, [viewMode]);
+
   function openView(nextViewMode: ViewMode) {
     recordFeedScroll.current = undefined;
     setViewMode(nextViewMode);
@@ -965,6 +978,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
     }
   }
+
+  const bottomNavPill = useGlidingPill<HTMLElement>({
+    activeIndex: Math.max(0, viewOrder.indexOf(viewMode)),
+    itemCount: viewOrder.length,
+    onSelectIndex: (index) => {
+      const target = viewOrder[index];
+      if (target && target !== viewMode) openView(target);
+    },
+  });
 
   useEffect(() => {
     const syncViewFromHash = () => {
@@ -3362,6 +3384,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       <section className="phone-frame">
         <div className="phone-content" ref={phoneContentRef}>
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
+        <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && <h1 className="page-heading">设置</h1>}
         {viewMode === "settings" ? (
           <PartnerSpaceSettings
@@ -3865,11 +3888,24 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         ) : null}
 
         </div>
+        </div>
 
         {proposalCreationDialog}
         {proposalDetailDialog}
 
-        {(!emailUserId || v2CurrentMember) && <nav className="view-tabs" aria-label="空间视图">
+        {(!emailUserId || v2CurrentMember) && <nav
+          ref={bottomNavPill.containerRef}
+          className="view-tabs glass-dock glass-pill-bar"
+          aria-label="空间视图"
+          {...bottomNavPill.pointerHandlers}
+        >
+          <GlassActivePill
+            style={bottomNavPill.pillStyle}
+            ready={bottomNavPill.isReady}
+            gliding={bottomNavPill.isGliding}
+            dragging={bottomNavPill.isDragging}
+            variant="dock"
+          />
           <button aria-current={viewMode === "records" ? "page" : undefined} type="button" onClick={() => openView("records")}>
             <Archive size={16} />
             记录

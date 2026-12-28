@@ -38,17 +38,19 @@ type DragState = {
   currentScaleY: number;
   bloomBoost: number;
   lastSnappedIndex: number;
+  pendingHaptic: boolean;
   lastFrameTime: number;
   rafId: number | null;
   suppressClick: boolean;
 };
 
-function triggerHapticDetent() {
-  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+function triggerHapticDetent(durationMs = 25): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return false;
   try {
-    navigator.vibrate(14);
+    return Boolean(navigator.vibrate(durationMs));
   } catch {
     // 忽略浏览器权限或不支持振动时的异常
+    return false;
   }
 }
 
@@ -175,7 +177,7 @@ export function useGlidingPill<T extends HTMLElement>({
     drag.currentX += (drag.targetX - drag.currentX) * posFactor;
 
     const pillCenter = drag.currentX + drag.pillWidth / 2;
-    const { nearest, nearestDist } = findNearestTab(drag.itemCenters, pillCenter);
+    const { nearestDist } = findNearestTab(drag.itemCenters, pillCenter);
 
     // 归一化离最近标签中心的距离：0=正好契合在文字上，1=处于两个标签正中间
     const halfStep = Math.max(1, drag.tabStep * 0.48);
@@ -185,14 +187,6 @@ export function useGlidingPill<T extends HTMLElement>({
     // 拖动离开标签中心时平滑缩小，靠近目标标签中心时平滑放大复原
     const targetScaleX = 1 - 0.22 * smoothTransit;
     const targetScaleY = 1 - 0.24 * smoothTransit;
-
-    // 刚好契合到新标签中心时触发震动反馈 + 轻微弹性放大回弹 + 切换视图
-    if (nearest !== drag.lastSnappedIndex && nearestDist <= drag.tabStep * 0.24) {
-      drag.lastSnappedIndex = nearest;
-      drag.bloomBoost = 0.045;
-      if (hapticOnSnap) triggerHapticDetent();
-      onSelectRef.current?.(nearest);
-    }
 
     drag.bloomBoost *= Math.exp(-13 * dt);
     drag.currentScaleX += (targetScaleX - drag.currentScaleX) * scaleFactor;
@@ -240,6 +234,7 @@ export function useGlidingPill<T extends HTMLElement>({
       currentScaleY: 1,
       bloomBoost: 0,
       lastSnappedIndex: activeIndex,
+      pendingHaptic: false,
       lastFrameTime: performance.now(),
       rafId: null,
       suppressClick: false,
@@ -268,6 +263,19 @@ export function useGlidingPill<T extends HTMLElement>({
     const pointerLocalX = event.clientX - rect.left;
     const rawLeft = pointerLocalX - drag.pillWidth / 2;
     drag.targetX = Math.min(drag.maxLeft, Math.max(drag.minLeft, rawLeft));
+
+    // 在原生 pointermove 手势事件中直接检测契合并触发震动，避免 Android Chrome 拦截 rAF 里的 vibrate
+    const targetCenter = drag.targetX + drag.pillWidth / 2;
+    const { nearest, nearestDist } = findNearestTab(drag.itemCenters, targetCenter);
+    if (nearest !== drag.lastSnappedIndex && nearestDist <= drag.tabStep * 0.28) {
+      drag.lastSnappedIndex = nearest;
+      drag.bloomBoost = 0.05;
+      if (hapticOnSnap) {
+        const fired = triggerHapticDetent(25);
+        drag.pendingHaptic = !fired;
+      }
+      onSelectRef.current?.(nearest);
+    }
   }
 
   function endDrag(event: PointerEvent<T>) {
@@ -292,12 +300,29 @@ export function useGlidingPill<T extends HTMLElement>({
       const { nearest } = findNearestTab(drag.itemCenters, pillCenter);
       if (nearest !== drag.lastSnappedIndex) {
         drag.lastSnappedIndex = nearest;
-        if (hapticOnSnap) triggerHapticDetent();
+        if (hapticOnSnap) triggerHapticDetent(25);
         onSelectRef.current?.(nearest);
+      } else if (drag.pendingHaptic && hapticOnSnap) {
+        // 首次进入页面尚未完成一次抬手激活时，在 pointerup 补发一次触感反馈
+        triggerHapticDetent(25);
       }
+      drag.pendingHaptic = false;
       const targetLeft = drag.itemLefts[nearest] ?? metrics.left;
       setIsDragging(false);
       applyPillTransform(targetLeft, 1, 1);
+    } else if (hapticOnSnap && event.type === "pointerup") {
+      // 点击切换到另一个标签时也给出轻巧触感并尽早激活 Chrome 用户手势态
+      const targetButton =
+        event.target instanceof Element ? event.target.closest("button") : null;
+      if (targetButton && container) {
+        const buttons = Array.from(container.children).filter(
+          (child): child is HTMLButtonElement => child instanceof HTMLButtonElement
+        );
+        const clickedIndex = buttons.indexOf(targetButton);
+        if (clickedIndex >= 0 && clickedIndex !== activeIndex) {
+          triggerHapticDetent(18);
+        }
+      }
     }
     const shouldSuppressClick = drag.suppressClick;
     dragRef.current = shouldSuppressClick

@@ -53,7 +53,7 @@ export function MediaNearViewport({ children }: { children: ReactNode }) {
         setVisible(true);
       }
     }, { rootMargin: "160px" });
-    observer.observe(ref.current);
+    observer.observe(ref.current.parentElement ?? ref.current);
     return () => observer.disconnect();
   }, [visible]);
 

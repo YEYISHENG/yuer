@@ -301,15 +301,18 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await partner.getByRole("button", { name: "返回回顾" }).click();
   await expect(review).toBeVisible();
 
+  await expect(review.locator(".footprint-review-place img")).toBeVisible();
   const photoRequests: string[] = [];
-  partner.on("request", request => {
+  partner.on("requestfinished", request => {
     if (/\/media-assets\/[^/]+\/file$/.test(new URL(request.url()).pathname)) photoRequests.push(request.url());
   });
   await openAppTab(partner, "记录");
-  const recordCover = partner.getByRole("region", { name: "共享记录流" }).locator("img.entry-cover");
+  const record = partner.getByRole("region", { name: "共享记录流" }).getByRole("button", { name: /一起喝了咖啡/ });
+  await record.scrollIntoViewIfNeeded();
+  const recordCover = record.locator("img.entry-cover");
   await expect(recordCover).toBeVisible();
   await expect.poll(() => recordCover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  expect(photoRequests).toHaveLength(1);
+  await expect.poll(() => photoRequests.length).toBe(1);
 
   await page.reload();
   await openAppTab(page, "足迹");

@@ -1,3 +1,5 @@
+import { workKinds } from "../shared/memoryJournal.js";
+import { fetchWorkPoster, searchWorks } from "./space/workCatalog.js";
 import { registerAmap, type AmapRepository } from "./amap.js";
 import { registerAiSettings, resolveModel, type AiRepository } from "./aiSettings.js";
 import { completeModel, ApiError, type Connection } from "./modelClient.js";
@@ -629,6 +631,38 @@ export function createApp(
     }
   });
 
+  app.get("/api/v2/spaces/:spaceId/memories/work-search", async (request, response) => {
+    const input = z.object({ q: z.string().trim().min(1).max(100), kind: z.enum(workKinds) }).safeParse(request.query);
+    if (!input.success) {
+      response.status(400).json({ message: "请输入名称并选择书影音类别。" });
+      return;
+    }
+    try {
+      resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+      return;
+    }
+    try {
+      response.json({ works: await searchWorks(input.data.q, input.data.kind) });
+    } catch {
+      response.status(502).json({ message: "作品目录暂时不可用，可以手动记录。" });
+    }
+  });
+
+  app.get("/api/v2/spaces/:spaceId/memories/work-poster", async (request, response) => {
+    try {
+      resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+      return;
+    }
+    const url = z.string().max(1024).safeParse(request.query.url);
+    const poster = url.success ? await fetchWorkPoster(url.data).catch(() => undefined) : undefined;
+    if (poster) response.json(poster);
+    else response.status(404).json({ message: "暂时无法获取封面。" });
+  });
+
   app.post("/api/v2/spaces/:spaceId/memories", (request, response) => {
     const parsed = createMemoryCardSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -645,13 +679,7 @@ export function createApp(
         memory: partnerSpaceStore.createMemoryCard({
           spaceId: request.params.spaceId,
           memberId,
-          visibility: parsed.data.visibility,
-          title: parsed.data.title,
-          content: parsed.data.content,
-          tags: parsed.data.tags,
-          sheetId: parsed.data.sheetId,
-          sourceDraftId: parsed.data.sourceDraftId,
-          mediaAssetIds: parsed.data.mediaAssetIds
+          ...parsed.data
         })
       });
     } catch (error) {
@@ -676,10 +704,7 @@ export function createApp(
           spaceId: request.params.spaceId,
           memberId,
           memoryId: request.params.memoryId,
-          title: parsed.data.title,
-          content: parsed.data.content,
-          tags: parsed.data.tags,
-          sheetId: parsed.data.sheetId
+          ...parsed.data
         })
       });
     } catch (error) {

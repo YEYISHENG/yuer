@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApp } from "./index.js";
 import { FileBackedPartnerSpaceStore } from "./filePartnerSpaceStore.js";
-import { InMemoryPartnerSpaceStore } from "./partnerSpace.js";
+import { InMemoryPartnerSpaceStore, type V2MemoryCard } from "./partnerSpace.js";
+import { validateV2StoreSnapshot } from "./space/snapshotValidation.js";
 
 type JsonResponse<T> = {
   status: number;
@@ -60,6 +61,45 @@ describe("partner space v2 api", () => {
     assert.equal((await request(`${content}?memberId=${memberId}`)).status, 401);
     assert.equal((await fetch(`${baseUrl}/api/v2/store/export`)).status, 404);
     assert.equal((await fetch(`${baseUrl}/api/v2/store/import`, { method: "POST" })).status, 404);
+  });
+
+  it("作品评论按成员分别保存，随可见范围隐藏，共享关联保持有效", async () => {
+    const created = await createTestSpace<{ space: { id: string }; currentMember: { id: string } }>({
+      creatorName: "甲", spaceName: "书影音与权限"
+    });
+    const spaceId = created.body.space.id;
+    const ownerId = created.body.currentMember.id;
+    const invite = await inviteTestMember<{ invitation: { code: string } }>({ spaceId, memberId: ownerId });
+    const joined = await joinTestSpace<{ member: { id: string } }>({ code: invite.body.invitation.code, displayName: "乙" });
+    const partnerId = joined.body.member.id;
+    const base = `/api/v2/spaces/${spaceId}`;
+    assert.equal((await request(`${base}/memories/work-search?kind=book&q=书`)).status, 401);
+    const createdCard = await post<{ memory: V2MemoryCard }>(`${base}/memories`, {
+      title: "看海", content: "", visibility: "shared",
+      journal: { work: { title: "看海", kind: "book", links: [] }, progress: 26 },
+      review: { text: "最喜欢第三章。", score: 4.5 }
+    }, ownerId);
+    assert.equal(createdCard.status, 201);
+    const path = `${base}/memories/${createdCard.body.memory.id}`;
+    const update = (memberId: string, data: object) => request<{ memory: V2MemoryCard }>(path, {
+      method: "PATCH", headers: { ...memberSession(memberId), "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    });
+    const reviewed = await update(partnerId, { review: { text: "想重读。", score: 5 }, reviews: { [ownerId]: { text: "冒名" } } });
+    assert.equal(reviewed.status, 200);
+    assert.equal(reviewed.body.memory.reviews?.[ownerId].text, "最喜欢第三章。");
+    assert.equal(reviewed.body.memory.reviews?.[partnerId].text, "想重读。");
+    assert.equal((await update(partnerId, { visibility: "private" })).status, 403);
+    assert.equal((await update(ownerId, { visibility: "private" })).status, 200);
+    const visible = await request<{ content?: { memories: V2MemoryCard[] }; memories?: V2MemoryCard[] }>(
+      `${base}/content`, { headers: memberSession(partnerId) });
+    assert.equal(visible.status, 200);
+    const memories = visible.body.content?.memories ?? visible.body.memories;
+    assert.deepEqual(memories, []);
+    const sharedAgain = await update(ownerId, { visibility: "shared" });
+    assert.equal(sharedAgain.status, 200);
+    assert.equal(sharedAgain.body.memory.reviews?.[partnerId].text, "想重读。");
+    assert.deepEqual(validateV2StoreSnapshot(store.exportSnapshot()).issues, []);
   });
 
   it("创建真实双人伴侣空间并接受邀请", async () => {

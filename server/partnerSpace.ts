@@ -1,3 +1,4 @@
+import type { MemoryJournal, MemoryReview } from "../shared/memoryJournal.js";
 import {
   normalizeProposalStatus,
   type FootprintFavoritePlace,
@@ -448,10 +449,7 @@ export class InMemoryPartnerSpaceStore {
   getVisibleMediaAsset(options: { spaceId: string; memberId: string; mediaAssetId: string }): V2MediaAsset {
     this.requireMember(options.spaceId, options.memberId);
     const mediaAsset = this.requireMedia(options.mediaAssetId);
-    if (
-      mediaAsset.spaceId !== options.spaceId ||
-      (mediaAsset.visibility !== "shared" && mediaAsset.ownerId !== options.memberId)
-    ) {
+    if (!this.isMediaVisible(mediaAsset, options.spaceId, options.memberId)) {
       throw new PartnerSpaceError("MEDIA_NOT_FOUND", "媒体素材不存在或不可访问。");
     }
     return { ...mediaAsset };
@@ -536,6 +534,8 @@ export class InMemoryPartnerSpaceStore {
     content: string;
     tags: string[];
     sheetId?: V2SheetId;
+    journal?: MemoryJournal;
+    review?: MemoryReview;
     sourceDraftId?: string;
     mediaAssetIds: string[];
   }): V2MemoryCard {
@@ -548,6 +548,7 @@ export class InMemoryPartnerSpaceStore {
     }
     const mediaAssets = this.requireOwnAttachableMedia(options.spaceId, options.memberId, options.mediaAssetIds);
 
+    const journal = this.checkMemoryJournal(options, options.mediaAssetIds);
     const now = new Date().toISOString();
     const memory: V2MemoryCard = {
       id: crypto.randomUUID(),
@@ -559,6 +560,9 @@ export class InMemoryPartnerSpaceStore {
       content: options.content,
       tags: options.tags.length ? [...new Set(options.tags)] : ["手动记录"],
       sheetId: options.sheetId,
+      journal,
+      reviews: journal?.work && options.review && (options.review.text || options.review.score)
+        ? { [options.memberId]: options.review } : undefined,
       mediaAssetIds: mediaAssets.map((mediaAsset) => mediaAsset.id),
       createdAt: now,
       updatedAt: now
@@ -585,6 +589,10 @@ export class InMemoryPartnerSpaceStore {
     title?: string;
     content?: string;
     tags?: string[];
+    visibility?: V2MemoryVisibility;
+    mediaAssetIds?: string[];
+    journal?: MemoryJournal | null;
+    review?: MemoryReview | null;
     sheetId?: V2SheetId | null;
   }): V2MemoryCard {
     this.requireMember(options.spaceId, options.memberId);
@@ -594,6 +602,58 @@ export class InMemoryPartnerSpaceStore {
       throw new PartnerSpaceError("MEMORY_NOT_FOUND", "只能编辑自己的私密卡片。");
     }
 
+    const nextVisibility = options.visibility ?? memory.visibility;
+    const visibilityChanged = nextVisibility !== memory.visibility;
+    if (visibilityChanged && (memory.ownerId !== options.memberId || memory.deleteRequestedBy)) {
+      throw new PartnerSpaceError("FORBIDDEN", "仅创建者可以切换可见范围，请先处理删除请求。");
+    }
+
+    const nextIds = options.mediaAssetIds ? [...new Set(options.mediaAssetIds)] : memory.mediaAssetIds;
+    const attachments = this.requireOwnAttachableMedia(options.spaceId, options.memberId,
+      nextIds.filter((id) => !memory.mediaAssetIds.includes(id)));
+    const journal = this.checkMemoryJournal({
+      ...options, visibility: nextVisibility,
+      journal: options.journal === undefined ? memory.journal : options.journal ?? undefined
+    }, nextIds, memory.journal?.areaId, visibilityChanged);
+    if (options.content === "" && !journal) {
+      throw new PartnerSpaceError("INVALID_OPERATION", "请输入卡片内容。");
+    }
+    if (options.review && !journal?.work) {
+      throw new PartnerSpaceError("INVALID_OPERATION", "请先关联书影音作品。");
+    }
+    if (Object.keys(memory.reviews ?? {}).some(id => id !== options.memberId) &&
+        (memory.journal?.work?.title !== journal?.work?.title || memory.journal?.work?.kind !== journal?.work?.kind)) {
+      throw new PartnerSpaceError("FORBIDDEN", "已有另一位成员的评论，无法更换作品。");
+    }
+
+    const removed = memory.mediaAssetIds.filter(id => !nextIds.includes(id)).map(id => this.requireMedia(id));
+    if (removed.some(asset => asset.ownerId !== options.memberId && memory.ownerId !== options.memberId)) {
+      throw new PartnerSpaceError("FORBIDDEN", "无法移除其他成员添加的照片。");
+    }
+    removed.forEach(asset => {
+      asset.parentId = undefined;
+      asset.parentType = undefined;
+      asset.visibility = "private";
+    });
+    attachments.forEach(asset => {
+      asset.parentId = memory.id;
+      asset.parentType = "memory";
+    });
+    memory.mediaAssetIds = nextIds;
+    memory.journal = journal;
+    if (options.review !== undefined) {
+      const reviews = { ...memory.reviews };
+      if (options.review && (options.review.text || options.review.score)) reviews[options.memberId] = { ...options.review };
+      else delete reviews[options.memberId];
+      memory.reviews = Object.keys(reviews).length ? reviews : undefined;
+    }
+    if (!journal?.work) delete memory.reviews;
+    nextIds.forEach(id => { this.requireMedia(id).visibility = nextVisibility; });
+    if (visibilityChanged) {
+      memory.visibility = nextVisibility;
+      if (nextVisibility === "shared") this.createSharedCardNotice(memory.spaceId, options.memberId, memory.id);
+      else this.unlinkSharedMemory(memory, false);
+    }
     if (options.title !== undefined) memory.title = options.title;
     if (options.content !== undefined) memory.content = options.content;
     if (options.tags !== undefined) memory.tags = options.tags.length ? [...new Set(options.tags)] : ["手动记录"];
@@ -610,6 +670,7 @@ export class InMemoryPartnerSpaceStore {
       throw new PartnerSpaceError("MEMORY_NOT_FOUND", "只能删除自己的私密卡片。");
     }
 
+    this.unlinkSharedMemory(memory, true);
     this.detachMemoryMedia(memory);
     this.memories.delete(memory.id);
     this.afterMutation();
@@ -719,6 +780,9 @@ export class InMemoryPartnerSpaceStore {
     });
     selectedMemories.forEach((memory) => {
       const wasPrivate = memory.visibility === "private";
+      if (memory.journal?.areaId && this.footprintAreas.get(memory.journal.areaId)?.visibility !== "shared") {
+        delete memory.journal.areaId;
+      }
       memory.visibility = "shared";
       memory.sourceRecordId = record.id;
       memory.updatedAt = now;
@@ -2069,10 +2133,7 @@ export class InMemoryPartnerSpaceStore {
         .filter((proposal) => proposal.spaceId === spaceId && proposal.status !== "abandoned")
         .map((proposal) => ({ ...proposal })),
       mediaAssets: Array.from(this.mediaAssets.values())
-        .filter(
-          (mediaAsset) =>
-            mediaAsset.spaceId === spaceId && (mediaAsset.visibility === "shared" || mediaAsset.ownerId === memberId)
-        )
+        .filter(asset => this.isMediaVisible(asset, spaceId, memberId))
         .map((mediaAsset) => ({ ...mediaAsset })),
       sharedCardNotices: this.listVisibleSharedCardNotices(spaceId, memberId),
       reminders: this.listActiveReminders(spaceId, memberId),
@@ -2309,24 +2370,65 @@ export class InMemoryPartnerSpaceStore {
     }
   }
 
+  private isMediaVisible(asset: V2MediaAsset, spaceId: string, memberId: string) {
+    if (asset.spaceId !== spaceId) return false;
+    if (asset.parentType === "memory" && asset.parentId) {
+      const memory = this.memories.get(asset.parentId);
+      return !!memory && isMemoryVisibleToMember(memory, spaceId, memberId);
+    }
+    return asset.visibility === "shared" || asset.ownerId === memberId;
+  }
+
+  private checkMemoryJournal(options: {
+    spaceId: string; memberId: string; visibility: V2MemoryVisibility; journal?: MemoryJournal;
+  }, mediaIds: string[], previousAreaId?: string, visibilityChanged = false) {
+    const journal = options.journal ? structuredClone(options.journal) : undefined;
+    if (journal?.posterId && (!journal.work || !mediaIds.includes(journal.posterId))) {
+      throw new PartnerSpaceError("INVALID_OPERATION", "封面必须是这张卡片的照片。");
+    }
+    if (journal?.areaId && (journal.areaId !== previousAreaId || visibilityChanged)) {
+      const area = this.footprintAreas.get(journal.areaId);
+      if (!area || area.spaceId !== options.spaceId || (area.visibility !== "shared" &&
+          (options.visibility === "shared" || area.creatorId !== options.memberId))) {
+        throw new PartnerSpaceError("FORBIDDEN", "这个足迹地点无法用于当前可见范围。");
+      }
+    }
+    return journal;
+  }
+
+  private unlinkSharedMemory(memory: V2MemoryCard, deleting: boolean) {
+    this.records.forEach(record => {
+      if (record.spaceId === memory.spaceId) record.memoryCardIds = record.memoryCardIds.filter(id => id !== memory.id);
+    });
+    this.sharedCardNotices.forEach((notice, id) => {
+      if (notice.memoryCardId === memory.id) this.sharedCardNotices.delete(id);
+    });
+    this.footprintAreas.forEach(area => {
+      if (area.relatedMemoryCardId === memory.id &&
+          (deleting || area.visibility === "shared" || area.creatorId !== memory.ownerId)) {
+        delete area.relatedMemoryCardId;
+      }
+    });
+    this.reminders.forEach(reminder => {
+      if (reminder.sourceMemoryId === memory.id && (deleting || reminder.ownerId !== memory.ownerId)) {
+        delete reminder.sourceMemoryId;
+      }
+    });
+  }
+
   private detachMemoryMedia(memory: V2MemoryCard): void {
     memory.mediaAssetIds.forEach((mediaAssetId) => {
       const mediaAsset = this.mediaAssets.get(mediaAssetId);
       if (!mediaAsset || mediaAsset.parentType !== "memory" || mediaAsset.parentId !== memory.id) return;
       mediaAsset.parentType = undefined;
       mediaAsset.parentId = undefined;
+      mediaAsset.visibility = "private";
     });
   }
 
   private deleteSharedMemory(memory: V2MemoryCard): void {
     this.detachMemoryMedia(memory);
-    this.records.forEach((record) => {
-      if (record.spaceId !== memory.spaceId) return;
-      record.memoryCardIds = record.memoryCardIds.filter((memoryCardId) => memoryCardId !== memory.id);
-    });
-    this.sharedCardNotices.forEach((notice, noticeId) => {
-      if (notice.memoryCardId === memory.id) this.sharedCardNotices.delete(noticeId);
-    });
+    this.unlinkSharedMemory(memory, true);
     this.memories.delete(memory.id);
   }
 
@@ -2356,6 +2458,7 @@ export class InMemoryPartnerSpaceStore {
         const memory = this.memories.get(notice.memoryCardId);
         return Boolean(memory && memory.spaceId === spaceId && memory.visibility === "shared");
       })
+      .reverse()
       .sort((left, right) => dateValue(right.createdAt) - dateValue(left.createdAt))
       .map(cloneSharedCardNotice);
   }
@@ -2741,6 +2844,8 @@ function cloneSpace(space: V2PartnerSpace): V2PartnerSpace {
 function cloneMemory(memory: V2MemoryCard): V2MemoryCard {
   return {
     ...memory,
+    journal: memory.journal ? structuredClone(memory.journal) : undefined,
+    reviews: memory.reviews ? structuredClone(memory.reviews) : undefined,
     tags: [...memory.tags],
     mediaAssetIds: [...memory.mediaAssetIds]
   };

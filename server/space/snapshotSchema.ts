@@ -1,3 +1,4 @@
+import { memoryJournalSchema, memoryReviewSchema } from "../../shared/memoryJournal.js";
 import { z } from "zod";
 import {
   catVariants,
@@ -79,6 +80,8 @@ const memoryCardSchema = z.object({
   tags: z.array(z.string()),
   sheetId: z.enum(v2SheetIdValues).optional(),
   mediaAssetIds: z.array(z.string().trim().min(1)),
+  journal: memoryJournalSchema.optional(),
+  reviews: z.record(z.string(), memoryReviewSchema).optional(),
   deleteRequestedBy: z.string().trim().min(1).optional(),
   deleteRequestedAt: z.string().trim().min(1).optional(),
   createdAt: z.string().trim().min(1),

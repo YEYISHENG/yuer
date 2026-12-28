@@ -1,3 +1,5 @@
+import type { MemoryJournal, MemoryReview } from "./memoryJournal.js";
+
 export const v2MemoryVisibilityValues = ["private", "shared"] as const;
 export const v2SheetIdValues = ["preferences", "plans", "anniversaries", "insideJokes"] as const;
 export const v2SuggestionSourceValues = ["weekly", "aiQuestion", "draft"] as const;
@@ -106,6 +108,8 @@ export type V2MemoryCard = {
   tags: string[];
   sheetId?: V2SheetId;
   mediaAssetIds: string[];
+  journal?: MemoryJournal;
+  reviews?: Record<string, MemoryReview>;
   deleteRequestedBy?: string;
   deleteRequestedAt?: string;
   createdAt: string;

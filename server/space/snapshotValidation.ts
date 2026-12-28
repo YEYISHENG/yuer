@@ -132,6 +132,14 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
     if (memory.deleteRequestedAt && !memory.deleteRequestedBy) {
       issues.push(`记忆卡片 ${memory.id} 存在删除请求时间但缺少删除请求发起人。`);
     }
+    if (memory.journal?.posterId && (!memory.journal.work || !memory.mediaAssetIds.includes(memory.journal.posterId))) {
+      issues.push(`记忆卡片 ${memory.id} 的作品封面未附加到该卡片。`);
+    }
+    for (const memberId of Object.keys(memory.reviews ?? {})) {
+      if (!memory.journal?.work || !isMemberInSpace(memberIdsBySpace, memory.spaceId, memberId)) {
+        issues.push(`记忆卡片 ${memory.id} 的作品评论成员不在空间中，或卡片没有作品。`);
+      }
+    }
     memory.mediaAssetIds.forEach((mediaAssetId) => {
       const mediaAsset = snapshot.mediaAssets.find((item) => item.id === mediaAssetId);
       if (!mediaAsset) {

@@ -37,7 +37,6 @@ import {
   createInvitation,
   createPartnerSpace,
   createV2Account,
-  createV2MemoryCard,
   createV2Proposal,
   createV2Reminder,
   createV2Suggestion,
@@ -189,6 +188,7 @@ import { HomeV2ReminderPanel, HomeV2WeeklySummary, RecordWeekChart, SummaryBlock
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { MemorySection } from "./features/memories/MemorySection";
+import { saveJournal, type JournalWrite } from "./features/memories/journalWrite";
 import { SheetBoard } from "./features/memories/SheetBoard";
 import { FootprintView } from "./features/footprints/FootprintView";
 
@@ -415,11 +415,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [organizeStatus, setOrganizeStatus] = useState<string>("AI 只会在你点击“帮我整理”后出现。");
   const [selectedMemoryId, setSelectedMemoryId] = useState<string | null>(null);
+  const [journalFootprintId, setJournalFootprintId] = useState<string | null>(null);
   const [selectedV2MemoryId, setSelectedV2MemoryId] = useState<string | null>(null);
-  const [editingV2MemoryId, setEditingV2MemoryId] = useState<string | null>(null);
-  const [editingV2MemoryTitle, setEditingV2MemoryTitle] = useState("");
-  const [editingV2MemoryContent, setEditingV2MemoryContent] = useState("");
-  const [editingV2MemorySheetId, setEditingV2MemorySheetId] = useState<V2SheetId | "">("");
   const [memoryFormOpen, setMemoryFormOpen] = useState(false);
   const [memoryFormVisibility, setMemoryFormVisibility] = useState<MemoryVisibility>("private");
   const [memoryFormTitle, setMemoryFormTitle] = useState("");
@@ -477,10 +474,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [editingV2DraftId, setEditingV2DraftId] = useState<string | null>(null);
   const [editingV2DraftContent, setEditingV2DraftContent] = useState("");
   const [previewV2DraftId, setPreviewV2DraftId] = useState<string | null>(null);
-  const [v2MemoryTitle, setV2MemoryTitle] = useState("");
-  const [v2MemoryContent, setV2MemoryContent] = useState("");
-  const [v2MemoryVisibility, setV2MemoryVisibility] = useState<V2MemoryVisibility>("private");
-  const [v2MemorySheetId, setV2MemorySheetId] = useState<SheetId | "">("");
   const [v2AuthorizedPrivateMemoryIds, setV2AuthorizedPrivateMemoryIds] = useState<Set<string>>(new Set());
   const [v2SuggestionAction, setV2SuggestionAction] = useState<V2SuggestionAction | null>(null);
   const [v2IgnoredSuggestionsOpen, setV2IgnoredSuggestionsOpen] = useState(false);
@@ -520,10 +513,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const memoryStillVisible = (v2Content?.memories ?? []).some((memory) => memory.id === selectedV2MemoryId);
     if (memoryStillVisible) return;
     setSelectedV2MemoryId(null);
-    setEditingV2MemoryId(null);
-    setEditingV2MemoryTitle("");
-    setEditingV2MemoryContent("");
-    setEditingV2MemorySheetId("");
   }, [selectedV2MemoryId, v2Content?.memories]);
 
   const visibleMemories = useMemo(
@@ -545,10 +534,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     () => visibleMemories.find((memory) => memory.id === selectedMemoryId) ?? visibleMemories[0] ?? null,
     [selectedMemoryId, visibleMemories]
   );
-  const selectedV2Memory = useMemo(
-    () => (v2Content?.memories ?? []).find((memory) => memory.id === selectedV2MemoryId) ?? null,
-    [selectedV2MemoryId, v2Content?.memories]
-  );
+
 
   const visibleSuggestions = useMemo(
     () =>
@@ -1047,37 +1033,34 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleCreateV2Memory() {
-    if (!v2Space || !v2ActiveMember || !v2MemoryTitle.trim() || !v2MemoryContent.trim()) return;
-    if (
-      v2MemoryVisibility === "shared" &&
-      !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")
-    ) {
-      return;
-    }
-
+  async function handleSaveJournal(data: JournalWrite, original?: V2MemoryCard) {
+    if (!v2Space || !v2ActiveSessionToken) throw new Error("请重新进入伴侣空间。");
     setV2ContentStatus("saving");
     setV2ContentError(null);
-
     try {
-      await createV2MemoryCard(v2Space.id, {
-        visibility: v2MemoryVisibility,
-        title: v2MemoryTitle.trim(),
-        content: v2MemoryContent.trim(),
-        tags: [],
-        sheetId: v2MemorySheetId || undefined,
-      }, v2ActiveSessionToken);
-      setV2MemoryTitle("");
-      setV2MemoryContent("");
-      setV2MemoryVisibility("private");
-      setV2MemorySheetId("");
-      setMemoryFormOpen(false);
+      const card = await saveJournal(v2Space.id, v2ActiveSessionToken, data, original);
+      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return card;
+      setV2Content(current => current && ({
+        ...current,
+        memories: [card, ...current.memories.filter(item => item.id !== card.id)]
+      }));
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存记忆卡片失败。");
-    } finally {
-      setV2ContentStatus("idle");
-    }
+      return card;
+    } finally { setV2ContentStatus("idle"); }
+  }
+
+  async function handleToggleJournalPlan(card: V2MemoryCard) {
+    if (!v2Space || !v2ActiveSessionToken) throw new Error("请重新进入伴侣空间。");
+    setV2ContentStatus("saving");
+    setV2ContentError(null);
+    try {
+      const updated = await updateV2MemoryCard(v2Space.id, card.id,
+        { journal: { ...card.journal, done: !card.journal?.done } }, v2ActiveSessionToken);
+      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
+      setV2Content(current => current && ({
+        ...current, memories: current.memories.map(item => item.id === updated.id ? updated : item)
+      }));
+    } finally { setV2ContentStatus("idle"); }
   }
 
   async function handlePublishV2Draft(draft: V2Draft, memoryCardIds: string[] = []) {
@@ -1184,45 +1167,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setEditingV2DraftContent("");
   }
 
-  function handleStartEditV2Memory(memory: V2MemoryCard) {
-    setEditingV2MemoryId(memory.id);
-    setEditingV2MemoryTitle(memory.title);
-    setEditingV2MemoryContent(memory.content);
-    setEditingV2MemorySheetId(memory.sheetId ?? "");
-  }
-
-  function handleCancelEditV2Memory() {
-    setEditingV2MemoryId(null);
-    setEditingV2MemoryTitle("");
-    setEditingV2MemoryContent("");
-    setEditingV2MemorySheetId("");
-  }
-
-  async function handleSaveV2MemoryEdit(memory: V2MemoryCard) {
-    if (!v2Space || !v2ActiveMember || !editingV2MemoryTitle.trim() || !editingV2MemoryContent.trim()) return;
-    setV2ContentStatus("saving");
-    setV2ContentError(null);
-
-    try {
-      await updateV2MemoryCard(
-        v2Space.id,
-        memory.id,
-        {
-          title: editingV2MemoryTitle.trim(),
-          content: editingV2MemoryContent.trim(),
-          sheetId: editingV2MemorySheetId || null
-        },
-        v2ActiveSessionToken
-      );
-      handleCancelEditV2Memory();
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存记忆卡片失败。");
-    } finally {
-      setV2ContentStatus("idle");
-    }
-  }
-
   async function handleDeleteV2PrivateMemory(memory: V2MemoryCard) {
     if (!v2Space || !v2ActiveMember) return;
     if (!window.confirm("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
@@ -1232,7 +1176,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     try {
       await deleteV2PrivateMemoryCard(v2Space.id, memory.id, v2ActiveSessionToken);
       if (selectedV2MemoryId === memory.id) setSelectedV2MemoryId(null);
-      if (editingV2MemoryId === memory.id) handleCancelEditV2Memory();
+
       setV2Content((current) =>
         current
           ? {
@@ -1273,7 +1217,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       );
       if (result.deleted) {
         if (selectedV2MemoryId === memory.id) setSelectedV2MemoryId(null);
-        if (editingV2MemoryId === memory.id) handleCancelEditV2Memory();
+
         setV2Content((current) =>
           current
             ? {
@@ -3696,20 +3640,25 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               memories={v2ActiveMember ? [] : visibleMemories}
               selectedMemory={v2ActiveMember ? null : selectedMemory}
               v2Memories={v2Content?.memories ?? []}
-              selectedV2Memory={selectedV2Memory}
+              selectedV2MemoryId={selectedV2MemoryId}
+              journalWorkspace={v2Space && v2ActiveSessionToken && v2ActiveMember ? {
+                spaceId: v2Space.id,
+                token: v2ActiveSessionToken,
+                areas: v2Content?.footprintAreas ?? [],
+                error: v2ContentError,
+                save: handleSaveJournal,
+                togglePlan: handleToggleJournalPlan,
+                onOpenArea: (id) => {
+                  setJournalFootprintId(id);
+                  setSelectedV2MemoryId(null);
+                  setViewMode("footprints");
+                }
+              } : undefined}
               v2Members={v2Members}
               v2MediaAssets={v2VisibleMediaAssets}
               v2SharedCardNotices={v2Content?.sharedCardNotices ?? []}
               v2ActiveMember={v2ActiveMember}
               v2ContentStatus={v2ContentStatus}
-              editingV2MemoryId={editingV2MemoryId}
-              editingV2MemoryTitle={editingV2MemoryTitle}
-              editingV2MemoryContent={editingV2MemoryContent}
-              editingV2MemorySheetId={editingV2MemorySheetId}
-              v2MemoryTitle={v2MemoryTitle}
-              v2MemoryContent={v2MemoryContent}
-              v2MemoryVisibility={v2MemoryVisibility}
-              v2MemorySheetId={v2MemorySheetId}
               v2Suggestions={v2PendingSuggestions}
               v2IgnoredSuggestions={v2IgnoredSuggestions}
               v2IgnoredSuggestionsOpen={v2IgnoredSuggestionsOpen}
@@ -3736,11 +3685,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               onFormContentChange={setMemoryFormContent}
               onFormSheetChange={setMemoryFormSheetId}
               onCreateMemory={addManualMemoryCard}
-              onV2MemoryTitleChange={setV2MemoryTitle}
-              onV2MemoryContentChange={setV2MemoryContent}
-              onV2MemoryVisibilityChange={setV2MemoryVisibility}
-              onV2MemorySheetChange={setV2MemorySheetId}
-              onCreateV2Memory={() => void handleCreateV2Memory()}
               suggestionInboxOpen={suggestionInboxOpen}
               onToggleInbox={() => setSuggestionInboxOpen(open => !open)}
               suggestions={visibleSuggestions}
@@ -3775,22 +3719,22 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               }}
               onUpdateMemory={updateMemoryCard}
               onDeleteMemory={deleteMemoryCard}
-              onStartEditV2Memory={handleStartEditV2Memory}
-              onCancelEditV2Memory={handleCancelEditV2Memory}
-              onEditV2MemoryTitleChange={setEditingV2MemoryTitle}
-              onEditV2MemoryContentChange={setEditingV2MemoryContent}
-              onEditV2MemorySheetChange={setEditingV2MemorySheetId}
-              onSaveV2MemoryEdit={(memory) => void handleSaveV2MemoryEdit(memory)}
               onDeleteV2PrivateMemory={(memory) => void handleDeleteV2PrivateMemory(memory)}
               onUpdateV2SharedMemoryDeleteRequest={(memory, action) =>
                 void handleUpdateV2SharedMemoryDeleteRequest(memory, action)
               }
               onDismissV2SharedCardNotice={(noticeId) => void handleDismissV2SharedCardNotice(noticeId)}
               onFocusSourceRecord={focusSourceRecord}
-              onFocusV2SourceRecord={setHighlightRecordId}
+              onFocusV2SourceRecord={(id) => {
+                setSelectedV2MemoryId(null);
+                setSelectedRecordId(`v2:${id}`);
+                setRecordCommentDraft("");
+                setIdeasMode("feed");
+                setViewMode("drafts");
+              }}
             />
 
-            <SheetBoard
+            {!v2ActiveMember && <SheetBoard
               memories={v2ActiveMember ? [] : visibleMemories}
               v2Memories={v2Content?.memories ?? []}
               v2Members={v2Members}
@@ -3801,7 +3745,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 setViewMode("memories");
               }}
               onFocusSourceRecord={focusSourceRecord}
-            />
+            />}
           </>
         ) : null}
 
@@ -3810,6 +3754,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             areas={v2ActiveMember ? [] : visibleFootprintAreas}
             showExample={onboardingExamples.footprints}
             serverAreas={v2Content?.footprintAreas ?? []}
+            focusServerAreaId={journalFootprintId}
+            onConsumeServerAreaFocus={() => setJournalFootprintId(null)}
             serverProposals={v2Content?.proposals ?? []}
             serverRecords={v2Content?.records ?? []}
             serverMemories={v2Content?.memories ?? []}

@@ -281,6 +281,7 @@ export function MemorySection({
 
   return (
     <section className="memory-section" aria-label="记忆卡片库">
+      <h1 className="page-heading">记忆</h1>
       {journalWorkspace && v2ActiveMember ? <MemoryJournal workspace={journalWorkspace}
         cards={v2Memories} activeMember={v2ActiveMember} members={v2Members} assets={v2MediaAssets}
         notice={activeV2SharedNotice} selectedId={selectedV2MemoryId} busy={v2MemoryBusy}
@@ -288,7 +289,6 @@ export function MemorySection({
         onSource={onFocusV2SourceRecord} onDeletePrivate={onDeleteV2PrivateMemory}
         onDeleteShared={onUpdateV2SharedMemoryDeleteRequest} />
       : <>
-        <h1 className="page-heading">记忆</h1>
         <div className="section-heading section-heading-between">
           <div><ClipboardList size={18} /><h2>记忆卡片库</h2></div>
           <div className="section-actions">{organize}

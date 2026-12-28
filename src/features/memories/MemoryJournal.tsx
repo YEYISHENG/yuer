@@ -11,7 +11,7 @@ import {
   Plus,
   X
 } from "lucide-react";
-import { anniversaryClock, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
+import { anniversaryClock, localDate, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
 import type {
   V2MediaAsset,
   V2Member,
@@ -53,14 +53,26 @@ function formatScore(score?: number) {
   return `${"★".repeat(Math.floor(score))}${score % 1 ? "½" : ""} ${score.toFixed(1)}`;
 }
 
+function calendarDate(card: V2MemoryCard) {
+  if (card.journal?.date) return card.journal.date;
+  const recorded = new Date(card.createdAt);
+  return Number.isNaN(recorded.getTime()) ? undefined : localDate(recorded);
+}
+
+function calendarClock(card: V2MemoryCard) {
+  const date = calendarDate(card);
+  return date ? anniversaryClock(date, !!card.journal?.date && (card.journal.yearly ?? true)) : undefined;
+}
+
 function CalendarStamp({ card }: { card: V2MemoryCard }) {
-  const date = card.journal?.date;
-  if (!date) return <span className="journal-stamp-name">{card.title}</span>;
+  const date = calendarDate(card);
+  const clock = calendarClock(card);
+  if (!date || !clock) return <span className="journal-stamp-name">{card.title}</span>;
   const [, monthRaw, dayRaw] = date.split("-");
   const monthNum = Math.max(1, Math.min(12, Number(monthRaw) || 1));
   const dayNum = Number(dayRaw) || 1;
-  const { days, mode } = anniversaryClock(date, card.journal?.yearly ?? true);
-  const isToday = mode === "countdown" && days === 0;
+  const { days, mode } = clock;
+  const isToday = !!card.journal?.date && mode === "countdown" && days === 0;
 
   return (
     <>
@@ -71,7 +83,7 @@ function CalendarStamp({ card }: { card: V2MemoryCard }) {
       <span className="journal-stamp-text">
         <span className="journal-stamp-name">{card.title}</span>
         <small className={`journal-stamp-sub ${mode}`}>
-          {mode === "countdown" ? `${monthNum}月${dayNum}日 · ${isToday ? "今天" : "倒计时"}` : "已累计"}
+          {!card.journal?.date ? "自记录日起" : mode === "countdown" ? `${monthNum}月${dayNum}日 · ${isToday ? "今天" : "倒计时"}` : "已累计"}
         </small>
       </span>
       <span className={`journal-clock ${mode}`}>
@@ -80,7 +92,7 @@ function CalendarStamp({ card }: { card: V2MemoryCard }) {
         ) : (
           <>
             <strong>{days}</strong>
-            <small>{mode === "countdown" ? "天后" : "天"}</small>
+            <small>{card.journal?.date && mode === "countdown" ? "天后" : "天"}</small>
           </>
         )}
       </span>
@@ -195,10 +207,8 @@ export function MemoryJournal({
 
     if (category === "anniversaries") {
       group.sort((a, b) => {
-        const clock = (card: V2MemoryCard) =>
-          card.journal?.date ? anniversaryClock(card.journal.date, card.journal.yearly ?? true) : undefined;
-        const left = clock(a);
-        const right = clock(b);
+        const left = calendarClock(a);
+        const right = calendarClock(b);
         const rank = (value: typeof left) => (!value ? 2 : value.mode === "elapsed" ? 0 : 1);
         return (
           rank(left) - rank(right) ||
@@ -206,17 +216,17 @@ export function MemoryJournal({
         );
       });
       const ongoing = group.find(
-        (card) => card.journal?.date && anniversaryClock(card.journal.date, card.journal.yearly ?? true).mode === "elapsed"
+        (card) => calendarClock(card)?.mode === "elapsed"
       );
       const soon = group.find(
-        (card) => card.journal?.date && anniversaryClock(card.journal.date, card.journal.yearly ?? true).mode === "countdown"
+        (card) => calendarClock(card)?.mode === "countdown"
       );
       const compact = ongoing && soon ? [ongoing, soon] : group.slice(0, 2);
       const items = openAll ? group : compact;
       const strip = (
         <div key={category} className={`journal-calendars ${items.length === 1 ? "is-single" : ""}`} aria-label="纪念日">
           {items.map((card) => {
-            const mode = card.journal?.date ? anniversaryClock(card.journal.date, card.journal.yearly ?? true).mode : "elapsed";
+            const mode = calendarClock(card)?.mode;
             return (
               <button
                 key={card.id}
@@ -685,9 +695,9 @@ function MemoryJournalDetail({
               </figure>
             )}
 
-            {cat === "anniversaries" && journal?.date ? (
+            {cat === "anniversaries" ? (
               <div className="journal-calendars is-single">
-                <div className={anniversaryClock(journal.date, journal.yearly ?? true).mode === "countdown" ? "is-upcoming" : undefined}>
+                <div className={calendarClock(card)?.mode === "countdown" ? "is-upcoming" : undefined}>
                   <CalendarStamp card={card} />
                 </div>
               </div>

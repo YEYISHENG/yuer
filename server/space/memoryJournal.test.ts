@@ -39,3 +39,14 @@ test("旧影视卡只取一个播放直链，优先 B 站，保留豆瓣条目",
   assert.equal(workActions({ ...work, links: work.links.slice(0, 2) }).primary?.url, work.links[1].url);
   assert.equal(workActions({ ...work, links: work.links.slice(0, 1) }).primary, undefined);
 });
+
+test("番剧目录不可达时仍可关联备用目录中的动画作品", async () => {
+  const result = await searchWorks("星空", "anime", async url => {
+    if (!String(url).startsWith("https://itunes.apple.com/")) return new Response("", {status: 503});
+    return Response.json({results: [
+      {collectionName: "星空", primaryGenreName: "Animation", artistName: "工作室"},
+      {collectionName: "星空访谈", primaryGenreName: "Talk Show"}
+    ]});
+  });
+  assert.deepEqual(result.map(work => [work.title, work.kind]), [["星空", "anime"]]);
+});

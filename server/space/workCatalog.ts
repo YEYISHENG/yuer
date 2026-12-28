@@ -197,9 +197,44 @@ async function searchMusic(query: string, fetcher: typeof fetch): Promise<Catalo
   return [...tracks, ...collections];
 }
 
+const secondaryItem = z.object({
+  trackName: providerText, collectionName: providerText, artistName: providerText,
+  artworkUrl100: providerText, releaseDate: providerText, primaryGenreName: providerText,
+  genres: z.array(z.string()).optional()
+});
+
+async function secondaryCatalog(query: string, kind: WorkKind, fetcher: typeof fetch): Promise<CatalogWork[]> {
+  const entity = { book: "ebook", movie: "movie", series: "tvSeason", anime: "tvSeason", music: "album" }[kind];
+  const params = new URLSearchParams({ term: query, country: "hk", entity, limit: "10" });
+  const response = await request(`https://itunes.apple.com/search?${params}`, fetcher);
+  const { results } = z.object({ results: z.array(z.unknown()) }).parse(await response.json());
+  return results.flatMap(row => {
+    const parsed = secondaryItem.safeParse(row);
+    if (!parsed.success) return [];
+    const item = parsed.data;
+    const title = item.trackName || item.collectionName;
+    const genres = [item.primaryGenreName, ...(item.genres ?? [])].join(" ");
+    if (!title || (kind === "anime" && !/anime|animation|動畫|动漫/i.test(genres))) return [];
+    return [{ kind, title, creators: item.artistName, released: item.releaseDate?.slice(0, 10),
+      poster: item.artworkUrl100, links: [] }];
+  });
+}
+
 export async function searchWorks(query: string, kind: WorkKind, fetcher: typeof fetch = fetch) {
-  const list = await (kind === "book" ? searchBook(query, fetcher) : kind === "music"
-    ? searchMusic(query, fetcher) : searchVideo(query, kind, fetcher));
+  const primary = kind === "book" ? searchBook(query, fetcher) : kind === "music"
+    ? searchMusic(query, fetcher) : searchVideo(query, kind, fetcher);
+  let list: CatalogWork[];
+  try {
+    list = await primary;
+  } catch {
+    return normalizeWorks(await secondaryCatalog(query, kind, fetcher));
+  }
+  const matches = normalizeWorks(list);
+  if (matches.length) return matches;
+  return normalizeWorks(await secondaryCatalog(query, kind, fetcher).catch(() => []));
+}
+
+function normalizeWorks(list: CatalogWork[]) {
   return list.slice(0, 10).flatMap(work => {
     const result = workSchema.safeParse({ ...work, title: limit(work.title, 160),
       originalTitle: limit(work.originalTitle, 160), creators: limit(work.creators, 180),

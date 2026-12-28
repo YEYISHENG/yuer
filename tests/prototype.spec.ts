@@ -886,6 +886,7 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     await page.route("**/memories/work-poster?**", route => route.fulfill({ json: { mimeType: "image/png",
       dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=" } }));
     await openAppTab(page, "记忆");
+    await expect(page.getByRole("heading", {level: 1, name: "记忆", exact: true})).toBeVisible();
     await page.getByRole("button", { name: "新建记忆" }).click();
     const form = page.getByRole("dialog", { name: "新建记忆" });
     await expect(form.getByRole("button", { name: "偏好" })).toHaveAttribute("aria-pressed", "true");
@@ -2011,6 +2012,7 @@ test("双人空间五页界面不暴露开发版本号或测试流程文案，�
     }
 
     await openAppTab(page, "记忆");
+    await expect(page.getByRole("button", { name: /周年纪念日/ }).first()).toContainText("自记录日起");
     await page.getByLabel("记忆卡片列表", { exact: true }).getByRole("button", { name: /周年纪念日/ }).click();
     const detail = page.getByLabel("记忆卡片详情");
     await expect(detail).toContainText("纪念");

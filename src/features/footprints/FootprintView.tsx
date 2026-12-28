@@ -659,7 +659,7 @@ export function FootprintView({
       <div className="footprint-head">
         <div>
           <h1>足迹</h1>
-          {footprintTab !== "review" && <p>在地图上选个地点，记下那天的照片和感受。</p>}
+          <p>在地图上选个地点，记下那天的照片和感受。</p>
         </div>
       </div>
 

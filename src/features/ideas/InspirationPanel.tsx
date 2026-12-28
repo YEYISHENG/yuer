@@ -1,6 +1,6 @@
 import { type ProposalKind, type TodayInspiration } from "../../domain";
 import { type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
-import { Check, ClipboardList, Compass, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ClipboardList, Compass, X } from "lucide-react";
 import {
   InspirationSourceDetails,
   TodayInspirationControls,
@@ -22,6 +22,8 @@ import { SheetCategoryPicker } from "../../components/SheetCategoryPicker";
 export function TodayInspirationPanel({
   inspirations,
   providerStatus,
+  collapsed,
+  onToggleCollapsed,
   onGenerate,
   onAccept,
   onDismiss,
@@ -29,61 +31,79 @@ export function TodayInspirationPanel({
 }: {
   inspirations: TodayInspiration[];
   providerStatus: string;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onAccept: (inspiration: TodayInspiration) => void;
   onDismiss: (inspirationId: string) => void;
   onSaveAsMemory: (inspiration: TodayInspiration) => void;
 }) {
   return (
-    <section className="today-inspiration-panel" aria-label="今日灵感候选列表">
-      <div className="section-heading section-heading-between">
-        <div>
+    <section
+      className={`ideas-inspiration-panel today-inspiration-panel ${collapsed ? "collapsed" : "expanded"}`}
+      aria-label="今日灵感候选列表"
+    >
+      <div className="section-heading section-heading-between sticky-section-heading">
+        <button
+          className="fold-heading-button"
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapsed}
+        >
           <Compass size={18} />
           <h2>今日灵感</h2>
-        </div>
+          {collapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
+        </button>
+        {collapsed && inspirations.length > 0 ? (
+          <span className="ideas-fold-count">{inspirations.length} 条候选</span>
+        ) : null}
       </div>
-      <TodayInspirationControls scope="local" hasCandidates={inspirations.length > 0} onGenerate={onGenerate} />
-      {providerStatus ? <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">{providerStatus}</div> : null}
-      <div className="today-inspiration-list">
-        {inspirations.length ? (
-          inspirations.map((inspiration) => (
-            <article className="today-inspiration-card" key={inspiration.id}>
-              <div className="proposal-topline">
-                <span>{proposalLabels[inspiration.kindHint]}倾向</span>
-                <small>候选</small>
+      {!collapsed ? (
+        <>
+          <TodayInspirationControls scope="local" hasCandidates={inspirations.length > 0} onGenerate={onGenerate} />
+          {providerStatus ? <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">{providerStatus}</div> : null}
+          <div className="today-inspiration-list">
+            {inspirations.length ? (
+              inspirations.map((inspiration) => (
+                <article className="today-inspiration-card" key={inspiration.id}>
+                  <div className="proposal-topline">
+                    <span>{proposalLabels[inspiration.kindHint]}倾向</span>
+                    <small>候选</small>
+                  </div>
+                  <strong>{inspiration.title}</strong>
+                  <p>{inspiration.content}</p>
+                  <InspirationSourceDetails inspiration={inspiration} scope="local" />
+                  <small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
+                  <div className="tag-row">
+                    {inspiration.tags.map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </div>
+                  <div className="today-inspiration-actions">
+                    <button type="button" onClick={() => onAccept(inspiration)}>
+                      <Check size={14} />
+                      接下
+                    </button>
+                    <button type="button" onClick={() => onDismiss(inspiration.id)}>
+                      <X size={14} />
+                      划掉
+                    </button>
+                    <button type="button" onClick={() => onSaveAsMemory(inspiration)}>
+                      <ClipboardList size={14} />
+                      存入记忆
+                    </button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="today-inspiration-empty">
+                <Compass size={17} />
+                <span>找一个适合你们的周末点子。</span>
               </div>
-              <strong>{inspiration.title}</strong>
-              <p>{inspiration.content}</p>
-              <InspirationSourceDetails inspiration={inspiration} scope="local" />
-              <small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
-              <div className="tag-row">
-                {inspiration.tags.map((tag) => (
-                  <span key={tag}>{tag}</span>
-                ))}
-              </div>
-              <div className="today-inspiration-actions">
-                <button type="button" onClick={() => onAccept(inspiration)}>
-                  <Check size={14} />
-                  接下
-                </button>
-                <button type="button" onClick={() => onDismiss(inspiration.id)}>
-                  <X size={14} />
-                  划掉
-                </button>
-                <button type="button" onClick={() => onSaveAsMemory(inspiration)}>
-                  <ClipboardList size={14} />
-                  存入记忆
-                </button>
-              </div>
-            </article>
-          ))
-        ) : (
-          <div className="today-inspiration-empty">
-            <Compass size={17} />
-            <span>找一个适合你们的周末点子。</span>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -93,6 +113,8 @@ export function ServerInspirationPreview({
   scope,
   isBusy,
   notice,
+  collapsed,
+  onToggleCollapsed,
   onGenerate,
   onRevokeLocation,
   onAccept,
@@ -103,6 +125,8 @@ export function ServerInspirationPreview({
   scope: string;
   isBusy: boolean;
   notice: V3ServerInspirationNotice;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onRevokeLocation: () => Promise<unknown>;
   onAccept: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
@@ -128,49 +152,70 @@ export function ServerInspirationPreview({
   const dialogDraft = dialogInspiration ? getDraft(dialogInspiration) : null;
 
   return (
-    <section className="server-inspiration-preview" aria-label="服务端今日灵感候选入口">
-      <h2>今日灵感</h2>
-      <TodayInspirationControls
-        key={scope} scope={scope} hasCandidates={inspirations.length > 0} isBusy={isBusy}
-        onGenerate={onGenerate} onRevokeLocation={onRevokeLocation}
-      />
-      {notice.state === "fallback" || notice.state === "error" ? (
-        <div className="today-inspiration-status" role="status" aria-label="想法页服务端今日灵感生成状态">
-          <span>{notice.message}</span>
-          {notice.detail ? <small>{notice.detail}</small> : null}
-        </div>
-      ) : null}
-      <div className="server-inspiration-preview-list">
-        {inspirations.map((inspiration) => (
-          <article key={inspiration.id}>
-            <span>{proposalLabels[inspiration.kindHint as ProposalKind]}倾向</span>
-            <strong>{inspiration.title}</strong>
-            <p>{inspiration.content}</p>
-            <small>出现原因：{inspiration.reason}</small>
-            <InspirationSourceDetails inspiration={inspiration} scope={scope} />
-
-            <div className="v2-suggestion-actions">
-              <button
-                type="button"
-                onClick={() => setActiveDialog({ mode: "proposal", inspirationId: inspiration.id })}
-                disabled={isBusy}
-              >
-                接下
-              </button>
-              <button type="button" onClick={() => onDismiss(inspiration.id)} disabled={isBusy}>
-                划掉
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveDialog({ mode: "memory", inspirationId: inspiration.id })}
-                disabled={isBusy}
-              >
-                存入记忆
-              </button>
-            </div>
-          </article>
-        ))}
+    <section
+      className={`ideas-inspiration-panel server-inspiration-preview ${collapsed ? "collapsed" : "expanded"}`}
+      aria-label="服务端今日灵感候选入口"
+    >
+      <div className="section-heading section-heading-between sticky-section-heading">
+        <button
+          className="fold-heading-button"
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapsed}
+        >
+          <Compass size={18} />
+          <h2>今日灵感</h2>
+          {collapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
+        </button>
+        {collapsed && inspirations.length > 0 ? (
+          <span className="ideas-fold-count">{inspirations.length} 条候选</span>
+        ) : null}
       </div>
+      {!collapsed ? (
+        <>
+          <TodayInspirationControls
+            key={scope} scope={scope} hasCandidates={inspirations.length > 0} isBusy={isBusy}
+            onGenerate={onGenerate} onRevokeLocation={onRevokeLocation}
+          />
+          {notice.state === "fallback" || notice.state === "error" ? (
+            <div className="today-inspiration-status" role="status" aria-label="想法页服务端今日灵感生成状态">
+              <span>{notice.message}</span>
+              {notice.detail ? <small>{notice.detail}</small> : null}
+            </div>
+          ) : null}
+          <div className="server-inspiration-preview-list">
+            {inspirations.map((inspiration) => (
+              <article key={inspiration.id}>
+                <span>{proposalLabels[inspiration.kindHint as ProposalKind]}倾向</span>
+                <strong>{inspiration.title}</strong>
+                <p>{inspiration.content}</p>
+                <small>出现原因：{inspiration.reason}</small>
+                <InspirationSourceDetails inspiration={inspiration} scope={scope} />
+
+                <div className="v2-suggestion-actions">
+                  <button
+                    type="button"
+                    onClick={() => setActiveDialog({ mode: "proposal", inspirationId: inspiration.id })}
+                    disabled={isBusy}
+                  >
+                    接下
+                  </button>
+                  <button type="button" onClick={() => onDismiss(inspiration.id)} disabled={isBusy}>
+                    划掉
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDialog({ mode: "memory", inspirationId: inspiration.id })}
+                    disabled={isBusy}
+                  >
+                    存入记忆
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      ) : null}
 
       {activeDialog?.mode === "proposal" && dialogInspiration && dialogDraft ? (
         <AppModal

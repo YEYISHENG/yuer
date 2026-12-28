@@ -400,6 +400,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   );
   const [ideasMode, setIdeasMode] = useState<IdeasMode>("feed");
   const [ideasProposalCollapsed, setIdeasProposalCollapsed] = useState(false);
+  const [ideasInspirationCollapsed, setIdeasInspirationCollapsed] = useState(true);
   const [ideasRecordsCollapsed, setIdeasRecordsCollapsed] = useState(false);
   const [composerActor, setComposerActor] = useState<Actor>("me");
   const [activeDraft, setActiveDraft] = useState<Draft | null>(null);
@@ -1703,6 +1704,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setSelectedRecordId(null);
       setRecordCommentDraft("");
       setIdeasMode("feed");
+      setIdeasInspirationCollapsed(false);
       setViewMode("drafts");
       setSummaryNotice(
         result.existing
@@ -3041,6 +3043,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       isRemoving: removingProposalIds.has(proposal.id),
       card: <ProposalCard
         key={proposal.id} proposal={proposal} isRemoving={removingProposalIds.has(proposal.id)}
+        variant={proposal.status === "completed" ? "history" : "card"}
         onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "local", proposal }); }}
       />
     })),
@@ -3049,6 +3052,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       isRemoving: removingV2ProposalIds.has(proposal.id),
       card: <V2MainProposalCard
         key={proposal.id} proposal={proposal} members={v2Members} isRemoving={removingV2ProposalIds.has(proposal.id)}
+        variant={proposal.status === "completed" ? "history" : "card"}
         onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "v2", proposal }); }}
       />
     }))
@@ -3422,17 +3426,28 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         {viewMode === "records" && (recordDetail ?? (
           <div className="diary-page">
             <header className="diary-heading">
-              <h1>记录</h1>
+              <div>
+                <h1>记录</h1>
+                <p className="diary-subtitle">按周整理动态与安静提醒，完整明细在「想法」里翻看。</p>
+              </div>
               <div className="diary-actions">
-                <button type="button" className="ghost-button" onClick={() => recordWeekRef.current?.focus()}>周回顾</button>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => {
+                    setIdeasInspirationCollapsed(true);
+                    setIdeasRecordsCollapsed(false);
+                    openView("drafts");
+                  }}
+                >
+                  全部记录
+                </button>
                 <button type="button" className="primary-button" onClick={() => {
                   openView("drafts");
                   openIdeaComposer();
                 }}><Plus size={16} />写记录</button>
               </div>
             </header>
-            <FeedSection {...diaryProps} hideHeading showExample={onboardingExamples.records}
-              page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays(days => days + 14) }} />
             <section className="summary-card rich-summary" ref={recordWeekRef} tabIndex={-1} aria-label="本周值得回看">
               <div className="summary-title-row">
                 <h2>本周回顾</h2>
@@ -3450,78 +3465,96 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 {summaryNotice}
               </p>
 
-              <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
-                {weeklySummary.records.map((record) => (
-                  <li key={record.id}>
-                    <strong>{actorLabels[record.author]}</strong>：{describeSharedRecord(record)}
-                  </li>
-                ))}
-              </SummaryBlock>
-
-              <SummaryBlock title="新确认的记忆卡片" empty="还没有新的记忆卡片。">
-                {weeklySummary.memories.map((memory) => (
-                  <li key={memory.id}>
-                    {memory.title}
-                    {memory.sheetId ? <span>归入 {sheetLabels[memory.sheetId]}</span> : null}
-                  </li>
-                ))}
-              </SummaryBlock>
-
-              <SummaryBlock title="提案状态变化" empty="主线、支线、DLC 这周都很安静。">
-                {weeklySummary.changedProposals.map((proposal) => (
-                  <li key={proposal.id}>
-                    {proposalLabels[proposal.kind]}「{proposal.title}」{statusLabels[proposal.status]}
-                    {proposal.statusChangedBy ? <span>最近由 {actorLabels[proposal.statusChangedBy]} 操作</span> : null}
-                  </li>
-                ))}
-              </SummaryBlock>
-
-              <SummaryBlock title="TA 最近提到的偏好、压力、计划" empty="还没有捕捉到 TA 的相关线索。">
-                {weeklySummary.partnerSignals.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </SummaryBlock>
-
-              <SummaryBlock title="可以继续聊的小话题" empty="先保留安静也很好。">
-                {weeklySummary.followUpTopics.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </SummaryBlock>
-
-              <p className="summary-time">
-                最近生成：{new Date(weeklySummary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
-              </p>
-
               {v2ActiveMember ? (
-                <HomeV2WeeklySummary
-                  summary={v2WeeklySummary}
-                  members={v2Members}
-                  activeMember={v2ActiveMember}
-                  preference={v2SummaryPreference}
-                  isGenerating={v2SummaryStatus === "generating"}
-                  onUpdatePreference={(options) => void handleUpdateV2SummaryPreference(options)}
-                />
-              ) : null}
-              {v2ActiveMember ? (
-                <HomeV2ReminderPanel
-                  activeMember={v2ActiveMember}
-                  reminders={v2Reminders}
-                  memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
-                  reminderTitle={v2ReminderTitle}
-                  reminderDate={v2ReminderDate}
-                  reminderNote={v2ReminderNote}
-                  reminderSourceMemoryId={v2ReminderSourceMemoryId}
-                  disabled={v2ContentStatus !== "idle"}
-                  onReminderTitleChange={setV2ReminderTitle}
-                  onReminderDateChange={setV2ReminderDate}
-                  onReminderNoteChange={setV2ReminderNote}
-                  onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
-                  onCreateReminder={() => void handleCreateV2Reminder()}
-                  onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
-                />
-              ) : null}
+                <>
+                  <HomeV2WeeklySummary
+                    summary={v2WeeklySummary}
+                    members={v2Members}
+                    activeMember={v2ActiveMember}
+                    preference={v2SummaryPreference}
+                    isGenerating={v2SummaryStatus === "generating"}
+                    onUpdatePreference={(options) => void handleUpdateV2SummaryPreference(options)}
+                  />
+                  <HomeV2ReminderPanel
+                    activeMember={v2ActiveMember}
+                    reminders={v2Reminders}
+                    memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
+                    reminderTitle={v2ReminderTitle}
+                    reminderDate={v2ReminderDate}
+                    reminderNote={v2ReminderNote}
+                    reminderSourceMemoryId={v2ReminderSourceMemoryId}
+                    disabled={v2ContentStatus !== "idle"}
+                    onReminderTitleChange={setV2ReminderTitle}
+                    onReminderDateChange={setV2ReminderDate}
+                    onReminderNoteChange={setV2ReminderNote}
+                    onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
+                    onCreateReminder={() => void handleCreateV2Reminder()}
+                    onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
+                  />
+                </>
+              ) : (
+                <>
+                  <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
+                    {weeklySummary.records.map((record) => (
+                      <li key={record.id}>
+                        <strong>{actorLabels[record.author]}</strong>：{trimText(describeSharedRecord(record), 72)}
+                      </li>
+                    ))}
+                  </SummaryBlock>
+
+                  <SummaryBlock title="新确认的记忆卡片" empty="还没有新的记忆卡片。">
+                    {weeklySummary.memories.map((memory) => (
+                      <li key={memory.id}>
+                        {memory.title}
+                        {memory.sheetId ? <span>归入 {sheetLabels[memory.sheetId]}</span> : null}
+                      </li>
+                    ))}
+                  </SummaryBlock>
+
+                  <SummaryBlock title="提案状态变化" empty="主线、支线、DLC 这周都很安静。">
+                    {weeklySummary.changedProposals.map((proposal) => (
+                      <li key={proposal.id}>
+                        {proposalLabels[proposal.kind]}「{proposal.title}」{statusLabels[proposal.status]}
+                        {proposal.statusChangedBy ? <span>最近由 {actorLabels[proposal.statusChangedBy]} 操作</span> : null}
+                      </li>
+                    ))}
+                  </SummaryBlock>
+
+                  <SummaryBlock title="TA 最近提到的偏好、压力、计划" empty="还没有捕捉到 TA 的相关线索。">
+                    {weeklySummary.partnerSignals.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </SummaryBlock>
+
+                  <SummaryBlock title="可以继续聊的小话题" empty="先保留安静也很好。">
+                    {weeklySummary.followUpTopics.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </SummaryBlock>
+
+                  <p className="summary-time">
+                    最近生成：{new Date(weeklySummary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
+                  </p>
+                </>
+              )}
             </section>
-
+            <button
+              type="button"
+              className="settings-entry-row diary-summary-entry"
+              onClick={() => {
+                setIdeasInspirationCollapsed(true);
+                setIdeasRecordsCollapsed(false);
+                openView("drafts");
+              }}
+            >
+              <span className="settings-entry-copy">
+                <strong>查看最近共享记录</strong>
+                <small>
+                  共 {(v2ActiveMember ? (v2Content?.records.length ?? 0) : spaceData.records.length)} 条记录，在「想法」里按时间翻看详情
+                </small>
+              </span>
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
           </div>
         ))}
 
@@ -3568,7 +3601,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           ) : (
             <section className="ideas-feed-view" aria-label="想法">
               <h1 className="page-heading">想法</h1>
-              <div className="ideas-sticky-stack">
+              <div className={`ideas-sticky-stack ${!ideasInspirationCollapsed ? "flow-stack" : ""}`}>
                 {proposalSection}
                 {v2Space && v2ActiveMember ? (
                   <ServerInspirationPreview
@@ -3576,6 +3609,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     scope={`${v2Space.id}/${v2ActiveMember.id}`}
                     isBusy={v2ContentStatus === "inspiration"}
                     notice={v3ServerInspirationNotice}
+                    collapsed={ideasInspirationCollapsed}
+                    onToggleCollapsed={() => setIdeasInspirationCollapsed((collapsed) => !collapsed)}
                     onGenerate={handleGenerateV3TodayInspirations}
                     onRevokeLocation={() => clearInspirationLocation(v2Space.id, v2ActiveSessionToken)}
                     onAccept={(inspiration, draft) =>
@@ -3583,6 +3618,17 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     }
                     onDismiss={(inspirationId) => void handleDismissV3TodayInspirationCandidate(inspirationId)}
                     onSaveAsMemory={(inspiration, draft) => void handleSaveV3TodayInspirationCandidateAsMemory(inspiration, draft)}
+                  />
+                ) : !v2Space && v2Status !== "recovering" ? (
+                  <TodayInspirationPanel
+                    inspirations={visibleInspirations}
+                    providerStatus={todayInspirationStatus}
+                    collapsed={ideasInspirationCollapsed}
+                    onToggleCollapsed={() => setIdeasInspirationCollapsed((collapsed) => !collapsed)}
+                    onGenerate={generateTodayInspirations}
+                    onAccept={startAcceptInspiration}
+                    onDismiss={dismissInspiration}
+                    onSaveAsMemory={startSaveInspirationAsMemory}
                   />
                 ) : null}
                 <section className={`ideas-records-panel ${ideasRecordsCollapsed ? "collapsed" : "expanded"}`} aria-label="最近共享记录">
@@ -3605,19 +3651,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   </div>
                 </section>
               </div>
-              {!v2Space && v2Status !== "recovering" ? (
-                <TodayInspirationPanel
-                  inspirations={visibleInspirations}
-                  providerStatus={todayInspirationStatus}
-                  onGenerate={generateTodayInspirations}
-                  onAccept={startAcceptInspiration}
-                  onDismiss={dismissInspiration}
-                  onSaveAsMemory={startSaveInspirationAsMemory}
-                />
-              ) : null}
               <section className={`ideas-records-list ${ideasRecordsCollapsed ? "collapsed" : "expanded"}`} aria-label="共享记录列表">
                 {!ideasRecordsCollapsed ? (
-                  <FeedSection {...diaryProps} showExample={onboardingExamples.records} hideHeading />
+                  <FeedSection
+                    {...diaryProps}
+                    showExample={onboardingExamples.records}
+                    hideHeading
+                    page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays((days) => days + 14) }}
+                  />
                 ) : null}
               </section>
             </section>

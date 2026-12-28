@@ -306,13 +306,15 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   partner.on("requestfinished", request => {
     if (/\/media-assets\/[^/]+\/file$/.test(new URL(request.url()).pathname)) photoRequests.push(request.url());
   });
-  await openAppTab(partner, "记录");
+  await openAppTab(partner, "想法");
   const record = partner.getByRole("region", { name: "共享记录流" }).getByRole("button", { name: /一起喝了咖啡/ });
   await record.scrollIntoViewIfNeeded();
   const recordCover = record.locator("img.entry-cover");
   await expect(recordCover).toBeVisible();
   await expect.poll(() => recordCover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => photoRequests.length).toBe(1);
+  // 附件标签不暴露原始 UUID
+  await expect(record).not.toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
 
   await page.reload();
   await openAppTab(page, "足迹");
@@ -404,6 +406,7 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   const partner = await joinTwoPersonSpace(page, browser, "共同足迹试用");
   await openAppTab(page, "想法");
   const inspiration = page.getByLabel("服务端今日灵感候选入口");
+  await inspiration.getByRole("button", { name: /今日灵感/ }).click();
   // 保留对无外部服务时已有足迹提案链路的回归覆盖。
   await page.route("**/api/v2/spaces/*/today-inspirations/generate", (route) => route.continue({
     postData: JSON.stringify({ ...route.request().postDataJSON(), providerMode: "localRule" })
@@ -586,7 +589,12 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await ownProposalDialog.getByRole("button", { name: "完成", exact: true }).click();
   await expect(ownProposalDialog).toHaveCount(0);
   await page.getByRole("button", { name: /已完成提案/ }).click();
-  await page.getByRole("dialog", { name: "已完成提案弹窗" }).getByRole("button", { name: /周末散步支线/ }).click();
+  const completedDialog = page.getByRole("dialog", { name: "已完成提案弹窗" });
+  const completedItem = completedDialog.getByRole("button", { name: /周末散步支线/ });
+  await expect(completedItem).toHaveClass(/proposal-history-item/);
+  const completedHeight = await completedItem.evaluate((el) => el.getBoundingClientRect().height);
+  expect(completedHeight).toBeLessThan(96);
+  await completedItem.click();
   await expect(ownProposalDialog).toContainText("已完成");
   await expect(ownProposalDialog.getByRole("button", { name: /完成|放弃/ })).toHaveCount(0);
 
@@ -639,7 +647,6 @@ test("首次使用的示例独立展示，保存并删除真实卡片后也不�
   await expect(page.getByRole("tabpanel", { name: "足迹回顾" })).toContainText("记下第一次到访");
   await openAppTab(page, "想法");
   await expect(page.getByLabel("提案示例")).toContainText("雨天火锅");
-  await openAppTab(page, "记录");
   await expect(page.getByLabel("共享记录示例")).toContainText("示例");
 });
 
@@ -916,11 +923,14 @@ test("想法页提案和共享记录支持折叠并保持置顶", async ({ page 
 
   const stickyStack = page.locator(".ideas-sticky-stack");
   const proposalPanel = page.getByLabel("游戏化提案", { exact: true });
+  const inspirationPanel = page.getByLabel("今日灵感候选列表", { exact: true });
   const recordsPanel = page.getByLabel("最近共享记录", { exact: true });
   const proposalToggle = page.getByRole("button", { name: /主线 \/ 支线 \/ DLC/ });
+  const inspirationToggle = page.getByRole("button", { name: /今日灵感/ });
   const recordsToggle = page.getByRole("button", { name: /最近共享记录/ });
 
   await expect(proposalToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "false");
   await expect(recordsToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByLabel("共享记录流")).toBeVisible();
 
@@ -936,17 +946,36 @@ test("想法页提案和共享记录支持折叠并保持置顶", async ({ page 
   expect(proposalSurface.background).toContain("rgba");
   expect(proposalSurface.backdropFilter).toContain("blur");
 
+  // 确认三个叠放面板在容器内不横向溢出
+  const overflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+
   await proposalToggle.click();
   await expect(proposalToggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "创建提案" })).toHaveCount(0);
   await expect(page.locator(".proposal-strip")).toHaveCount(0);
-  const collapsedGap = await page.evaluate(() => {
+
+  await expect(inspirationPanel.getByLabel("搜索城市")).toHaveCount(0);
+  const collapsedGaps = await page.evaluate(() => {
     const proposal = document.querySelector('[aria-label="游戏化提案"]');
+    const inspiration = document.querySelector('[aria-label="今日灵感候选列表"]');
     const records = document.querySelector('[aria-label="最近共享记录"]');
-    if (!proposal || !records) return 999;
-    return Math.round(records.getBoundingClientRect().top - proposal.getBoundingClientRect().bottom);
+    if (!proposal || !inspiration || !records) return [999, 999];
+    return [
+      Math.round(inspiration.getBoundingClientRect().top - proposal.getBoundingClientRect().bottom),
+      Math.round(records.getBoundingClientRect().top - inspiration.getBoundingClientRect().bottom)
+    ];
   });
-  expect(collapsedGap).toBeLessThanOrEqual(12);
+  expect(collapsedGaps[0]).toBeLessThanOrEqual(12);
+  expect(collapsedGaps[1]).toBeLessThanOrEqual(12);
+
+  await inspirationToggle.click();
+  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(inspirationPanel.getByLabel("搜索城市")).toBeVisible();
+  const expandedOverflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
+  expect(expandedOverflow).toBeLessThanOrEqual(1);
+  await inspirationToggle.click();
+  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "false");
 
   await proposalToggle.click();
   await expect(page.getByRole("button", { name: "创建提案" })).toBeVisible();
@@ -1046,6 +1075,7 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   await page.goto("/");
   await openPrototypeTab(page, "想法");
   const panel = todayInspirationPanel(page);
+  await panel.getByRole("button", { name: /今日灵感/ }).click();
   await expectTodayInspirationCandidateCount(page, 0);
   await panel.getByLabel("搜索城市").fill("北京");
   await panel.getByRole("button", { name: "找周末灵感" }).click();
@@ -1066,6 +1096,7 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   expect(inputs[1].preference).toContain("书店");
   await page.reload();
   await openPrototypeTab(page, "想法");
+  await panel.getByRole("button", { name: /今日灵感/ }).click();
   await expect(panel).toContainText("去看手作展");
   expect(inputs).toHaveLength(2);
 });
@@ -1074,6 +1105,7 @@ test("周末灵感定位控件在窄屏上是一行", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
   await openPrototypeTab(page, "想法");
+  await todayInspirationPanel(page).getByRole("button", { name: /今日灵感/ }).click();
   const control = page.getByRole("switch", { name: "用我的位置找灵感" });
   await expect(control).toBeVisible();
   await expect(control).toHaveAttribute("aria-checked", "false");
@@ -1126,6 +1158,7 @@ test("V3 周末灵感定位独立于足迹共享", async ({ page, context }) => 
   await page.goto("/");
   await openPrototypeTab(page, "想法");
   const panel = todayInspirationPanel(page);
+  await panel.getByRole("button", { name: /今日灵感/ }).click();
   await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "false");
   expect(calls).toHaveLength(0);
   await panel.getByRole("switch", { name: "用我的位置找灵感" }).click();
@@ -1136,6 +1169,7 @@ test("V3 周末灵感定位独立于足迹共享", async ({ page, context }) => 
   expect(footprintWrites).toBe(0);
   await page.reload();
   await openPrototypeTab(page, "想法");
+  await panel.getByRole("button", { name: /今日灵感/ }).click();
   await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "true");
   expect(calls).toHaveLength(1);
 });
@@ -1813,7 +1847,7 @@ test("瓷白设计统一导航和主题预览，保留四款已保存配色", as
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(swatch);
 });
 
-test("记录首页按日期回看并提供共享记录的周图", async ({ page }) => {
+test("记录首页专注本周整理总结，完整共享记录在想法页分批查看", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-26T12:00:00Z"));
   await page.addInitScript(() => {
     const records = [
@@ -1830,22 +1864,26 @@ test("记录首页按日期回看并提供共享记录的周图", async ({ page 
   });
   await page.goto("/");
   await openAppTab(page, "记录");
+  // 记录首页不再重复铺开逐条共享记录流，专注本周整理总结
+  await expect(page.getByRole("region", { name: "共享记录流" })).toHaveCount(0);
+  const week = page.getByRole("region", { name: "本周共享记录" });
+  await expect(page.getByRole("region", { name: "本周值得回看" })).toBeVisible();
+  await expect(week).toContainText("12月25日，2 条共享记录");
+
+  // 从记录页一键跳转到想法页的最近共享记录明细
+  await page.getByRole("button", { name: "全部记录", exact: true }).click();
   const diary = page.getByRole("region", { name: "共享记录流" });
   const friday = diary.getByRole("region", { name: "2026-12-25" });
   await expect(friday.getByRole("button")).toHaveCount(2);
-  const week = page.getByRole("region", { name: "本周共享记录" });
-  await page.getByRole("button", { name: "周回顾", exact: true }).click();
-  await expect(page.getByRole("region", { name: "本周值得回看" })).toBeFocused();
-  await expect(week).toContainText("12月25日，2 条共享记录");
   await friday.getByRole("button", { name: /一起喝了热茶/ }).click();
   await expect(page.getByLabel("共享记录详情")).toContainText("一起喝了热茶");
-  await page.getByRole("button", { name: "返回记录" }).click();
+  await page.getByRole("button", { name: "返回想法" }).click();
   await expect(friday).toBeVisible();
   await expect(diary.getByRole("button", { name: /旧日记录 13/ })).toHaveCount(0);
   await diary.getByRole("button", { name: "查看更多记录" }).click();
   const oldRecord = diary.getByRole("button", { name: /旧日记录 13/ });
   const scroller = page.locator(".phone-content");
-  const backButton = page.getByRole("button", { name: "返回记录" });
+  const backButton = page.getByRole("button", { name: "返回想法" });
   await oldRecord.scrollIntoViewIfNeeded();
   await oldRecord.click();
   await expect(backButton).toBeInViewport();

@@ -570,7 +570,9 @@ button:disabled {
 
 .inspiration-controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
+  min-width: 0;
   margin-block: 4px 10px;
 }
 
@@ -580,11 +582,19 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .inspiration-search-row input {
   min-width: 0;
-  flex: 1;
+  width: 0;
+  flex: 1 1 0;
+}
+
+.inspiration-search-row .ghost-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-inline: 10px;
 }
 
 .location-switch {

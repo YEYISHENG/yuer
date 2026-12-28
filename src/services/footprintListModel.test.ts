@@ -13,7 +13,8 @@ import {
   toggleVisitGroup,
   type VisitGroupDisclosure
 } from "./footprintListModel";
-import { reviewFootprintVisits } from "./footprintVisitReview";
+import { reviewFootprintVisits, summarizeFootprintVisits } from "./footprintVisitReview";
+import { niceAxisCeiling } from "../ui/timeScale";
 
 test("地点列表按最近到访倒序排列，未到访地点紧随其后且可完整保留", () => {
   const areas = [
@@ -160,4 +161,28 @@ test("按出行分组时，同日命名出行排在未命名按日分组之前",
   );
 
   assert.deepEqual(review.groups.map((group) => group.label), ["六月散步", "2026年6月27日"]);
+});
+
+test("趋势图纵轴上限取整为整洁刻度，跨年到访按年份封顶 12 个月", () => {
+  assert.equal(niceAxisCeiling(50.83), 60);
+  assert.equal(niceAxisCeiling(102), 120);
+  assert.equal(niceAxisCeiling(185), 200);
+  assert.equal(niceAxisCeiling(0), 10);
+
+  const entries = [
+    { createdAt: "2024-03-10T12:00:00Z", visit: { placeName: "老茶馆", visitedOn: "2024-03-10", rating: 4, pricePerPerson: 45 } },
+    { createdAt: "2025-05-11T12:00:00Z", visit: { placeName: "河边咖啡", visitedOn: "2025-05-11", rating: 5, pricePerPerson: 60 } },
+    { createdAt: "2025-11-12T12:00:00Z", visit: { placeName: "小书店", visitedOn: "2025-11-12", rating: 4.5, pricePerPerson: 80 } },
+    { createdAt: "2026-10-12T12:00:00Z", visit: { placeName: "面馆", visitedOn: "2026-10-12", rating: 4.8, pricePerPerson: 52 } }
+  ];
+  const recent = summarizeFootprintVisits(entries, [], new Date("2026-12-27T12:00:00Z"), "recent12");
+  assert.deepEqual(recent.availableYears, ["2026", "2025", "2024"]);
+  assert.equal(recent.months.length, 12);
+
+  const year2025 = summarizeFootprintVisits(entries, [], new Date("2026-12-27T12:00:00Z"), "2025");
+  assert.equal(year2025.months.length, 12);
+  assert.equal(year2025.months[0].key, "2025-01");
+  assert.equal(year2025.months[11].key, "2025-12");
+  assert.equal(year2025.months[4].averageRating, 5);
+  assert.equal(year2025.months[10].averagePrice, 80);
 });

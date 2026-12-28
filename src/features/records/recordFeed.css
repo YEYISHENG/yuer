@@ -316,14 +316,26 @@
 .diary-heading {
   padding: 12px 0 6px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.diary-actions { display: flex; align-items: center; gap: 8px; }
-.diary-actions button { min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius-pill); }
-.diary-page > .feed-section { margin-top: 8px; }
+.diary-heading > div:first-child {
+  min-width: 0;
+}
+
+.diary-subtitle {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+}
+
+.diary-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.diary-actions button { min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius-pill); white-space: nowrap; }
+.diary-page > .summary-card { margin-top: var(--space-2); }
+.diary-summary-entry { margin-top: var(--space-3); }
 .diary-day + .diary-day { margin-top: 24px; }
 .diary-day h3 {
   margin: 0;

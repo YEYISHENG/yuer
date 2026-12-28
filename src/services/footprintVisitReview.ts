@@ -291,12 +291,25 @@ export function identifyVisitRegion(place: Pick<FootprintVisitPlace, "city" | "a
 }
 
 export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
-  entries: readonly Entry[], places: readonly FootprintVisitPlace[], today = new Date()
+  entries: readonly Entry[],
+  places: readonly FootprintVisitPlace[],
+  today = new Date(),
+  monthWindow: "recent12" | string = "recent12"
 ) {
   const { groups, ...totals } = reviewFootprintVisits(entries, places, "month", "recent");
   const monthlyEntries = new Map(groups.map(group => [group.key, group.entries]));
+  const availableYears = [...new Set(
+    entries
+      .map(({ visit }) => visit.visitedOn.slice(0, 4))
+      .filter((year) => /^\d{4}$/.test(year))
+  )].sort((left, right) => right.localeCompare(left));
+  const selectedYear = monthWindow !== "recent12" && availableYears.includes(monthWindow)
+    ? Number(monthWindow)
+    : undefined;
   const months = Array.from({ length: 12 }, (_, index) => {
-    const month = new Date(Date.UTC(today.getFullYear(), today.getMonth() - 11 + index, 1));
+    const month = selectedYear !== undefined
+      ? new Date(Date.UTC(selectedYear, index, 1))
+      : new Date(Date.UTC(today.getFullYear(), today.getMonth() - 11 + index, 1));
     const key = month.toISOString().slice(0, 7);
     const visits = monthlyEntries.get(key) ?? [];
     const rated = visits.flatMap(({ visit }) => visit.rating === undefined ? [] : [visit.rating]);
@@ -328,7 +341,7 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
   }).slice(0, 5);
 
   return {
-    ...totals, week, months, regions: topGroups("region"), categories: topGroups("category"), bestRated,
+    ...totals, week, months, availableYears, regions: topGroups("region"), categories: topGroups("category"), bestRated,
     averagePrice: prices.length ? prices.reduce((total, price) => total + price, 0) / prices.length : undefined
   };
 }

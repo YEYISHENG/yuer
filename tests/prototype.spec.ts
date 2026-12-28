@@ -1531,7 +1531,10 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await expect(page.getByLabel("草稿箱")).toContainText("私密的书单");
     await input.fill("一起读书吧");
     await page.getByRole("button", { name: "发布共享记录" }).click();
-    await expect(page.locator(".record-card").filter({ hasText: "一起读书吧" })).toBeVisible();
+    const sharedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
+    await expect(sharedCard).toBeVisible();
+    await expect(sharedCard.locator(".record-comment-badge")).toHaveText("0");
+    await expect(sharedCard.locator(".record-comment-badge")).not.toHaveClass(/has-comments/);
     await partner.reload();
     await openIdeaComposer(partner);
     await expect(partner.getByText("私密的书单")).toHaveCount(0);
@@ -1542,7 +1545,10 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await expect(partner.getByLabel("共享记录留言")).toContainText("周六见");
     await page.reload();
     await openAppTab(page, "想法");
-    await page.locator(".record-card").filter({ hasText: "一起读书吧" }).click();
+    const updatedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
+    await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
+    await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
+    await updatedCard.click();
     await expect(page.getByLabel("共享记录留言")).toContainText("周六见");
   } finally {
     await partner.context().close();
@@ -2059,4 +2065,80 @@ test("悬浮底栏与分段切换采用磨砂毛玻璃并具备滑动胶囊与�
   const xVisits = await readPillX();
   expect(xVisits).toBeGreaterThan(xMap);
   expect(xVisits).toBeLessThan(xWishlist);
+});
+
+test("底栏拖动缩放与契合震动、无蓝色点击底块及共享记录留言计数标记", async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: number[] = [];
+    (window as unknown as { __vibrations: number[] }).__vibrations = calls;
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      value: (pattern: number | number[]) => {
+        calls.push(Array.isArray(pattern) ? pattern[0] ?? 0 : pattern);
+        return true;
+      },
+    });
+  });
+  await page.goto("/");
+
+  // 1. 验证全局禁用移动端默认蓝色点击高亮
+  const nav = page.getByRole("navigation", { name: "空间视图" });
+  const recordsTab = nav.getByRole("button", { name: "记录", exact: true });
+  const ideasTab = nav.getByRole("button", { name: "想法", exact: true });
+  const tapHighlight = await recordsTab.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-tap-highlight-color"));
+  expect(tapHighlight).toBe("rgba(0, 0, 0, 0)");
+
+  // 2. 左右拖动底部导航栏：中途缩小，契合到下一个导航栏文字上时放大复原并触发震动
+  const fromBox = (await recordsTab.boundingBox())!;
+  const toBox = (await ideasTab.boundingBox())!;
+  const startX = fromBox.x + fromBox.width / 2;
+  const startY = fromBox.y + fromBox.height / 2;
+  const midX = (startX + (toBox.x + toBox.width / 2)) / 2;
+  const endX = toBox.x + toBox.width / 2;
+  const pill = nav.locator(".glass-active-pill");
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(midX, startY, { steps: 10 });
+  await page.waitForTimeout(180);
+  await expect(pill).toHaveAttribute("data-dragging", "true");
+  const midScale = await pill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-scale-x")));
+  expect(midScale).toBeLessThan(0.94);
+
+  await page.mouse.move(endX, startY, { steps: 10 });
+  await page.waitForTimeout(220);
+  const snapScale = await pill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-scale-x")));
+  expect(snapScale).toBeGreaterThan(midScale);
+  expect(snapScale).toBeGreaterThan(0.94);
+  await expect(ideasTab).toHaveAttribute("aria-current", "page");
+  const vibrationCount = await page.evaluate(() => (window as unknown as { __vibrations: number[] }).__vibrations.length);
+  expect(vibrationCount).toBeGreaterThanOrEqual(1);
+
+  await page.mouse.up();
+  await expect(pill).toHaveAttribute("data-dragging", "false");
+
+  // 3. 想法页最近共享记录右下角留言标记：无留言显示 0，新增两条留言后显示 2 并高亮
+  await openIdeaComposer(page);
+  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("傍晚买了糖炒栗子");
+  await page.getByRole("button", { name: "发布共享记录" }).click();
+  const card = page.locator(".record-card").filter({ hasText: "傍晚买了糖炒栗子" });
+  const badge = card.locator(".record-comment-badge");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("0");
+  await expect(badge).toHaveAttribute("aria-label", "留言 0 条");
+  await expect(badge).not.toHaveClass(/has-comments/);
+  const cardBox = (await card.boundingBox())!;
+  const badgeBox = (await badge.boundingBox())!;
+  expect(badgeBox.x + badgeBox.width).toBeGreaterThan(cardBox.x + cardBox.width * 0.7);
+
+  await card.click();
+  await page.getByLabel("记录回复输入").fill("好香呀");
+  await page.getByRole("button", { name: "发布留言" }).click();
+  await page.getByLabel("记录回复输入").fill("下次再买一袋");
+  await page.getByRole("button", { name: "发布留言" }).click();
+  await page.getByRole("button", { name: "返回想法" }).click();
+
+  await expect(badge).toHaveText("2");
+  await expect(badge).toHaveAttribute("aria-label", "留言 2 条");
+  await expect(badge).toHaveClass(/has-comments/);
 });

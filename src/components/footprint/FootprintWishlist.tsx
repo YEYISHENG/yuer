@@ -59,6 +59,7 @@ export function FootprintWishlist({
         {...priorityPill.pointerHandlers}
       >
         <GlassActivePill
+          pillRef={priorityPill.pillRef}
           style={priorityPill.pillStyle}
           ready={priorityPill.isReady}
           gliding={priorityPill.isGliding}

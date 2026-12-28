@@ -704,6 +704,7 @@ export function FootprintView({
         {...subNavPill.pointerHandlers}
       >
         <GlassActivePill
+          pillRef={subNavPill.pillRef}
           style={subNavPill.pillStyle}
           ready={subNavPill.isReady}
           gliding={subNavPill.isGliding}

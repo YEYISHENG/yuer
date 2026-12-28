@@ -309,12 +309,16 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await openAppTab(partner, "想法");
   const record = partner.getByRole("region", { name: "共享记录流" }).getByRole("button", { name: /一起喝了咖啡/ });
   await record.scrollIntoViewIfNeeded();
-  const recordCover = record.locator("img.entry-cover");
-  await expect(recordCover).toBeVisible();
-  await expect.poll(() => recordCover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  // 最近共享记录预览列表不展示封面图或冗余附件文字，点进详情后再加载照片
+  await expect(record.locator("img")).toHaveCount(0);
+  await expect(record.getByLabel("V2 记录素材")).toHaveCount(0);
+  expect(photoRequests.length).toBe(0);
+  await record.click();
+  const detailImage = partner.locator(".record-detail-card img").first();
+  await expect(detailImage).toBeVisible();
+  await expect.poll(() => detailImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => photoRequests.length).toBe(1);
-  // 附件标签不暴露原始 UUID
-  await expect(record).not.toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
+  await expect(partner.locator(".record-detail-card")).not.toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
 
   await page.reload();
   await openAppTab(page, "足迹");

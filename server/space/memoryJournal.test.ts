@@ -50,3 +50,14 @@ test("番剧目录不可达时仍可关联备用目录中的动画作品", async
   });
   assert.deepEqual(result.map(work => [work.title, work.kind]), [["星空", "anime"]]);
 });
+
+
+test("番剧主目录不可达时可按中文片名选择豆瓣分集条目", async () => {
+  const result = await searchWorks("星空", "anime", async url => {
+    if (String(url).includes("subject_suggest")) return Response.json([
+      {title: "星空", id: "123", episode: "12"}, {title: "星空访谈", id: "124", episode: "5"}
+    ]);
+    return new Response("", {status: 503});
+  });
+  assert.deepEqual(result.map(work => [work.title, work.total, work.kind]), [["星空", 12, "anime"]]);
+});

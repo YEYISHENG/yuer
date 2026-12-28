@@ -133,9 +133,9 @@ async function searchVideo(query: string, kind: "movie" | "series" | "anime", fe
       biliRequest,
       request("https://api.bgm.tv/v0/search/subjects?limit=8", fetcher, {
         keyword: query, filter: { type: [2], nsfw: false }
-      }).then(r => r.json()).then(data => subjectList.parse(data))
+      }).then(r => r.json()).then(data => subjectList.parse(data)).catch(() => ({ data: [] }))
     ]);
-    return subjects.data.map(item => {
+    if (subjects.data.length) return subjects.data.map(item => {
       const work: CatalogWork = {
         kind, title: item.name_cn || item.name, originalTitle: item.name,
         released: item.date, poster: item.images?.large || item.images?.medium,
@@ -153,7 +153,10 @@ async function searchVideo(query: string, kind: "movie" | "series" | "anime", fe
     request(`https://movie.douban.com/j/subject_suggest?q=${enc(query)}`, fetcher)
       .then(r => r.json()).then(data => movies.parse(data))
   ]);
-  const matches = items.filter(item => kind === "series" ? !!item.episode : !item.episode).slice(0, 6);
+  const matches = items.filter(item => {
+    if (kind === "anime") return !!item.episode && [item.title, item.sub_title].some(title => title && titleKey(title) === titleKey(query));
+    return kind === "series" ? !!item.episode : !item.episode;
+  }).slice(0, 6);
   const credits = await filmCredits(matches.map(item => item.title), fetcher);
   return matches.map(item => {
     const details = credits.get(item.id);

@@ -1391,31 +1391,38 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
     return color;
   }, token);
   const paper = await resolveToken("--paper");
-  const surface = await resolveToken("--surface");
-  const selected = await resolveToken("--accent-soft");
+  const glassDock = await resolveToken("--glass-dock-bg");
+  const glassPill = await resolveToken("--glass-pill-bg");
+  const dockPill = nav.locator(".glass-active-pill");
+  let previousPillX = -1;
   for (const [name, selector] of tabs) {
     const item = nav.getByRole("button", { name, exact: true });
     await item.click();
     await expect(page.locator(".phone-frame")).toHaveCSS("background-color", paper);
     await expect(page.locator(selector).first()).toBeVisible();
-    await expect(nav).toHaveCSS("background-color", surface);
+    await expect(nav).toHaveCSS("background-color", glassDock);
+    await expect(nav).toHaveCSS("position", "absolute");
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(item).toHaveAttribute("aria-current", "page");
-    await expect(item).toHaveCSS("background-color", selected);
+    await expect(dockPill).toHaveCSS("background-color", glassPill);
+    await expect(dockPill).toHaveAttribute("data-ready", "true");
+    const pillX = await dockPill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+    expect(pillX).toBeGreaterThan(previousPillX);
+    previousPillX = pillX;
     const bounds = await item.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
   }
-  // 切换至鼠尾草茶主题后，画布纸面与导航选中态跟随主题色变化
+  // 切换至鼠尾草茶主题后，画布纸面与磨砂导航胶囊跟随主题色变化
   await page.evaluate(() => {
     localStorage.setItem("yuer:ui-theme", "sage");
   });
   await page.reload();
   const sagePaper = await resolveToken("--paper");
-  const sageSelected = await resolveToken("--accent-soft");
+  const sageGlassPill = await resolveToken("--glass-pill-bg");
   expect(sagePaper).not.toBe(paper);
-  expect(sageSelected).not.toBe(selected);
+  expect(sageGlassPill).not.toBe(glassPill);
   await expect(page.locator(".phone-frame")).toHaveCSS("background-color", sagePaper);
-  await expect(nav.locator('[aria-current="page"]')).toHaveCSS("background-color", sageSelected);
+  await expect(dockPill).toHaveCSS("background-color", sageGlassPill);
 });
 
 test("底部导航各页面保持同一手机视口高度", async ({ page }) => {
@@ -1946,4 +1953,50 @@ test("双人空间五页界面不暴露开发版本号或测试流程文案，�
   } finally {
     await partner.context().close();
   }
+});
+
+test("悬浮底栏与分段切换采用磨砂毛玻璃并具备滑动胶囊与方向切页动效", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "空间视图" });
+  await expect(nav).toHaveCSS("position", "absolute");
+  const dockStyle = await nav.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, backdrop: cs.backdropFilter };
+  });
+  expect(dockStyle.bg).toMatch(/^rgba\(/);
+  expect(dockStyle.backdrop).toContain("blur(");
+
+  // 主导航切页触发方向动效与胶囊滑动
+  await openAppTab(page, "足迹");
+  await expect(page.locator(".view-stage")).toHaveAttribute("data-transition", "forward");
+  await openAppTab(page, "想法");
+  await expect(page.locator(".view-stage")).toHaveAttribute("data-transition", "backward");
+  await openAppTab(page, "足迹");
+
+  // 足迹顶部分段栏具备磨砂吸顶与滑动胶囊
+  const subTabs = page.getByRole("tablist", { name: "足迹视图" });
+  await expect(subTabs).toHaveCSS("position", "sticky");
+  const subPill = subTabs.locator(".glass-active-pill");
+  await expect(subPill).toHaveAttribute("data-ready", "true");
+  const readPillX = () => subPill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+  const xMap = await readPillX();
+
+  await subTabs.getByRole("tab", { name: "想去清单" }).click();
+  await expect(page.locator(".subview-stage").first()).toHaveAttribute("data-transition", "forward");
+  const xWishlist = await readPillX();
+  expect(xWishlist).toBeGreaterThan(xMap);
+
+  // 想去 / 必去优先级分段也具备滑动胶囊
+  const priorityGroup = page.getByRole("group", { name: "地点优先级" });
+  const priorityPill = priorityGroup.locator(".glass-active-pill");
+  const xWant = await priorityPill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+  await priorityGroup.getByRole("button", { name: "必去" }).click();
+  const xMust = await priorityPill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+  expect(xMust).toBeGreaterThan(xWant);
+
+  await subTabs.getByRole("tab", { name: "到访记录" }).click();
+  await expect(page.locator(".subview-stage").first()).toHaveAttribute("data-transition", "backward");
+  const xVisits = await readPillX();
+  expect(xVisits).toBeGreaterThan(xMap);
+  expect(xVisits).toBeLessThan(xWishlist);
 });

@@ -11,7 +11,8 @@
   isolation: isolate;
   overscroll-behavior: contain;
 }
-.phone-frame:has(.footprint-map[data-expanded=true]) .view-tabs { visibility: hidden; }
+.phone-frame:has(.footprint-map[data-expanded=true]) .view-tabs,
+.phone-frame:has(.footprint-map[data-expanded=true]) .footprint-view-tabs { visibility: hidden; }
 .phone-content:has(.footprint-map[data-expanded=true]) { overflow: hidden; }
 .map-slot .footprint-map-recenter { bottom: calc(12px + env(safe-area-inset-bottom)); }
 .map-slot .footprint-map-style-button { bottom: calc(60px + env(safe-area-inset-bottom)); }

@@ -30,6 +30,23 @@
   --shadow-rgb: 56 44 32;
   --backdrop-rgb: 36 30 24;
 
+  /* 磨砂毛玻璃与液态胶囊光学色阶 */
+  --glass-blur: 20px;
+  --glass-dock-bg: rgb(255 253 249 / 0.72);
+  --glass-track-bg: rgb(235 229 218 / 0.72);
+  --glass-pill-bg: rgb(245 226 217 / 0.86);
+  --glass-pill-border: rgb(221 177 158 / 0.55);
+  --glass-segment-pill-bg: rgb(255 254 251 / 0.92);
+  --glass-border: rgb(255 255 255 / 0.74);
+  --glass-outer-ring: rgb(var(--shadow-rgb) / 0.1);
+  --glass-highlight: rgb(255 255 255 / 0.9);
+  --glass-inner-shade: rgb(var(--shadow-rgb) / 0.06);
+  --glass-sheen-top: rgb(255 255 255 / 0.42);
+  --glass-pill-sheen: rgb(255 255 255 / 0.45);
+  --glass-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 0.12), 0 2px 8px rgb(var(--shadow-rgb) / 0.06);
+  --glass-pill-shadow: 0 4px 12px rgb(var(--shadow-rgb) / 0.09), inset 0 1px 1px var(--glass-highlight);
+  --glass-segment-pill-shadow: 0 3px 10px rgb(var(--shadow-rgb) / 0.1), inset 0 1px 1px var(--glass-highlight);
+
   /* Stringers Porcelain Deck 语义粉彩胶囊色板 */
   --chip-butter: #f6e3b0;
   --chip-butter-ink: #6a4b0b;
@@ -100,6 +117,13 @@
   --favorite-line: #d8c078;
   --shadow-rgb: 26 54 40;
   --backdrop-rgb: 22 38 30;
+  --glass-dock-bg: rgb(249 253 249 / 0.7);
+  --glass-track-bg: rgb(219 231 219 / 0.72);
+  --glass-pill-bg: rgb(206 234 220 / 0.86);
+  --glass-pill-border: rgb(155 199 179 / 0.58);
+  --glass-segment-pill-bg: rgb(251 254 250 / 0.92);
+  --glass-border: rgb(255 255 255 / 0.76);
+  --glass-outer-ring: rgb(26 54 40 / 0.11);
   --chip-butter: #f2e6b8;
   --chip-butter-ink: #5f450b;
   --chip-sage: #cde6d7;
@@ -135,6 +159,13 @@
   --favorite-line: #dfc282;
   --shadow-rgb: 78 38 48;
   --backdrop-rgb: 44 26 31;
+  --glass-dock-bg: rgb(255 250 251 / 0.72);
+  --glass-track-bg: rgb(241 227 225 / 0.74);
+  --glass-pill-bg: rgb(248 221 228 / 0.86);
+  --glass-pill-border: rgb(227 176 190 / 0.56);
+  --glass-segment-pill-bg: rgb(255 252 253 / 0.92);
+  --glass-border: rgb(255 255 255 / 0.76);
+  --glass-outer-ring: rgb(78 38 48 / 0.1);
   --chip-butter: #f7e4bc;
   --chip-butter-ink: #6a490c;
   --chip-sage: #dce9df;
@@ -176,6 +207,20 @@
   --paper-gloss: rgba(255, 255, 255, 0.06);
   --shadow-rgb: 4 8 15;
   --backdrop-rgb: 6 10 17;
+  --glass-dock-bg: rgb(24 34 48 / 0.72);
+  --glass-track-bg: rgb(28 40 55 / 0.74);
+  --glass-pill-bg: rgb(229 166 87 / 0.22);
+  --glass-pill-border: rgb(229 166 87 / 0.38);
+  --glass-segment-pill-bg: rgb(44 59 79 / 0.9);
+  --glass-border: rgb(186 212 242 / 0.2);
+  --glass-outer-ring: rgb(4 8 15 / 0.42);
+  --glass-highlight: rgb(255 255 255 / 0.16);
+  --glass-inner-shade: rgb(0 0 0 / 0.26);
+  --glass-sheen-top: rgb(255 255 255 / 0.08);
+  --glass-pill-sheen: rgb(255 255 255 / 0.12);
+  --glass-shadow: 0 14px 34px rgb(4 8 15 / 0.44), 0 2px 8px rgb(4 8 15 / 0.26);
+  --glass-pill-shadow: 0 4px 14px rgb(4 8 15 / 0.3), inset 0 1px 1px rgb(255 255 255 / 0.14);
+  --glass-segment-pill-shadow: 0 3px 12px rgb(4 8 15 / 0.34), inset 0 1px 1px rgb(255 255 255 / 0.14);
   --chip-butter: #3d3420;
   --chip-butter-ink: #f3d78e;
   --chip-sage: #20372f;

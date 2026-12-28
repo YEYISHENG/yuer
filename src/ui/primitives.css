@@ -65,7 +65,7 @@ button {
 .phone-frame {
   position: relative;
   overflow: hidden;
-  padding: var(--space-3) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--space-4) 0;
 }
 
 .phone-content {
@@ -73,10 +73,10 @@ button {
   min-width: 0;
   min-height: 0;
   margin: 2px -6px 0;
-  padding: 0 6px var(--space-3);
+  padding: 0 6px calc(88px + env(safe-area-inset-bottom));
   overflow-x: hidden;
   overflow-y: auto;
-  scroll-padding: var(--space-3) 6px;
+  scroll-padding: var(--space-3) 6px calc(96px + env(safe-area-inset-bottom));
   overscroll-behavior: contain;
   scrollbar-width: none;
 }

@@ -15,6 +15,7 @@
   width: 100%;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -25,13 +26,19 @@
   top: 0;
   z-index: 30;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding-bottom: 8px;
   pointer-events: none;
 }
 
+.ideas-sticky-stack.flow-stack {
+  position: static;
+}
+
 .ideas-sticky-stack > * {
   pointer-events: auto;
+  min-width: 0;
 }
 
 .ideas-feed-view .proposal-section {
@@ -39,6 +46,7 @@
 }
 
 .ideas-proposal-panel,
+.ideas-inspiration-panel,
 .ideas-records-panel {
   width: calc(100% - 8px);
   margin-inline: 4px;
@@ -51,12 +59,25 @@
   box-shadow: 0 4px 14px rgba(56, 47, 37, 0.06);
 }
 
-.ideas-proposal-panel {
+.ideas-proposal-panel,
+.ideas-inspiration-panel {
   padding: 6px 10px;
 }
 
-.ideas-proposal-panel.collapsed {
+.ideas-inspiration-panel.expanded {
+  padding: 10px 12px;
+}
+
+.ideas-proposal-panel.collapsed,
+.ideas-inspiration-panel.collapsed {
   padding-bottom: 6px;
+}
+
+.ideas-fold-count {
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .ideas-records-panel {
@@ -97,14 +118,14 @@
 
 .server-inspiration-preview {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  width: 100%;
   min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: 0 4px 14px rgba(93, 58, 36, 0.06);
+}
+
+.server-inspiration-preview.collapsed,
+.today-inspiration-panel.collapsed {
+  gap: 0;
 }
 
 .server-inspiration-preview-head {
@@ -144,7 +165,9 @@
 
 .server-inspiration-preview-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
 }
 
 .server-inspiration-generator {
@@ -230,12 +253,9 @@
 
 .today-inspiration-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: 0 4px 14px rgba(93, 58, 36, 0.06);
+  min-width: 0;
 }
 
 .today-inspiration-note,
@@ -271,7 +291,9 @@
 
 .today-inspiration-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
 }
 
 .today-inspiration-card {
@@ -1045,14 +1067,79 @@
   box-shadow: 0 5px 0 -2px var(--surface), 0 6px 0 -2px var(--line), 0 10px 0 -5px var(--surface), 0 11px 0 -5px var(--line);
 }
 
-.proposal-history-list { display: grid; gap: 0; }
-.proposal-history-list .proposal-card {
+.proposal-history-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.proposal-history-item {
   width: 100%;
-  max-width: none;
-  min-height: 0;
-  border-width: 0 0 1px;
-  border-radius: 0;
-  background: transparent;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.proposal-history-item:hover,
+.proposal-history-item:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--neutral-fill);
+}
+
+.proposal-history-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.proposal-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.proposal-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.proposal-history-meta small {
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.35;
+}
+
+.proposal-history-item h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: var(--font-display-weight);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.proposal-history-item > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
 }
 
 .ideas-records-panel .icon-button {
@@ -1062,6 +1149,7 @@
 }
 
 .ideas-proposal-panel .section-heading-between,
+.ideas-inspiration-panel .section-heading-between,
 .ideas-records-panel .section-heading-between {
   min-height: 32px;
 }

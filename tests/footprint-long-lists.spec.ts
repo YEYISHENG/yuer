@@ -509,7 +509,15 @@ test.describe("足迹回顾", () => {
 
     await page.goto("/");
     await openPrototypeTab(page, "足迹");
+    const tablist = page.getByRole("tablist", { name: "足迹视图" });
+    const subtitle = page.getByText("在地图上选个地点，记下那天的照片和感受。");
+    await page.getByRole("tab", { name: "想去清单", exact: true }).click();
+    await expect(subtitle).toBeVisible();
+    const wishlistTabsTop = await tablist.evaluate((el) => Math.round(el.getBoundingClientRect().top));
     await page.getByRole("tab", { name: "回顾", exact: true }).click();
+    await expect(subtitle).toBeVisible();
+    const reviewTabsTop = await tablist.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    expect(reviewTabsTop).toBe(wishlistTabsTop);
 
     const week = page.getByRole("region", { name: "本周到访" });
     await expect(week).toContainText("12月21日–12月27日");
@@ -542,9 +550,78 @@ test.describe("足迹回顾", () => {
     });
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
     const trend = page.getByRole("region", { name: "评分趋势" });
+    await expect(trend).toContainText("单位：分");
+    await expect(trend.locator(".time-trend-axis-label")).toHaveText(["5.0", "2.5", "0"]);
     await trend.getByText("查看每月数据").click();
-    await expect(trend.getByText("2026年9月", { exact: true }).locator("..")).toContainText("暂无记录");
+    await expect(trend.locator("dt")).toHaveText(["2026年12月", "2026年11月", "2026年10月"]);
     await expect(trend.getByText("2026年10月", { exact: true }).locator("..")).toContainText("4.3 分");
+    await expect(trend).toContainText("其余 9 个月暂无记录");
+    const tableHeight = await trend.locator(".time-trend-table").evaluate((el) => el.getBoundingClientRect().height);
+    expect(tableHeight).toBeLessThanOrEqual(220);
+
+    const priceTrend = page.getByRole("region", { name: "人均消费趋势" });
+    await expect(priceTrend).toContainText("单位：元/人");
+    await expect(priceTrend.locator(".time-trend-axis-label").first()).toContainText("¥");
     await page.screenshot({ path: test.info().outputPath("足迹回顾-窄屏.png"), scale: "css" });
+  });
+
+  test("跨年多月记录支持按年切换且月度明细保持限高", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-27T12:00:00Z"));
+    const records = [
+      ...Array.from({ length: 12 }, (_, index) => {
+        const month = String(index + 1).padStart(2, "0");
+        return {
+          id: `y2025-${month}`,
+          author: "me",
+          createdAt: `2025-${month}-12T12:00:00Z`,
+          content: `2025 年 ${index + 1} 月记录`,
+          memoryCardIds: [],
+          mediaAssetIds: [],
+          visit: {
+            placeName: `2025小馆${index + 1}`,
+            visitedOn: `2025-${month}-12`,
+            rating: 4 + (index % 2) * 0.5,
+            pricePerPerson: 48 + index * 5
+          }
+        };
+      }),
+      {
+        id: "y2026-10",
+        author: "me",
+        createdAt: "2026-10-12T12:00:00Z",
+        content: "2026 年 10 月记录",
+        memoryCardIds: [],
+        mediaAssetIds: [],
+        visit: { placeName: "2026书店", visitedOn: "2026-10-12", rating: 4.8, pricePerPerson: 62 }
+      },
+      {
+        id: "y2026-12",
+        author: "me",
+        createdAt: "2026-12-12T12:00:00Z",
+        content: "2026 年 12 月记录",
+        memoryCardIds: [],
+        mediaAssetIds: [],
+        visit: { placeName: "2026咖啡", visitedOn: "2026-12-12", rating: 4.5, pricePerPerson: 54 }
+      }
+    ];
+    await page.addInitScript(data => {
+      localStorage.setItem("shared-memory-space:v1", JSON.stringify(data));
+    }, { records });
+
+    await page.goto("/");
+    await openPrototypeTab(page, "足迹");
+    await page.getByRole("tab", { name: "回顾", exact: true }).click();
+    const periods = page.getByRole("group", { name: "月度统计范围" });
+    await expect(periods).toBeVisible();
+    await periods.getByRole("button", { name: "2025 年" }).click();
+    const trend = page.getByRole("region", { name: "评分趋势" });
+    await trend.getByText("查看每月数据").click();
+    await expect(trend.locator("dt")).toHaveCount(12);
+    const tableMetrics = await trend.locator(".time-trend-table").evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      scrollHeight: el.scrollHeight
+    }));
+    expect(tableMetrics.height).toBeLessThanOrEqual(220);
+    expect(tableMetrics.scrollHeight).toBeGreaterThan(tableMetrics.height);
   });
 });

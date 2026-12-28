@@ -15,6 +15,16 @@ import { FootprintVisitPhotos } from "../../components/footprint/FootprintVisits
 import { localDateKey } from "../../services/calendar";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 
+const UUID_FILENAME_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]+)?$/i;
+
+function formatRecordMediaLabel(asset: V2MediaAsset, index: number): string {
+  const candidate = (asset.title ?? asset.filename ?? "").trim();
+  if (candidate && !UUID_FILENAME_PATTERN.test(candidate)) return candidate;
+  if (asset.kind === "image") return `照片 ${index + 1}`;
+  if (asset.kind === "link") return asset.url;
+  return `${mediaKindLabels[asset.kind]} ${index + 1}`;
+}
+
 export type FeedItem = {
   comments?: RecordComment[];
   source: "local" | "v2";
@@ -145,11 +155,11 @@ export function FeedSection({
                     )}
                     {record.mediaAssets.length > 0 && (
                       <div className="record-media-list" aria-label="V2 记录素材">
-                        {record.mediaAssets.map(asset => (
+                        {record.mediaAssets.map((asset, index) => (
                           <V2MediaLink asset={asset} key={asset.id} stopPropagation showCover={asset === firstImage}>
                             <Link size={13} />
                             <span>{mediaKindLabels[asset.kind]}</span>
-                            {asset.title ?? asset.filename ?? asset.url}
+                            {formatRecordMediaLabel(asset, index)}
                           </V2MediaLink>
                         ))}
                       </div>
@@ -281,14 +291,14 @@ function RecordDetailMedia({ mediaAssets }: { mediaAssets: V2MediaAsset[] }) {
 
   return (
     <div className="record-detail-media" aria-label="共享记录详细素材">
-      {mediaAssets.map((asset) => <RecordDetailMediaItem key={asset.id} asset={asset} />)}
+      {mediaAssets.map((asset, index) => <RecordDetailMediaItem key={asset.id} asset={asset} index={index} />)}
     </div>
   );
 }
 
-function RecordDetailMediaItem({ asset }: { asset: V2MediaAsset }) {
+function RecordDetailMediaItem({ asset, index }: { asset: V2MediaAsset; index: number }) {
   const href = useV2MediaHref(asset);
-  const title = asset.title || asset.filename || asset.url;
+  const title = formatRecordMediaLabel(asset, index);
   if (!href) return <span>{title}</span>;
 
   switch (asset.kind) {

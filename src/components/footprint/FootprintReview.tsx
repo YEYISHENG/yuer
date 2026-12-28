@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { ChevronRight, Star } from "lucide-react";
 import { summarizeFootprintVisits, type FootprintVisitPlace } from "../../services/footprintVisitReview";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
@@ -19,7 +19,12 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
   onOpenVisit: (recordId: string) => void;
 }) {
   const dayDetailsId = useId();
-  const summary = summarizeFootprintVisits(entries, places);
+  const [monthWindow, setMonthWindow] = useState<"recent12" | string>("recent12");
+  const summary = summarizeFootprintVisits(entries, places, undefined, monthWindow);
+  const activeWindow = monthWindow !== "recent12" && !summary.availableYears.includes(monthWindow)
+    ? "recent12"
+    : monthWindow;
+  const periodLabel = activeWindow === "recent12" ? "近 12 个月" : `${activeWindow} 年`;
   const weekTotal = summary.week.reduce((total, day) => total + day.entries.length, 0);
   const activeDay = summary.week.find(day => day.key === selectedDay && day.entries.length > 0);
   const weekStart = summary.week[0].date;
@@ -62,16 +67,53 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             {!weekTotal && <p>本周还没有到访记录。</p>}
           </section>
 
+          {summary.availableYears.length > 1 ? (
+            <div className="footprint-review-periods" role="group" aria-label="月度统计范围">
+              <button
+                type="button"
+                className={activeWindow === "recent12" ? "active" : undefined}
+                aria-pressed={activeWindow === "recent12"}
+                onClick={() => setMonthWindow("recent12")}
+              >
+                近 12 个月
+              </button>
+              {summary.availableYears.map((year) => (
+                <button
+                  key={year}
+                  type="button"
+                  className={activeWindow === year ? "active" : undefined}
+                  aria-pressed={activeWindow === year}
+                  onClick={() => setMonthWindow(year)}
+                >
+                  {year} 年
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           <section className="footprint-review-sheet" aria-label="最近十二个月到访">
-            <div className="footprint-review-heading"><h3>每月到访</h3><p>近 12 个月</p></div>
+            <div className="footprint-review-heading"><h3>每月到访</h3><p>{periodLabel}</p></div>
             <TimeBars dense bars={summary.months.map(({ key, label, count }) => ({
               key, label: String(Number(key.slice(-2))), description: `${label}，${count} 次`, count
             }))} />
           </section>
-          <TimeTrend title="评分趋势" max={5} format={value => `${value.toFixed(1)} 分`}
-            points={summary.months.map(({ key, label, averageRating }) => ({ key, label, value: averageRating }))} />
-          <TimeTrend title="人均消费趋势" format={value => `¥${priceFormat.format(value)}`}
-            points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, value: averagePrice }))} />
+          <TimeTrend
+            key={`rating-${activeWindow}`}
+            title="评分趋势"
+            max={5}
+            unit="分"
+            format={value => `${value.toFixed(1)} 分`}
+            formatTick={value => value === 0 ? "0" : value.toFixed(1)}
+            points={summary.months.map(({ key, label, averageRating }) => ({ key, label, value: averageRating }))}
+          />
+          <TimeTrend
+            key={`price-${activeWindow}`}
+            title="人均消费趋势"
+            unit="元/人"
+            format={value => `¥${priceFormat.format(value)}`}
+            formatTick={value => `¥${priceFormat.format(value)}`}
+            points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, value: averagePrice }))}
+          />
 
           <dl className="footprint-review-sheet footprint-review-totals">
             <div><dt>去过的地点</dt><dd>{summary.placeCount}</dd></div>

@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { type V2GameProposal, type V2Member } from "../../services/partnerSpaceClient";
 import { actorLabels, proposalLabels, statusLabels } from "../shared/presentation";
 import { type GameProposal, type ProposalKind } from "../../domain";
@@ -24,18 +25,66 @@ export function ProposalEmptyCard({
   );
 }
 
+export function ProposalHistoryItem({
+  kind,
+  title,
+  creatorLabel,
+  statusLabel,
+  ariaLabel,
+  onOpen
+}: {
+  kind: ProposalKind;
+  title: string;
+  creatorLabel?: string;
+  statusLabel: string;
+  ariaLabel?: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="proposal-history-item"
+      aria-label={ariaLabel}
+      onClick={onOpen}
+    >
+      <div className="proposal-history-main">
+        <div className="proposal-history-meta">
+          <span className="proposal-kind-pill">{proposalLabels[kind]}</span>
+          <small>{creatorLabel ? `由 ${creatorLabel} 提议 · ${statusLabel}` : statusLabel}</small>
+        </div>
+        <h3>{title}</h3>
+      </div>
+      <ChevronRight size={16} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function V2MainProposalCard({
   proposal,
   members,
   isRemoving,
+  variant = "card",
   onOpen
 }: {
   proposal: V2GameProposal;
   members: V2Member[];
   isRemoving: boolean;
+  variant?: "card" | "history";
   onOpen: () => void;
 }) {
   const creatorName = members.find((member) => member.id === proposal.createdBy)?.displayName ?? "成员";
+  if (variant === "history") {
+    return (
+      <ProposalHistoryItem
+        kind={proposal.kind as ProposalKind}
+        title={proposal.title}
+        creatorLabel={creatorName}
+        statusLabel={statusLabels[proposal.status]}
+        ariaLabel={`V2 首页提案：${proposal.title}`}
+        onOpen={onOpen}
+      />
+    );
+  }
   return (
     <article
       className={`proposal-card v2-main-proposal-card ${proposal.status} ${isRemoving ? "removing" : ""}`}
@@ -67,12 +116,25 @@ export function V2MainProposalCard({
 export function ProposalCard({
   proposal,
   isRemoving,
+  variant = "card",
   onOpen
 }: {
   proposal: GameProposal;
   isRemoving: boolean;
+  variant?: "card" | "history";
   onOpen: () => void;
 }) {
+  if (variant === "history") {
+    return (
+      <ProposalHistoryItem
+        kind={proposal.kind}
+        title={proposal.title}
+        creatorLabel={proposal.createdBy ? actorLabels[proposal.createdBy] : undefined}
+        statusLabel={statusLabels[proposal.status]}
+        onOpen={onOpen}
+      />
+    );
+  }
 
   return (
     <article

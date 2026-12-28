@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 import { AppModal } from "../../components/AppModal";
 import { OnboardingExample } from "../../components/OnboardingExample";
-import { V2MediaLink } from "../shared/SpaceMedia";
+import { MediaCover, MediaNearViewport, V2MediaLink } from "../shared/SpaceMedia";
 
 export function MemorySection({
   showExample,
@@ -330,23 +330,27 @@ export function MemorySection({
           <span>{groupMemories.length}</span>
         </div>
         {groupMemories.length ? (
-          groupMemories.map((memory) => (
-            <button
-              className={`memory-list-item ${memory.visibility} v2-memory-list-item ${
-                selectedV2Memory?.id === memory.id ? "active" : ""
-              }`}
-              key={memory.id}
-              type="button"
-              onClick={() => {
-                setMobileDetailId(memory.id);
-                onSelectV2Memory(memory.id);
-              }}
-            >
-              <span>{memory.title}</span>
-              <small>{getV2MemoryListMeta(memory)}</small>
-              <span className="memory-list-preview">{memory.content}</span>
-            </button>
-          ))
+          groupMemories.map((memory) => {
+            const cover = memory.mediaAssetIds.map(id => v2MediaById.get(id)).find(asset => asset?.kind === "image");
+            return (
+              <button
+                className={`memory-list-item ${memory.visibility} v2-memory-list-item ${
+                  selectedV2Memory?.id === memory.id ? "active" : ""
+                }`}
+                key={memory.id}
+                type="button"
+                onClick={() => {
+                  setMobileDetailId(memory.id);
+                  onSelectV2Memory(memory.id);
+                }}
+              >
+                {cover && <MediaNearViewport><MediaCover asset={cover} /></MediaNearViewport>}
+                <span>{memory.title}</span>
+                <small>{getV2MemoryListMeta(memory)}</small>
+                <span className="memory-list-preview">{memory.content}</span>
+              </button>
+            );
+          })
         ) : (
           <div className="memory-group-empty">{emptyText}</div>
         )}
@@ -356,6 +360,7 @@ export function MemorySection({
 
   return (
     <section className="memory-section" aria-label="记忆卡片库">
+      <h1 className="page-heading">记忆</h1>
       <div className="section-heading section-heading-between">
         <div>
           <ClipboardList size={18} />

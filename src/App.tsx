@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resolveFootprintMapCenter, type FootprintMapCenter } from "./services/footprintMapProvider";
 import {
   actorLabels,
@@ -161,7 +161,6 @@ import { assembleInspirationBatch, buildTodayInspirationSeeds } from "../shared/
 import {
   Archive,
   ArrowLeft,
-  BookOpen,
   Bot,
   Check,
   ChevronDown,
@@ -174,7 +173,6 @@ import {
   Plus,
   Save,
   Settings,
-  Sparkles,
   Swords,
   Trash2,
   X,
@@ -183,10 +181,9 @@ import { SheetCategoryPicker, sheetLabels } from "./components/SheetCategoryPick
 import { ProposalCard, ProposalEmptyCard, V2MainProposalCard } from "./features/ideas/ProposalCards";
 import { OnboardingExample } from "./components/OnboardingExample";
 import { AppModal } from "./components/AppModal";
-import { ThemeProvider } from "./components/ThemeService";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext } from "./services/mediaAssetUrl";
-import { HomeV2ReminderPanel, HomeV2WeeklySummary, SummaryBlock } from "./features/records/WeeklyReview";
+import { HomeV2ReminderPanel, HomeV2WeeklySummary, RecordWeekChart, SummaryBlock } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { MemorySection } from "./features/memories/MemorySection";
@@ -466,6 +463,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [v2Content, setV2Content] = useState<V2SpaceContent | null>(null);
   const [v2ActiveSessionToken, setV2ActiveSessionToken] = useState<string>();
   const v2SessionTokenRef = useRef<string | undefined>(undefined);
+  const phoneContentRef = useRef<HTMLDivElement>(null);
+  const recordFeedScroll = useRef<{ view: ViewMode; top: number } | undefined>(undefined);
+  const recordWeekRef = useRef<HTMLElement>(null);
+  const [visibleDiaryDays, setVisibleDiaryDays] = useState(14);
   const [v2ContentStatus, setV2ContentStatus] = useState<V2ContentStatus>("idle");
   const [v2ContentError, setV2ContentError] = useState<string | null>(null);
   const [v3ServerInspirationNotice, setV3ServerInspirationNotice] =
@@ -950,6 +951,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   function openView(nextViewMode: ViewMode) {
+    recordFeedScroll.current = undefined;
     setViewMode(nextViewMode);
     setIdeasMode("feed");
     setSelectedRecordId(null);
@@ -3064,7 +3066,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           onClick={() => setIdeasProposalCollapsed((collapsed) => !collapsed)}
         >
           <Swords size={18} />
-          <h1>主线 / 支线 / DLC</h1>
+          <h2>主线 / 支线 / DLC</h2>
           {ideasProposalCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
         </button>
         {!ideasProposalCollapsed ? (
@@ -3082,7 +3084,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       {!ideasProposalCollapsed ? (
         <>
           {onboardingExamples.proposals ? <OnboardingExample kind="proposal" /> : (
-            <div className="proposal-strip">
+            <div className="proposal-strip pending-proposals">
               {activeProposalCards.length ? activeProposalCards.map(({ card }) => card) : (
                 <ProposalEmptyCard
                   title="还没有新的冒险纸条"
@@ -3114,7 +3116,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             >
               {(close) => (
                 <div className="proposal-history-modal-body">
-                  <div className="proposal-strip">
+                  <div className="proposal-history-list">
                     {completedProposalCards.map(({ card }) => card)}
                   </div>
                   <footer className="modal-footer">
@@ -3307,14 +3309,55 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </AppModal>
   ) : null;
 
+  const recordDetailKey = selectedRecordDetail?.recordKey;
+  useLayoutEffect(() => {
+    const scroller = phoneContentRef.current;
+    if (!scroller) return;
+    if (recordDetailKey) {
+      scroller.scrollTop = 0;
+      return;
+    }
+    const previous = recordFeedScroll.current;
+    recordFeedScroll.current = undefined;
+    if (previous?.view === viewMode) scroller.scrollTop = previous.top;
+  }, [recordDetailKey, viewMode]);
+
+  const recordDetail = selectedRecordDetail ? (
+    <RecordDetailView
+      record={selectedRecordDetail}
+      backLabel={viewMode === "records" ? "返回记录" : "返回想法"}
+      comments={selectedRecordDetail.comments ?? recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
+      commentDraft={recordCommentDraft}
+      activeCommenterLabel={selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.displayName : actorLabels[activeActor]}
+      onCommentDraftChange={setRecordCommentDraft}
+      onSubmitComment={addRecordComment}
+      onBack={() => {
+        setSelectedRecordId(null);
+        setRecordCommentDraft("");
+      }}
+    />
+  ) : null;
+  const diaryProps = {
+    records: v2ActiveMember ? [] : spaceData.records,
+    v2Records: v2Content?.records ?? [],
+    v2Members,
+    v2MemberSides,
+    v2MediaAssets: v2VisibleMediaAssets,
+    highlightRecordId,
+    onOpenRecord: (key: string) => {
+      recordFeedScroll.current = { view: viewMode, top: phoneContentRef.current?.scrollTop ?? 0 };
+      setSelectedRecordId(key);
+    }
+  };
+
   return (
-    <ThemeProvider>
     <MapServiceProvider user={emailUserId}>
     <MediaSessionContext.Provider value={v2ActiveSessionToken}>
     <main className="app-shell">
       <section className="phone-frame">
-        <div className="phone-content">
+        <div className="phone-content" ref={phoneContentRef}>
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
+        {viewMode === "settings" && <h1 className="page-heading">设置</h1>}
         {viewMode === "settings" ? (
           <PartnerSpaceSettings
             space={v2Space}
@@ -3376,27 +3419,33 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           </Suspense>
         ) : null}
 
-        {viewMode === "records" ? (
-          <>
-            <section className="summary-card rich-summary" aria-label="本周值得回看">
+        {viewMode === "records" && (recordDetail ?? (
+          <div className="diary-page">
+            <header className="diary-heading">
+              <h1>记录</h1>
+              <div className="diary-actions">
+                <button type="button" className="ghost-button" onClick={() => recordWeekRef.current?.focus()}>周回顾</button>
+                <button type="button" className="primary-button" onClick={() => {
+                  openView("drafts");
+                  openIdeaComposer();
+                }}><Plus size={16} />写记录</button>
+              </div>
+            </header>
+            <FeedSection {...diaryProps} hideHeading showExample={onboardingExamples.records}
+              page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays(days => days + 14) }} />
+            <section className="summary-card rich-summary" ref={recordWeekRef} tabIndex={-1} aria-label="本周值得回看">
               <div className="summary-title-row">
-                <div className="summary-icon">
-                  <BookOpen size={20} />
-                </div>
-                <div>
-                  <p className="card-kicker">本周值得回看</p>
-                  <h1>安静地把重要小事捡回来</h1>
-                </div>
+                <h2>本周回顾</h2>
                 <button
                   className="ghost-button"
                   type="button"
                   onClick={() => void regenerateHomeSummary()}
                   disabled={v2SummaryStatus === "generating"}
                 >
-                  <Sparkles size={15} />
                   {v2SummaryStatus === "generating" ? "生成中" : "生成本周摘要"}
                 </button>
               </div>
+              <RecordWeekChart records={v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records} />
               <p className="summary-notice" role="status">
                 {summaryNotice}
               </p>
@@ -3473,9 +3522,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               ) : null}
             </section>
 
-            {onboardingExamples.records ? <OnboardingExample kind="record" /> : null}
-          </>
-        ) : null}
+          </div>
+        ))}
 
         {viewMode === "drafts" ? (
           ideasMode === "compose" ? (
@@ -3516,20 +3564,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               />
             </section>
           ) : selectedRecordDetail ? (
-            <RecordDetailView
-              record={selectedRecordDetail}
-              comments={selectedRecordDetail.comments ?? recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
-              commentDraft={recordCommentDraft}
-              activeCommenterLabel={selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.displayName : actorLabels[activeActor]}
-              onCommentDraftChange={setRecordCommentDraft}
-              onSubmitComment={addRecordComment}
-              onBack={() => {
-                setSelectedRecordId(null);
-                setRecordCommentDraft("");
-              }}
-            />
+            recordDetail
           ) : (
             <section className="ideas-feed-view" aria-label="想法">
+              <h1 className="page-heading">想法</h1>
               <div className="ideas-sticky-stack">
                 {proposalSection}
                 {v2Space && v2ActiveMember ? (
@@ -3579,17 +3617,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               ) : null}
               <section className={`ideas-records-list ${ideasRecordsCollapsed ? "collapsed" : "expanded"}`} aria-label="共享记录列表">
                 {!ideasRecordsCollapsed ? (
-                  <FeedSection
-                    records={v2ActiveMember ? [] : spaceData.records}
-                    v2Records={v2Content?.records ?? []}
-                    showExample={onboardingExamples.records}
-                    v2Members={v2Members}
-                    v2MemberSides={v2MemberSides}
-                    v2MediaAssets={v2VisibleMediaAssets}
-                    highlightRecordId={highlightRecordId}
-                    hideHeading
-                    onOpenRecord={(recordKey) => setSelectedRecordId(recordKey)}
-                  />
+                  <FeedSection {...diaryProps} showExample={onboardingExamples.records} hideHeading />
                 ) : null}
               </section>
             </section>
@@ -3825,6 +3853,5 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </main>
     </MediaSessionContext.Provider>
     </MapServiceProvider>
-    </ThemeProvider>
   );
 }

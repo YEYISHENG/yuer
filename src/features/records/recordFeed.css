@@ -1,0 +1,349 @@
+.record-card,
+.candidate-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.record-card {
+  padding: 14px 0;
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+  cursor: pointer;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.record-card + .record-card {
+  margin-top: 0;
+}
+
+.record-card:hover,
+.record-card:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--neutral-fill);
+}
+
+.record-card.highlight {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 4px rgba(124, 155, 117, 0.18);
+  transform: translateY(-2px);
+}
+
+.record-detail-card.invitee-record-card {
+  background: var(--neutral-fill);
+}
+
+.record-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-weight: 550;
+}
+
+.record-meta > span {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.record-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.record-card p {
+  margin-bottom: var(--space-2);
+  line-height: 1.75;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.record-footer {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: var(--accent-ink);
+  background: var(--neutral-fill);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.record-media-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.record-media-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: var(--neutral-fill);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.record-media-list a span {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.feed-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  color: var(--muted);
+  background: var(--surface);
+  line-height: 1.55;
+}
+
+.record-detail-view {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.back-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.record-detail-card,
+.record-comments {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.record-detail-card.v2-record-card {
+  border-color: var(--line);
+}
+
+.record-detail-content {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.record-detail-media,
+.comment-list {
+  display: grid;
+  gap: 10px;
+}
+
+.record-detail-media-empty,
+.comment-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.record-detail-image,
+.record-detail-link,
+.record-detail-media-frame {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.record-detail-image,
+.record-detail-link {
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+
+.record-detail-image {
+  display: grid;
+}
+
+.record-detail-image img,
+.record-detail-media-frame video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  background: var(--neutral-fill);
+}
+
+.record-detail-image span,
+.record-detail-media-frame figcaption {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.record-detail-media-frame audio {
+  width: 100%;
+  padding: 10px;
+}
+
+.record-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.record-detail-link span {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.record-comments .section-heading {
+  margin-bottom: 0;
+}
+
+.record-comments .section-heading > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comment-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.comment-item div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.comment-item strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.comment-item time {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.comment-item p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.comment-composer {
+  display: grid;
+  gap: 10px;
+}
+
+.comment-composer label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comment-composer textarea {
+  min-height: 92px;
+  margin-top: 0;
+}
+
+.diary-heading {
+  padding: 12px 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.diary-actions { display: flex; align-items: center; gap: 8px; }
+.diary-actions button { min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius-pill); }
+.diary-page > .feed-section { margin-top: 8px; }
+.diary-day + .diary-day { margin-top: 24px; }
+.diary-day h3 {
+  margin: 0;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  font: var(--font-display-weight) 1.125rem/1.4 var(--font-display);
+}
+.diary-day .entry-cover { margin-bottom: var(--space-2); }
+.diary-cover:not(:empty) { margin-bottom: var(--space-2); }
+.diary-cover > img {
+  width: 100%;
+  max-height: 220px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+.record-media-list a:has(.entry-cover) {
+  flex: 0 0 100%;
+  padding: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+}

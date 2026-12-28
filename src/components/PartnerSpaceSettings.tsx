@@ -89,7 +89,7 @@ export function PartnerSpaceSettings({
               aria-label="V2 空间名称"
             />
           </label>
-          <button className="secondary-button full-width-button" type="button" onClick={onCreateSpace} disabled={isBusy || !creatorName.trim()}>
+          <button className="primary-button full-width-button" type="button" onClick={onCreateSpace} disabled={isBusy || !creatorName.trim()}>
             <Users size={16} />
             {status === "creating" ? "创建中" : "创建双人空间"}
           </button>

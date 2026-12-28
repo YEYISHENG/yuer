@@ -287,6 +287,7 @@ export function FootprintView({
   const serverMemberNames = new Map(serverMembers.map((member) => [member.id, member.displayName]));
   const [selectedServerMapAreaId, setSelectedServerMapAreaId] = useState<string | null>("");
   const [footprintTab, setFootprintTab] = useState<"map" | "visits" | "wishlist" | "review">("map");
+  const [reviewDay, setReviewDay] = useState<string>();
   const [visitGrouping, setVisitGrouping] = useState<FootprintVisitGrouping>("month");
   const [visitSorting, setVisitSorting] = useState<FootprintVisitSorting>("recent");
   const [visitDisclosureByGrouping, setVisitDisclosureByGrouping] = useState<VisitDisclosureByGrouping>({});
@@ -305,7 +306,7 @@ export function FootprintView({
   }
 
   function openVisitDetail(recordId: string) {
-    if (footprintTab === "visits") {
+    if (footprintTab === "visits" || footprintTab === "review") {
       savedVisitScrollTopRef.current = getScrollContainer()?.scrollTop ?? window.scrollY;
       shouldRestoreVisitScrollRef.current = true;
     } else {
@@ -320,7 +321,7 @@ export function FootprintView({
       if (scroller) scroller.scrollTop = 0;
       return;
     }
-    if (shouldRestoreVisitScrollRef.current && footprintTab === "visits") {
+    if (shouldRestoreVisitScrollRef.current) {
       shouldRestoreVisitScrollRef.current = false;
       const targetTop = savedVisitScrollTopRef.current;
       if (scroller) scroller.scrollTop = targetTop;
@@ -658,7 +659,7 @@ export function FootprintView({
       <div className="footprint-head">
         <div>
           <h1>足迹</h1>
-          <p>在地图上选个地点，记下那天的照片和感受。</p>
+          {footprintTab !== "review" && <p>在地图上选个地点，记下那天的照片和感受。</p>}
         </div>
       </div>
 
@@ -681,7 +682,15 @@ export function FootprintView({
           onRecordVisit={recordPlace}
         />
       ) : footprintTab === "review" ? (
-        <FootprintReview local={useLocalVisits} mediaAssets={serverMediaAssets} entries={visitEntries} places={visitAreas} onOpenVisit={setSelectedVisitId} />
+        <FootprintReview
+          local={useLocalVisits}
+          mediaAssets={serverMediaAssets}
+          entries={visitEntries}
+          places={visitAreas}
+          selectedDay={reviewDay}
+          onSelectDay={setReviewDay}
+          onOpenVisit={openVisitDetail}
+        />
       ) : footprintTab === "visits" ? (
         <div className="footprint-visit-panel" role="tabpanel" aria-label="到访回看">
           <FootprintVisitList

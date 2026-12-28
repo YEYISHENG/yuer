@@ -299,6 +299,20 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
     const key = month.toISOString().slice(0, 7);
     return { key, label: monthFormat.format(month), count: counts.get(key) ?? 0 };
   });
+  // 将本地日历日期放到 UTC 刻度上计算周界，避免跨夏令时或 UTC 午夜时错位。
+  const day = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  const todayKey = day.toISOString().slice(0, 10);
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+  const weekDates = Array.from({ length: 7 }, (_, index) =>
+    new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + index))
+  );
+  const weekKeys = new Set(weekDates.map(date => date.toISOString().slice(0, 10)));
+  const weeklyGroups = reviewFootprintVisits(entries.filter(({ visit }) => weekKeys.has(visit.visitedOn)), places, "day", "recent").groups;
+  const weeklyEntries = new Map(weeklyGroups.map(group => [group.key, group.entries]));
+  const week = weekDates.map(date => {
+    const key = date.toISOString().slice(0, 10);
+    return { key, date, entries: weeklyEntries.get(key) ?? [], isToday: key === todayKey, isFuture: key > todayKey };
+  });
   const topGroups = (grouping: "region" | "category") => reviewFootprintVisits(entries, places, grouping, "recent")
     .groups.filter(({ key }) => key !== UNSPECIFIED_VISIT_REGION && key !== "未分类")
     .sort((left, right) => right.entries.length - left.entries.length || left.label.localeCompare(right.label, "zh-CN"))
@@ -315,7 +329,7 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
   }).slice(0, 5);
 
   return {
-    ...totals, months, regions: topGroups("region"), categories: topGroups("category"), bestRated,
+    ...totals, week, months, regions: topGroups("region"), categories: topGroups("category"), bestRated,
     averagePrice: prices.length ? prices.reduce((total, price) => total + price, 0) / prices.length : undefined
   };
 }

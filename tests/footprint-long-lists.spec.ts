@@ -494,3 +494,53 @@ test("同城混杂历史地址归一化合并，查看全部区域筛选保持�
   await expect(modal).toContainText("五道口咖啡");
   await expect(modal).toContainText("学院路面馆");
 });
+
+test.describe("足迹回顾", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("本周到访以到访日统计，点有记录的一天可打开到访详情", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-27T02:30:00Z"));
+    const seed = buildLongListSeed();
+    const backfilled = seed.records.find(record => record.id === "v-12-07")!;
+    backfilled.createdAt = "2026-12-26T20:00:00Z";
+    await page.addInitScript(data => {
+      localStorage.setItem("shared-memory-space:v1", JSON.stringify(data));
+    }, seed);
+
+    await page.goto("/");
+    await openPrototypeTab(page, "足迹");
+    await page.getByRole("tab", { name: "回顾", exact: true }).click();
+
+    const week = page.getByRole("region", { name: "本周到访" });
+    await expect(week).toContainText("12月21日–12月27日");
+    await expect(week).toContainText("2 次");
+    await expect(week.getByRole("button", { name: "12月26日，今天，1 次到访" })).toBeVisible();
+    const thursday = week.getByRole("button", { name: "12月24日，1 次到访" });
+    await thursday.click();
+    await expect(thursday).toHaveAttribute("aria-expanded", "true");
+    await expect(week.getByRole("button", { name: /北山街咖啡馆/ })).toHaveCount(0);
+
+    const bookshop = week.getByRole("button", { name: /运河旧书店/ });
+    await expect(bookshop).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("足迹回顾-选中周四.png"), scale: "css" });
+    await bookshop.click();
+    await expect(page.getByRole("heading", { name: "运河旧书店", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "返回回顾" }).click();
+    await expect(thursday).toHaveAttribute("aria-expanded", "true");
+    await expect(bookshop).toBeVisible();
+
+    await page.evaluate(() => { document.documentElement.dataset.theme = "night"; });
+    await page.screenshot({ path: test.info().outputPath("足迹回顾-夜间.png"), scale: "css" });
+    await page.setViewportSize({ width: 320, height: 760 });
+    const months = page.getByRole("region", { name: "最近十二个月到访" });
+    await expect(months.getByRole("listitem")).toHaveCount(12);
+    expect(await months.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    const monthLabels = months.locator(".footprint-review-period");
+    const gaps = await monthLabels.evaluateAll(labels => {
+      const bounds = labels.map(label => label.getBoundingClientRect());
+      return bounds.slice(1).map((bound, index) => bound.left - bounds[index].right);
+    });
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath("足迹回顾-窄屏.png"), scale: "css" });
+  });
+});

@@ -117,7 +117,7 @@ describe("todayInspirationProvider", () => {
 
     assert.equal(result.provider.engine, "aiFallback");
     assert.equal(result.provider.status, "fallback");
-    assert.match(result.provider.message, /本地规则/);
+    assert.match(result.provider.message, /内置周末建议/);
     assert.equal(result.seeds.length, fallbackSeeds.length);
     assert.equal(result.seeds.every((seed) => seed.source === "localRule"), true);
   });

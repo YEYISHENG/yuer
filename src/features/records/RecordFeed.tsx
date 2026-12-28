@@ -71,7 +71,7 @@ export function FeedSection({
       id: record.id,
       recordKey: `v2:${record.id}`,
       authorId: record.authorId,
-      authorLabel: v2MemberNames.get(record.authorId) ?? "V2 成员",
+      authorLabel: v2MemberNames.get(record.authorId) ?? "成员",
       authorSide: memberSides.get(record.authorId) ?? "invitee",
       content: describeSharedRecord(record),
       createdAt: record.createdAt,
@@ -191,10 +191,7 @@ export function RecordDetailView({
 
       <article className={`record-detail-card ${record.authorSide}-record-card ${record.source === "v2" ? "v2-record-card" : ""}`}>
         <div className="record-meta">
-          <span>
-            {record.authorLabel}
-            {record.source === "v2" ? <em className="record-source-pill">V2 账号会话</em> : null}
-          </span>
+          <span>{record.authorLabel}</span>
           {record.visit ? <time dateTime={record.visit.visitedOn}>到访 {record.visit.visitedOn}</time> :
             <time>{new Date(record.createdAt).toLocaleString("zh-CN", { hour12: false })}</time>}
         </div>

@@ -1292,7 +1292,7 @@ describe("partner space v2 api", () => {
       new Date(ownerView.body.content.weeklyOrganizationSchedule.nextRunAfter).getTime() >
         new Date(job.body.job.completedAt).getTime()
     );
-    assert.ok(ownerView.body.content.weeklyOrganizationSchedule.note.includes("手动运行"));
+    assert.ok(ownerView.body.content.weeklyOrganizationSchedule.note.includes("主动触发"));
 
     const duplicateJob = await post<{
       job: { generatedSuggestionIds: string[] };
@@ -1516,7 +1516,7 @@ describe("partner space v2 api", () => {
       assert.equal(job.status, 201);
       assert.equal(job.body.job.engine, "ruleFallback");
       assert.equal(job.body.job.failureCode, "MISSING_API_KEY");
-      assert.ok(job.body.job.failureMessage?.includes("本地规则"));
+      assert.ok(job.body.job.failureMessage?.includes("内置整理"));
       assert.ok(job.body.suggestions.length > 0);
     } finally {
       if (oldApiKey === undefined) {
@@ -1627,7 +1627,7 @@ describe("partner space v2 api", () => {
     assert.equal(generated.body.inspirations.every((inspiration) => inspiration.source === "localRule"), true);
     assert.equal(generated.body.provider.engine, "localRule");
     assert.equal(generated.body.provider.status, "fallback");
-    assert.match(generated.body.provider.message, /本地规则/);
+    assert.match(generated.body.provider.message, /内置周末建议/);
     assert.equal(generated.body.inputScope.sharedMemories, 1);
     assert.equal(generated.body.inputScope.sharedRecords, 0);
     assert.equal(generated.body.inputScope.acceptedProposals, 0);
@@ -1824,7 +1824,7 @@ describe("partner space v2 api", () => {
     const generatedText = JSON.stringify(generated.body.inspirations);
     assert.match(generatedText, /共享记录/);
     assert.match(generatedText, /湖边散步支线/);
-    assert.match(generatedText, /来自双方可见的游戏化提案/);
+    assert.match(generatedText, /来自双方可见的共同提案/);
   });
 
   it("V3 今日灵感会参考共享足迹区域但不读取私密足迹", async () => {

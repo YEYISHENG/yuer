@@ -64,7 +64,7 @@ export function TodayInspirationControls({
       try {
         await onRevokeLocation?.();
       } catch {
-        setLocationMessage("已停止本机定位。服务端的临时位置会自动过期。");
+        setLocationMessage("已停止本机定位。云端保存的临时位置会自动过期。");
       }
     }
   }

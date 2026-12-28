@@ -107,7 +107,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
       {settings ? (
         <>
           {!settings.profiles.length ? (
-            <p>还没有配置模型。基础记录可正常使用，灵感和周回顾使用本地规则。</p>
+            <p>还没有配置模型。基础记录可正常使用，灵感和周回顾使用内置建议。</p>
           ) : null}
           {settings.profiles.map(profile => {
             const active = profile.id === settings.defaultId;

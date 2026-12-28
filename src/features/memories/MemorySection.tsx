@@ -19,6 +19,7 @@ import {
 } from "../../services/partnerSpaceClient";
 import {
   actorLabels,
+  filterVisibleTags,
   formatMemoryTime,
   formatScheduleTime,
   mediaKindLabels,
@@ -282,7 +283,7 @@ export function MemorySection({
   }
 
   function getV2MemoryListMeta(memory: V2MemoryCard) {
-    const ownerName = v2MemberNames.get(memory.ownerId) ?? "V2 成员";
+    const ownerName = v2MemberNames.get(memory.ownerId) ?? "成员";
     if (memory.deleteRequestedBy) {
       const requesterName = v2MemberNames.get(memory.deleteRequestedBy) ?? "成员";
       return `待删除确认 · ${requesterName} 发起`;
@@ -477,7 +478,7 @@ export function MemorySection({
                   ) : null}
 
                   {v2ActiveMember ? (
-                    <div className="v2-main-suggestion-panel" aria-label="主体验 V2 账号整理建议">
+                    <div className="v2-main-suggestion-panel" aria-label="账号整理建议">
                       <div className="suggestion-group-heading">
                         <div>
                           <p className="card-kicker">{v2ActiveMember.displayName}的周回顾</p>
@@ -485,7 +486,7 @@ export function MemorySection({
                         </div>
                         <span>{v2Suggestions.length} 条待处理</span>
                       </div>
-                      <div className="v2-weekly-job main-v2-weekly-job" aria-label="主体验 V2 每周整理">
+                      <div className="v2-weekly-job main-v2-weekly-job" aria-label="每周整理">
                         <div>
                           <strong>本周整理</strong>
                           <p>默认只整理共享记录和共享卡片；勾选私密卡片时，只授权本次整理。</p>
@@ -496,14 +497,14 @@ export function MemorySection({
                             </small>
                           ) : null}
                           {v2WeeklyOrganizationSchedule ? (
-                            <small className="v2-schedule-note" aria-label="主体验 V2 每周整理节奏">
+                            <small className="v2-schedule-note" aria-label="每周整理节奏">
                               下次建议整理时间 {formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
                               {v2WeeklyOrganizationSchedule.canRunNow ? " · 可手动运行" : " · 安静等待"}
                             </small>
                           ) : null}
                           <AiAvailabilityHint apiHealth={apiHealth} apiHealthError={apiHealthError} />
                           {v2PrivateMemories.length ? (
-                            <div className="v2-private-authorization compact" aria-label="主体验 V2 一次性私密整理授权">
+                            <div className="v2-private-authorization compact" aria-label="一次性私密整理授权">
                               <span>可选授权</span>
                               {v2PrivateMemories.map((memory) => (
                                 <label key={memory.id}>
@@ -533,7 +534,7 @@ export function MemorySection({
                       {v2Suggestions.length ? (
                         <div className="suggestion-list">
                           {v2Suggestions.map((suggestion) => (
-                            <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`V2 整理建议：${suggestion.title}`}>
+                            <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`整理建议：${suggestion.title}`}>
                               <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
                               <input
                                 defaultValue={suggestion.title}
@@ -543,7 +544,7 @@ export function MemorySection({
                                     onUpdateV2Suggestion(suggestion, "title", nextValue);
                                   }
                                 }}
-                                aria-label="主体验 V2 待处理建议标题"
+                                aria-label="待处理建议标题"
                                 disabled={v2SuggestionBusy}
                               />
                               <textarea
@@ -554,17 +555,17 @@ export function MemorySection({
                                     onUpdateV2Suggestion(suggestion, "content", nextValue);
                                   }
                                 }}
-                                aria-label="主体验 V2 待处理建议内容"
+                                aria-label="待处理建议内容"
                                 disabled={v2SuggestionBusy}
                               />
                               <SheetCategoryPicker
-                                label="主体验 V2 待处理建议归类"
+                                label="待处理建议归类"
                                 value={suggestion.sheetId ?? ""}
                                 onChange={(value) => onUpdateV2Suggestion(suggestion, "sheetId", value)}
                                 disabled={v2SuggestionBusy}
                               />
                               <div className="tag-row">
-                                {suggestion.tags.map((tag) => (
+                                {filterVisibleTags(suggestion.tags).map((tag) => (
                                   <span key={tag}>{tag}</span>
                                 ))}
                               </div>
@@ -586,7 +587,7 @@ export function MemorySection({
                           ))}
                         </div>
                       ) : null}
-                      <div className="ignored-suggestion-pocket" aria-label="主体验 V2 已忽略建议弱入口">
+                      <div className="ignored-suggestion-pocket" aria-label="已忽略建议">
                         <button
                           className="ghost-button"
                           type="button"
@@ -607,7 +608,7 @@ export function MemorySection({
                                 <article
                                   className="suggestion-card ignored-suggestion-card"
                                   key={suggestion.id}
-                                  aria-label={`V2 已忽略建议：${suggestion.title}`}
+                                  aria-label={`已忽略建议：${suggestion.title}`}
                                 >
                                   <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
                                   <strong>{suggestion.title}</strong>
@@ -706,7 +707,9 @@ export function MemorySection({
             <>
               <div className="modal-heading">
                 <div>
-                  <p className="eyebrow">{hasV2MemoryContext ? "V2 账号会话" : `${actorLabels[activeActor]}的记忆库`}</p>
+                  <p className="eyebrow">
+                    {hasV2MemoryContext ? `${v2ActiveMember?.displayName ?? "我"}的记忆库` : `${actorLabels[activeActor]}的记忆库`}
+                  </p>
                   <h2>新建卡片</h2>
                 </div>
                 <button className="icon-button" type="button" onClick={closeModal} aria-label="关闭新建卡片">
@@ -714,8 +717,8 @@ export function MemorySection({
                 </button>
               </div>
               {hasV2MemoryContext ? (
-                <div className="memory-form v2-memory-form modal-memory-form" aria-label="新建 V2 记忆卡片">
-                  <div className="kind-selector" aria-label="V2 卡片可见性">
+                <div className="memory-form v2-memory-form modal-memory-form" aria-label="新建记忆卡片">
+                  <div className="kind-selector" aria-label="卡片可见性">
                     {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
                       <button
                         className={v2MemoryVisibility === visibility ? "active" : ""}
@@ -731,16 +734,16 @@ export function MemorySection({
                     value={v2MemoryTitle}
                     onChange={(event) => onV2MemoryTitleChange(event.target.value)}
                     placeholder="比如：TA 的咖啡偏好"
-                    aria-label="新建 V2 卡片标题"
+                    aria-label="新卡片标题"
                   />
                   <textarea
                     value={v2MemoryContent}
                     onChange={(event) => onV2MemoryContentChange(event.target.value)}
                     placeholder="写下这张卡片想保存的内容。"
-                    aria-label="新建 V2 卡片内容"
+                    aria-label="新卡片内容"
                   />
                   <SheetCategoryPicker
-                    label="新建 V2 卡片归类"
+                    label="新卡片归类"
                     value={v2MemorySheetId}
                     onChange={onV2MemorySheetChange}
                     disabled={v2MemoryBusy}
@@ -752,7 +755,7 @@ export function MemorySection({
                     disabled={v2MemoryBusy || !v2MemoryTitle.trim() || !v2MemoryContent.trim()}
                   >
                     <Archive size={17} />
-                    {v2MemoryBusy ? "保存中" : "保存 V2 卡片"}
+                    {v2MemoryBusy ? "保存中" : "保存卡片"}
                   </button>
                 </div>
               ) : (
@@ -819,7 +822,7 @@ export function MemorySection({
                 <div className="shared-card-notice v2-shared-card-notice" role="status">
                   <span>
                     {v2MemberNames.get(activeV2SharedNotice.createdBy) ?? "TA"}{" "}
-                    {formatMemoryTime(activeV2SharedNotice.createdAt)}保存了 V2 共享卡片
+                    {formatMemoryTime(activeV2SharedNotice.createdAt)}保存了共享卡片
                     {activeV2NoticeMemory ? `「${activeV2NoticeMemory.title}」` : ""}
                   </span>
                   <button type="button" onClick={() => onDismissV2SharedCardNotice(activeV2SharedNotice.id)}>
@@ -828,7 +831,7 @@ export function MemorySection({
                   </button>
                 </div>
               ) : null}
-              {renderV2MemoryGroup("共享卡片", v2SharedMemories, "共享卡片会在双方账号会话中出现。")}
+              {renderV2MemoryGroup("共享卡片", v2SharedMemories, "共享卡片会同时出现在你们两人的空间里。")}
             </>
           ) : (
             <>
@@ -852,7 +855,7 @@ export function MemorySection({
         </div>
 
         {selectedV2Memory ? (
-          <article className="memory-editor v2-memory-viewer" aria-label="V2 记忆卡片详情">
+          <article className="memory-editor v2-memory-viewer" aria-label="记忆卡片详情">
             <button className="memory-detail-back ghost-button" type="button" onClick={() => setMobileDetailId(null)}><ArrowLeft size={15} />返回卡片列表</button>
             <div className="v2-memory-viewer-head">
               <span className={selectedV2Memory.visibility === "private" ? "private-tag" : "shared-tag"}>
@@ -864,15 +867,15 @@ export function MemorySection({
                 <input
                   value={editingV2MemoryTitle}
                   onChange={(event) => onEditV2MemoryTitleChange(event.target.value)}
-                  aria-label="V2 记忆卡片标题"
+                  aria-label="记忆卡片标题"
                 />
                 <textarea
                   value={editingV2MemoryContent}
                   onChange={(event) => onEditV2MemoryContentChange(event.target.value)}
-                  aria-label="V2 记忆卡片内容"
+                  aria-label="记忆卡片内容"
                 />
                 <SheetCategoryPicker
-                  label="V2 记忆卡片归类"
+                  label="记忆卡片归类"
                   value={editingV2MemorySheetId}
                   onChange={onEditV2MemorySheetChange}
                   disabled={v2MemoryBusy}
@@ -885,14 +888,14 @@ export function MemorySection({
               </>
             )}
             <div className="tag-row">
-              <span>{v2MemberNames.get(selectedV2Memory.ownerId) ?? "V2 成员"} 保存</span>
+              <span>{v2MemberNames.get(selectedV2Memory.ownerId) ?? "成员"} 保存</span>
               {selectedV2Memory.sheetId ? <span>{sheetLabels[selectedV2Memory.sheetId]}</span> : null}
-              {selectedV2Memory.tags.map((tag) => (
+              {filterVisibleTags(selectedV2Memory.tags).map((tag) => (
                 <span key={tag}>{tag}</span>
               ))}
             </div>
             {selectedV2Memory.mediaAssetIds.length ? (
-              <div className="v2-memory-media-list" aria-label="V2 记忆卡片素材">
+              <div className="v2-memory-media-list" aria-label="记忆卡片素材">
                 {selectedV2Memory.mediaAssetIds
                   .map((mediaAssetId) => v2MediaById.get(mediaAssetId))
                   .filter((mediaAsset): mediaAsset is V2MediaAsset => Boolean(mediaAsset))
@@ -1028,7 +1031,7 @@ export function MemorySection({
                   保存
                 </span>
               ) : null}
-              {selectedMemory.tags.map((tag) => (
+              {filterVisibleTags(selectedMemory.tags).map((tag) => (
                 <span key={tag}>{tag}</span>
               ))}
             </div>
@@ -1078,23 +1081,23 @@ function AiAvailabilityHint({
 }) {
   if (apiHealth?.aiConfigured) {
     return (
-      <small className="v2-ai-availability" aria-label="V2 AI 可用性">
-        本周使用 {apiHealth.model}，模型不可用时使用本地规则。
+      <small className="v2-ai-availability" aria-label="AI 可用性">
+        本周使用 {apiHealth.model}，模型不可用时自动使用内置整理。
       </small>
     );
   }
 
   if (apiHealth) {
     return (
-      <small className="v2-ai-availability" aria-label="V2 AI 可用性">
-        尚未配置模型，本周整理将使用本地规则。
+      <small className="v2-ai-availability" aria-label="AI 可用性">
+        尚未配置模型，本周将使用内置整理。
       </small>
     );
   }
 
   return (
-    <small className="v2-ai-availability" aria-label="V2 AI 可用性">
-      AI 状态：{apiHealthError ? "暂时无法确认，本地 API 不可用时整理也无法运行。" : "正在确认配置。"}
+    <small className="v2-ai-availability" aria-label="AI 可用性">
+      AI 状态：{apiHealthError ? "暂时无法确认，请稍后再试。" : "正在确认配置。"}
     </small>
   );
 }

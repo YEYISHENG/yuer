@@ -43,11 +43,11 @@ async function createMainProposal(
 async function joinTwoPersonSpace(owner: Page, browser: Browser, name: string) {
   await owner.goto("/");
   await openAppTab(owner, "设置");
-  await owner.getByLabel("V2 我的称呼").fill("阿叶");
-  await owner.getByLabel("V2 空间名称").fill(name);
+  await owner.getByLabel("我的称呼").fill("阿叶");
+  await owner.getByLabel("空间名称").fill(name);
   await owner.getByRole("button", { name: "创建双人空间" }).click();
   await owner.getByRole("button", { name: "生成邀请" }).click();
-  const invitation = owner.getByLabel("V2 邀请码展示").locator("strong");
+  const invitation = owner.getByLabel("邀请码展示").locator("strong");
   await expect(invitation).not.toBeEmpty();
 
   const partnerContext = await browser.newContext({
@@ -57,12 +57,12 @@ async function joinTwoPersonSpace(owner: Page, browser: Browser, name: string) {
   const partner = await partnerContext.newPage();
   await partner.goto("/");
   await openAppTab(partner, "设置");
-  await partner.getByLabel("V2 我的称呼").fill("小林");
+  await partner.getByLabel("我的称呼").fill("小林");
   await partner.getByLabel("邀请码输入").fill(await invitation.innerText());
   await partner.getByRole("button", { name: "用邀请码加入" }).click();
-  await expect(partner.getByLabel("V2 真实双人入口")).toContainText(name);
+  await expect(partner.getByLabel("双人空间")).toContainText(name);
   await owner.getByRole("button", { name: "刷新空间" }).click();
-  await expect(owner.getByLabel("V2 真实双人入口")).toContainText("2/2 位成员已在场");
+  await expect(owner.getByLabel("双人空间")).toContainText("2/2 位成员已在场");
   return partner;
 }
 
@@ -74,20 +74,20 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
 
   await openAppTab(page, "记忆");
   await page.getByRole("button", { name: "新建卡片" }).click();
-  await page.getByLabel("新建 V2 卡片标题").fill("阿叶的私密卡片");
-  await page.getByLabel("新建 V2 卡片内容").fill("只属于阿叶");
-  await page.getByRole("button", { name: "保存 V2 卡片" }).click();
+  await page.getByLabel("新卡片标题").fill("阿叶的私密卡片");
+  await page.getByLabel("新卡片内容").fill("只属于阿叶");
+  await page.getByRole("button", { name: "保存卡片" }).click();
   await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
 
   await openAppTab(partner, "记忆");
   await expect(partner.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
   await openAppTab(partner, "设置");
-  const recoveryCode = await partner.getByLabel("V2 当前恢复码").inputValue();
+  const recoveryCode = await partner.getByLabel("当前恢复码").inputValue();
   partner.once("dialog", (dialog) => dialog.accept());
   await partner.getByRole("button", { name: "退出本设备" }).click();
-  await partner.getByLabel("V2 本地恢复码输入").fill(recoveryCode);
+  await partner.getByLabel("恢复码输入").fill(recoveryCode);
   await partner.getByRole("button", { name: "恢复本设备会话" }).click();
-  await expect(partner.getByLabel("V2 真实双人入口")).toContainText("双人试用空间");
+  await expect(partner.getByLabel("双人空间")).toContainText("双人试用空间");
 
   const download = partner.waitForEvent("download");
   await partner.getByRole("button", { name: "导出我的数据" }).click();
@@ -98,7 +98,7 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   expect(exported.content.memories).toEqual([]);
   await partner.reload();
   await openAppTab(partner, "设置");
-  await expect(partner.getByLabel("V2 真实双人入口")).toContainText("双人试用空间");
+  await expect(partner.getByLabel("双人空间")).toContainText("双人试用空间");
   await openAppTab(partner, "足迹");
   await expect(partner.getByLabel("足迹开发工具")).toHaveCount(0);
   await partner.context().close();
@@ -311,7 +311,7 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await record.scrollIntoViewIfNeeded();
   // 最近共享记录预览列表不展示封面图或冗余附件文字，点进详情后再加载照片
   await expect(record.locator("img")).toHaveCount(0);
-  await expect(record.getByLabel("V2 记录素材")).toHaveCount(0);
+  await expect(record.getByLabel("记录素材")).toHaveCount(0);
   expect(photoRequests.length).toBe(0);
   await record.click();
   const detailImage = partner.locator(".record-detail-card img").first();
@@ -409,7 +409,7 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
 test("从今日灵感接下提案后，两位成员可回看共同足迹", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "共同足迹试用");
   await openAppTab(page, "想法");
-  const inspiration = page.getByLabel("服务端今日灵感候选入口");
+  const inspiration = page.getByLabel("今日灵感候选列表");
   await inspiration.getByRole("button", { name: /今日灵感/ }).click();
   // 保留对无外部服务时已有足迹提案链路的回归覆盖。
   await page.route("**/api/v2/spaces/*/today-inspirations/generate", (route) => route.continue({
@@ -419,14 +419,14 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await inspiration.getByRole("button", { name: "找周末灵感" }).click();
   const candidate = inspiration.locator("article").filter({ hasText: "附近小店" });
   await candidate.getByRole("button", { name: "接下" }).click();
-  const acceptDialog = page.getByRole("dialog", { name: /想法页服务端候选确认/ });
-  const title = await acceptDialog.getByLabel("想法页服务端提案标题").inputValue();
+  const acceptDialog = page.getByRole("dialog", { name: /今日灵感确认/ });
+  const title = await acceptDialog.getByLabel("今日灵感提案标题").inputValue();
   await acceptDialog.getByRole("button", { name: "确认接下" }).click();
   await expect(candidate).toHaveCount(0);
 
   await partner.reload();
   await openAppTab(partner, "想法");
-  await partner.getByLabel(`V2 首页提案：${title}`).click();
+  await partner.getByLabel(`提案：${title}`).click();
   await partner.getByLabel("提案详情弹窗").getByRole("button", { name: "完成", exact: true }).click();
   await openAppTab(partner, "足迹");
   const areas = partner.getByLabel("共同足迹");
@@ -804,41 +804,42 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   const mainMemoryList = page.getByLabel("记忆卡片列表", { exact: true });
   await page.getByRole("button", { name: /新建卡片/ }).click();
   await expect(page.getByLabel("新建卡片弹窗")).toBeVisible();
-  await expect(page.getByLabel("新建 V2 记忆卡片")).toBeVisible();
-  await page.getByLabel("新建 V2 卡片标题").fill("V2 私密卡片待编辑");
-  await page.getByLabel("新建 V2 卡片内容").fill("这张卡片会先编辑，再删除。");
-  await page.getByRole("group", { name: "新建 V2 卡片归类" }).getByText("纪念日", { exact: true }).click();
-  await page.getByRole("button", { name: /保存 V2 卡片/ }).click();
+  await expect(page.getByLabel("新建记忆卡片")).toBeVisible();
+  await page.getByLabel("新卡片标题").fill("私密卡片待编辑");
+  await page.getByLabel("新卡片内容").fill("这张卡片会先编辑，再删除。");
+  await page.getByRole("group", { name: "新卡片归类" }).getByText("纪念日", { exact: true }).click();
+  await page.getByRole("button", { name: /保存卡片/ }).click();
   await expect(page.getByLabel("新建卡片弹窗")).toHaveCount(0);
-  await expect(mainMemoryList).toContainText("V2 私密卡片待编辑");
-  await mainMemoryList.getByRole("button", { name: /V2 私密卡片待编辑/ }).click();
+  await expect(mainMemoryList).toContainText("私密卡片待编辑");
+  await mainMemoryList.getByRole("button", { name: /私密卡片待编辑/ }).click();
 
-  const v2Detail = page.getByLabel("V2 记忆卡片详情");
+  const v2Detail = page.getByLabel("记忆卡片详情");
   await expect(v2Detail).toContainText("私密卡片");
   await v2Detail.getByRole("button", { name: "编辑" }).click();
-  await v2Detail.getByLabel("V2 记忆卡片标题").fill("V2 私密卡片编辑后");
-  await v2Detail.getByLabel("V2 记忆卡片内容").fill("编辑后的私密内容。");
-  const v2Category = v2Detail.getByRole("group", { name: "V2 记忆卡片归类" });
+  await v2Detail.getByLabel("记忆卡片标题").fill("私密卡片编辑后");
+  await v2Detail.getByLabel("记忆卡片内容").fill("编辑后的私密内容。");
+  const v2Category = v2Detail.getByRole("group", { name: "记忆卡片归类" });
   await expect(v2Category.getByRole("radio", { name: "纪念日", exact: true })).toBeChecked();
   await v2Category.getByText("计划", { exact: true }).click();
   await v2Detail.getByRole("button", { name: "保存" }).click();
-  await expect(v2Detail).toContainText("V2 私密卡片编辑后");
+  await expect(v2Detail).toContainText("私密卡片编辑后");
   await expect(v2Detail).toContainText("计划");
 
   page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "删除私密" }).click();
-  await expect(mainMemoryList).not.toContainText("V2 私密卡片编辑后");
+  await expect(mainMemoryList).not.toContainText("私密卡片编辑后");
 
-  if ((await page.getByLabel("V2 卡片可见性").count()) === 0) {
+  if ((await page.getByLabel("卡片可见性").count()) === 0) {
     await page.getByRole("button", { name: /新建卡片/ }).click();
   }
-  await page.getByLabel("V2 卡片可见性").getByRole("button", { name: "共享" }).click();
-  await page.getByLabel("新建 V2 卡片标题").fill("V2 共享卡片待确认删除");
-  await page.getByLabel("新建 V2 卡片内容").fill("共享卡片需要双方都点头才会删除。");
+  await page.getByLabel("卡片可见性").getByRole("button", { name: "共享" }).click();
+  await page.getByLabel("新卡片标题").fill("共享卡片待确认删除");
+  await page.getByLabel("新卡片内容").fill("共享卡片需要双方都点头才会删除。");
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: /保存 V2 卡片/ }).click();
-  await expect(mainMemoryList).toContainText("V2 共享卡片待确认删除");
-  await mainMemoryList.getByRole("button", { name: /V2 共享卡片待确认删除/ }).click();
+  await page.getByRole("button", { name: /保存卡片/ }).click();
+  await expect(mainMemoryList).toContainText("共享卡片待确认删除");
+  await mainMemoryList.getByRole("button", { name: /共享卡片待确认删除/ }).click();
+  await expect(v2Detail).not.toContainText("V2");
 
   page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "请求删除" }).click();
@@ -855,13 +856,13 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   await partner.reload();
   await openAppTab(partner, "记忆");
   const partnerList = partner.getByLabel("记忆卡片列表", { exact: true });
-  const sharedCard = partnerList.getByRole("button", { name: /V2 共享卡片待确认删除/ });
+  const sharedCard = partnerList.getByRole("button", { name: /共享卡片待确认删除/ });
   await sharedCard.click();
-  const partnerDetail = partner.getByLabel("V2 记忆卡片详情");
+  const partnerDetail = partner.getByLabel("记忆卡片详情");
   await expect(partnerDetail.getByRole("button", { name: "同意删除" })).toBeVisible();
   partner.once("dialog", (dialog) => dialog.accept());
   await partnerDetail.getByRole("button", { name: "同意删除" }).click();
-  await expect(partnerList).not.toContainText("V2 共享卡片待确认删除");
+  await expect(partnerList).not.toContainText("共享卡片待确认删除");
   await partner.context().close();
 });
 
@@ -1483,7 +1484,7 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
 test("空间改名与个人导入支持本机照片、重复预览和双方隔离", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "初名");
   try {
-    const panel = page.getByLabel("V2 真实双人入口");
+    const panel = page.getByLabel("双人空间");
     await panel.getByLabel("修改空间名称").click({ timeout: 3000 });
     await panel.getByLabel("新空间名称").fill("春日");
     await panel.getByRole("button", { name: "保存", exact: true }).click();
@@ -1493,7 +1494,7 @@ test("空间改名与个人导入支持本机照片、重复预览和双方隔�
     await panel.getByRole("button", { name: "保存", exact: true }).click();
     await expect(panel).toContainText("小树");
     await partner.getByRole("button", { name: "刷新空间" }).click();
-    await expect(partner.getByLabel("V2 真实双人入口")).toContainText("春日");
+    await expect(partner.getByLabel("双人空间")).toContainText("春日");
     const photo = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const content = {
@@ -1534,9 +1535,9 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
   try {
     await openAppTab(page, "记忆");
     await page.getByRole("button", { name: "新建卡片" }).click();
-    await page.getByLabel("新建 V2 卡片标题").fill("密封书签");
-    await page.getByLabel("新建 V2 卡片内容").fill("只给自己");
-    await page.getByRole("button", { name: "保存 V2 卡片" }).click();
+    await page.getByLabel("新卡片标题").fill("密封书签");
+    await page.getByLabel("新卡片内容").fill("只给自己");
+    await page.getByRole("button", { name: "保存卡片" }).click();
     const cards = page.getByLabel("记忆卡片列表", { exact: true });
     for (const name of ["导出我的数据", "导出含照片的个人备份"]) {
       await expect(cards).toContainText("密封书签");
@@ -1626,7 +1627,7 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
     const dialog = page.getByRole("dialog", { name: "整理建议箱" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("tab", { name: /整理建议箱/ }).click();
-    await expect(dialog.getByLabel("主体验 V2 每周整理", { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel("每周整理", { exact: true })).toBeVisible();
     await dialog.getByRole("tab", { name: "问 AI 回看" }).click();
     await page.route("**/api/ask-ai", route => route.fulfill({ json: {
       answer: "来自共享卡片", suggestion: { title: "一起读书", content: "周末读书", tags: [] }
@@ -1638,7 +1639,7 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
     expect(payload).toContain("shared-sentinel");
     expect(payload).not.toContain("private-sentinel");
     await dialog.getByRole("button", { name: "转为整理建议" }).click();
-    await expect(dialog.getByLabel("V2 整理建议：一起读书")).toBeVisible();
+    await expect(dialog.getByLabel("整理建议：一起读书")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   } finally { await partner.context().close(); }
@@ -1915,4 +1916,34 @@ test("记录首页专注本周整理总结，完整共享记录在想法页分�
   await backButton.click();
   expect(await scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   await expect(oldRecord).toBeInViewport();
+});
+
+test("双人空间五页界面不暴露开发版本号或测试流程文案，并隐藏历史 V2 标签", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "干净文案验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    // 模拟历史云端库中已经写入了「V2 共享」旧标签的卡片
+    const created = await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
+      headers: { Authorization: "Bearer " + token },
+      data: { visibility: "shared", title: "周年纪念日", content: "一起吃蛋糕", sheetId: "anniversaries", tags: ["V2 共享", "纪念"] }
+    });
+    expect(created.ok()).toBeTruthy();
+
+    await page.reload();
+    const banned = /V[123]\s*(?:共享|私密|账号|成员|新增|新确认|可以|TA|最近|卡片|整理|提案|草稿|恢复)|账号会话|服务端|本地 Beta|本地原型|MVP/i;
+    for (const tab of ["记录", "想法", "记忆", "足迹", "设置"] as const) {
+      await openAppTab(page, tab);
+      const visibleText = await page.locator(".phone-frame").innerText();
+      expect(visibleText, `${tab}页不应出现开发痕迹`).not.toMatch(banned);
+    }
+
+    await openAppTab(page, "记忆");
+    await page.getByLabel("记忆卡片列表", { exact: true }).getByRole("button", { name: /周年纪念日/ }).click();
+    const detail = page.getByLabel("记忆卡片详情");
+    await expect(detail).toContainText("纪念");
+    await expect(detail).not.toContainText("V2 共享");
+    await expect(detail).not.toContainText("V2");
+  } finally {
+    await partner.context().close();
+  }
 });

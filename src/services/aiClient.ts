@@ -42,7 +42,7 @@ export async function organizeMemory(content: string, user?: string): Promise<Ca
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new AiClientError(error?.message ?? "整理失败，请检查本地 API 服务和大模型配置。", error?.code);
+    throw new AiClientError(error?.message ?? "整理失败，请稍后重试或检查模型配置。", error?.code);
   }
 
   const payload = (await response.json()) as { candidates: CandidateMemory[] };
@@ -65,7 +65,7 @@ export async function askAi(question: string, context: AiQuestionContextItem[], 
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new AiClientError(error?.message ?? "AI 暂时没有回答，请检查本地 API 服务和大模型配置。", error?.code);
+    throw new AiClientError(error?.message ?? "AI 暂时没有回答，请稍后重试或检查模型配置。", error?.code);
   }
 
   const payload = (await response.json()) as AiAnswer;

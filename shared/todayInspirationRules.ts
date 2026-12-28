@@ -48,9 +48,9 @@ export function buildTodayInspirationSeeds(options: InspirationSharedContext & {
       content: memory
         ? `从共享记忆「${trimText(memory.title, 18)}」出发，挑一个不赶路的下午去附近坐坐，只记录一件舒服的小事。`
         : `在${cityText || "附近"}挑一家没去过的小店${preferenceText}，只负责一起尝一份新东西。`,
-      reason: memory ? "来自双方可见的共享记忆卡片。" : "没有真实外部 API 时使用本地规则生成的低打扰候选。",
+      reason: memory ? "来自双方可见的共享记忆卡片。" : "结合你们的共同空间准备的轻量出门建议。",
       kindHint: "side",
-      tags: ["附近探索", "本地规则"]
+      tags: ["附近探索"]
     },
     {
       title: area ? `${trimText(area.name, 18)}旁边的新地图` : "傍晚散步新地图",
@@ -68,7 +68,7 @@ export function buildTodayInspirationSeeds(options: InspirationSharedContext & {
       content: proposal
         ? `给共同提案「${trimText(proposal.title, 18)}」加一个很小的番外：只做其中最轻的一步，回来后再决定要不要继续。`
         : "把今天的晚饭当成随机事件，挑一个平时会犹豫的口味，只负责尝第一口。",
-      reason: proposal ? "来自双方可见的游戏化提案。" : "没有天气/活动/美食 provider 时使用本地规则回退。",
+      reason: proposal ? "来自双方可见的共同提案。" : "把今天的一餐变成小小的随机惊喜。",
       kindHint: "dlc",
       tags: ["随机事件", "美食"]
     },
@@ -93,21 +93,21 @@ export function buildTodayInspirationSeeds(options: InspirationSharedContext & {
     {
       title: `${cityText}节日活动特典`,
       content: `把今天当成一个小节日，找一个灯光、展览或市集类活动${preferenceText}，只接下最轻的一段。`,
-      reason: "本地规则预留节日和活动 provider 的方向；没有外部 API 时仍保持候选边界。",
+      reason: "适合作为周末短途或节假日轻松安排。",
       kindHint: "dlc",
       tags: ["节日活动", "特典"]
     },
     {
       title: "甜品存档支线",
       content: "挑一家只需要路过就能买到的甜品或饮料店，把共同口味更新进记忆卡片。",
-      reason: "来自 PRD 的美食灵感方向，先用本地规则保持 Demo 可体验。",
+      reason: "顺路就能完成的小甜品约会，轻松好落地。",
       kindHint: "side",
       tags: ["美食", "偏好"]
     },
     {
       title: "民俗小新闻番外",
       content: `查一个${cityTopicText}地名、节气或今日轻新闻里的小故事，散步时只讲 3 分钟。`,
-      reason: "本地规则模拟民俗轶事和当日轻新闻，不做关系判断或任务催办。",
+      reason: "给散步加一点轻松话题，不做催办或打扰。",
       kindHint: "dlc",
       tags: ["民俗", "轻新闻"]
     }

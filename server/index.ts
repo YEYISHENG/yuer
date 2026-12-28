@@ -842,7 +842,7 @@ export function createApp(
         if (!target) {
           engine = "ruleFallback";
           failureCode = "MISSING_API_KEY";
-          failureMessage = "AI 未配置，已用本地规则完成本周整理。";
+          failureMessage = "未配置模型，已使用内置整理完成本周回看。";
         } else {
           try {
             const work = options.work ?? {};
@@ -857,7 +857,7 @@ export function createApp(
             engine = "ruleFallback";
             failureCode = error instanceof ApiError ? error.code : "AI_ORGANIZATION_FAILED";
             failureMessage =
-              error instanceof Error ? `AI 整理暂时不可用，已用本地规则回退：${error.message}` : "AI 整理暂时不可用，已用本地规则回退。";
+              error instanceof Error ? `AI 整理暂时不可用，已切换内置整理：${error.message}` : "AI 整理暂时不可用，已切换内置整理。";
           }
         }
       }

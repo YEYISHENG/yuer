@@ -61,7 +61,7 @@ export function PartnerSpaceSettings({
   }
 
   return (
-    <section className="v2-space-panel" aria-label="V2 真实双人入口">
+    <section className="v2-space-panel" aria-label="双人空间">
       <div className="v2-space-head">
         <div>
           <h1>伴侣空间</h1>
@@ -77,7 +77,7 @@ export function PartnerSpaceSettings({
               value={creatorName}
               onChange={(event) => onCreatorNameChange(event.target.value)}
               placeholder="比如：我"
-              aria-label="V2 我的称呼"
+              aria-label="我的称呼"
             />
           </label>
           <label>
@@ -86,7 +86,7 @@ export function PartnerSpaceSettings({
               value={spaceName}
               onChange={(event) => onSpaceNameChange(event.target.value)}
               placeholder="比如：我们的存档点"
-              aria-label="V2 空间名称"
+              aria-label="空间名称"
             />
           </label>
           <button className="primary-button full-width-button" type="button" onClick={onCreateSpace} disabled={isBusy || !creatorName.trim()}>
@@ -103,14 +103,14 @@ export function PartnerSpaceSettings({
           </button>
           {emailMode ? (
             <button type="button" className="ghost-button" disabled={isBusy} onClick={onLeaveLocalSession}>退出本设备</button>
-          ) : <div className="v2-recovery-box" aria-label="V2 本地会话恢复">
+          ) : <div className="v2-recovery-box" aria-label="恢复登录状态">
             <label>
-              本地恢复码
+              恢复码
               <input
                 value={recoveryToken}
                 onChange={(event) => onRecoveryTokenChange(event.target.value)}
-                placeholder="粘贴这个账号之前保存的恢复码"
-                aria-label="V2 本地恢复码输入"
+                placeholder="粘贴之前保存的恢复码"
+                aria-label="恢复码输入"
               />
             </label>
             <button
@@ -131,13 +131,12 @@ export function PartnerSpaceSettings({
             <strong>{space.name}{editButton("spaceName", space.name)}</strong>
             <span>{space.members.length}/2 位成员已在场</span>
           </div>
-          <div className="v2-member-row" aria-label="V2 成员列表">
+          <div className="v2-member-row" aria-label="空间成员列表">
             {space.members.map((member) => (
               <span key={member.id}>
                 {member.displayName}{member.id === currentMember.id && editButton("displayName", member.displayName)}
                 <small>
                   {member.role === "owner" ? "创建者" : "伴侣"}
-                  {member.accountId ? " · 账号会话" : ""}
                 </small>
               </span>
             ))}
@@ -168,17 +167,17 @@ export function PartnerSpaceSettings({
           </div>
           <p className="v2-local-session-note">{emailMode ? "下次登录这个邮箱即可回到当前空间。" : "退出后可用恢复码回到当前空间。"}</p>
           {localSessionToken ? (
-            <div className="v2-recovery-code" aria-label="V2 本地恢复码">
-              <span>当前视角恢复码</span>
-              <input readOnly value={localSessionToken} aria-label="V2 当前恢复码" />
-              <small>本地 Beta 可用来在退出本设备后恢复这个账号视角，请只在自己的设备上保存。</small>
+            <div className="v2-recovery-code" aria-label="恢复码">
+              <span>当前恢复码</span>
+              <input readOnly value={localSessionToken} aria-label="当前恢复码" />
+              <small>退出这台设备后可用恢复码找回身份，请只在自己的设备上保存。</small>
             </div>
           ) : null}
         </div>
       )}
 
       {invitation || (currentMember?.role === "owner" && inviteCode) ? (
-        <div className="v2-invite-code" aria-label="V2 邀请码展示">
+        <div className="v2-invite-code" aria-label="邀请码展示">
           <span>邀请码</span>
           <strong>{invitation?.code ?? inviteCode}</strong>
           <small>{space?.members.length === 2 || invitation?.status === "accepted" ? "已被使用" : "等待 TA 加入"}</small>

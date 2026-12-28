@@ -14,7 +14,7 @@ export function V2MediaList({
   if (!mediaAssets.length) return null;
 
   return (
-    <div className="v2-media-list" aria-label="V2 已附加素材">
+    <div className="v2-media-list" aria-label="已附加素材">
       {mediaAssets.map((mediaAsset) => (
         <V2MediaLink asset={mediaAsset} key={mediaAsset.id}>
           <span>{mediaKindLabels[mediaAsset.kind]}</span>

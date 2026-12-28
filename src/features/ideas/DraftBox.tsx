@@ -72,19 +72,19 @@ export function DraftBox({
         {v2Drafts.map((draft) => (
           <article className="draft-item v2-draft-item" key={draft.id}>
             <div className="v2-draft-main">
-              <strong>V2 账号草稿 · {v2MemberNames.get(draft.authorId) ?? "当前成员"}</strong>
+              <strong>{v2MemberNames.get(draft.authorId) ?? "我"}的草稿</strong>
               {editingV2DraftId === draft.id ? (
                 <textarea
                   value={editingV2DraftContent}
                   onChange={(event) => onEditV2DraftContentChange?.(event.target.value)}
-                  aria-label="主体验 V2 草稿内容"
+                  aria-label="草稿内容"
                 />
               ) : (
                 <p>{draft.content}</p>
               )}
               <V2MediaList mediaAssetIds={draft.mediaAssetIds} mediaById={v2MediaById} />
               {previewV2DraftId === draft.id ? (
-                <div className="v2-draft-publish-preview" aria-label={`V2 草稿发布前预览：${draft.id}`}>
+                <div className="v2-draft-publish-preview" aria-label={`草稿发布前预览：${draft.id}`}>
                   <span>将发布为双方共享记录</span>
                   <blockquote>{draft.content}</blockquote>
                   {draft.mediaAssetIds.length ? <small>{draft.mediaAssetIds.length} 个素材会随记录共享。</small> : null}

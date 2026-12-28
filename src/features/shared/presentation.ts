@@ -59,6 +59,13 @@ export const mediaKindLabels: Record<V2MediaKind, string> = {
   link: "链接"
 };
 
+const LEGACY_DEV_TAG_PATTERN = /^(?:V[123]\s*(?:私密|共享)|本地规则|演示)$/i;
+
+/** 过滤历史开发阶段写入的内部标签（如「V2 共享」「V2 私密」「本地规则」） */
+export function filterVisibleTags(tags: readonly string[]): string[] {
+  return tags.filter((tag) => !LEGACY_DEV_TAG_PATTERN.test(tag.trim()));
+}
+
 export type RelationshipSide = "inviter" | "invitee";
 
 export type ApiHealth = {

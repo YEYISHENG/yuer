@@ -80,7 +80,7 @@ export function V2MainProposalCard({
         title={proposal.title}
         creatorLabel={creatorName}
         statusLabel={statusLabels[proposal.status]}
-        ariaLabel={`V2 首页提案：${proposal.title}`}
+        ariaLabel={`提案：${proposal.title}`}
         onOpen={onOpen}
       />
     );
@@ -88,7 +88,7 @@ export function V2MainProposalCard({
   return (
     <article
       className={`proposal-card v2-main-proposal-card ${proposal.status} ${isRemoving ? "removing" : ""}`}
-      aria-label={`V2 首页提案：${proposal.title}`}
+      aria-label={`提案：${proposal.title}`}
       role="button"
       tabIndex={0}
       onClick={onOpen}

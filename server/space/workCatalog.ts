@@ -133,9 +133,9 @@ async function searchVideo(query: string, kind: "movie" | "series" | "anime", fe
       biliRequest,
       request("https://api.bgm.tv/v0/search/subjects?limit=8", fetcher, {
         keyword: query, filter: { type: [2], nsfw: false }
-      }).then(r => r.json()).then(data => subjectList.parse(data))
+      }).then(r => r.json()).then(data => subjectList.parse(data)).catch(() => ({ data: [] }))
     ]);
-    return subjects.data.map(item => {
+    if (subjects.data.length) return subjects.data.map(item => {
       const work: CatalogWork = {
         kind, title: item.name_cn || item.name, originalTitle: item.name,
         released: item.date, poster: item.images?.large || item.images?.medium,
@@ -153,7 +153,10 @@ async function searchVideo(query: string, kind: "movie" | "series" | "anime", fe
     request(`https://movie.douban.com/j/subject_suggest?q=${enc(query)}`, fetcher)
       .then(r => r.json()).then(data => movies.parse(data))
   ]);
-  const matches = items.filter(item => kind === "series" ? !!item.episode : !item.episode).slice(0, 6);
+  const matches = items.filter(item => {
+    if (kind === "anime") return !!item.episode && [item.title, item.sub_title].some(title => title && titleKey(title) === titleKey(query));
+    return kind === "series" ? !!item.episode : !item.episode;
+  }).slice(0, 6);
   const credits = await filmCredits(matches.map(item => item.title), fetcher);
   return matches.map(item => {
     const details = credits.get(item.id);
@@ -197,9 +200,44 @@ async function searchMusic(query: string, fetcher: typeof fetch): Promise<Catalo
   return [...tracks, ...collections];
 }
 
+const secondaryItem = z.object({
+  trackName: providerText, collectionName: providerText, artistName: providerText,
+  artworkUrl100: providerText, releaseDate: providerText, primaryGenreName: providerText,
+  genres: z.array(z.string()).optional()
+});
+
+async function secondaryCatalog(query: string, kind: WorkKind, fetcher: typeof fetch): Promise<CatalogWork[]> {
+  const entity = { book: "ebook", movie: "movie", series: "tvSeason", anime: "tvSeason", music: "album" }[kind];
+  const params = new URLSearchParams({ term: query, country: "hk", entity, limit: "10" });
+  const response = await request(`https://itunes.apple.com/search?${params}`, fetcher);
+  const { results } = z.object({ results: z.array(z.unknown()) }).parse(await response.json());
+  return results.flatMap(row => {
+    const parsed = secondaryItem.safeParse(row);
+    if (!parsed.success) return [];
+    const item = parsed.data;
+    const title = item.trackName || item.collectionName;
+    const genres = [item.primaryGenreName, ...(item.genres ?? [])].join(" ");
+    if (!title || (kind === "anime" && !/anime|animation|動畫|动漫/i.test(genres))) return [];
+    return [{ kind, title, creators: item.artistName, released: item.releaseDate?.slice(0, 10),
+      poster: item.artworkUrl100, links: [] }];
+  });
+}
+
 export async function searchWorks(query: string, kind: WorkKind, fetcher: typeof fetch = fetch) {
-  const list = await (kind === "book" ? searchBook(query, fetcher) : kind === "music"
-    ? searchMusic(query, fetcher) : searchVideo(query, kind, fetcher));
+  const primary = kind === "book" ? searchBook(query, fetcher) : kind === "music"
+    ? searchMusic(query, fetcher) : searchVideo(query, kind, fetcher);
+  let list: CatalogWork[];
+  try {
+    list = await primary;
+  } catch {
+    return normalizeWorks(await secondaryCatalog(query, kind, fetcher));
+  }
+  const matches = normalizeWorks(list);
+  if (matches.length) return matches;
+  return normalizeWorks(await secondaryCatalog(query, kind, fetcher).catch(() => []));
+}
+
+function normalizeWorks(list: CatalogWork[]) {
   return list.slice(0, 10).flatMap(work => {
     const result = workSchema.safeParse({ ...work, title: limit(work.title, 160),
       originalTitle: limit(work.originalTitle, 160), creators: limit(work.creators, 180),

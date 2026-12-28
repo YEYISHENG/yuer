@@ -1,5 +1,5 @@
 .memory-section:has(.memory-journal) {
-  margin-top: var(--space-2);
+  margin-top: 0;
 }
 
 .memory-journal {
@@ -450,17 +450,16 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   margin: 0;
   flex-shrink: 0;
   font-family: var(--font-display);
-  font-size: 0.9375rem;
+  font-size: var(--font-section-title);
   font-weight: var(--font-display-weight);
   line-height: 1.35;
   color: var(--ink);
 }
 
-/* V11：压小模块副标题字号（10px），温和不干扰主信息且保持对比度达标 */
 .journal-group-heading small {
   font-weight: 400;
   color: var(--muted);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;

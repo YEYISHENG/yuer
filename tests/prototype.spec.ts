@@ -2111,8 +2111,9 @@ test("底栏拖动缩放与契合震动、无蓝色点击底块及共享记录�
   expect(snapScale).toBeGreaterThan(midScale);
   expect(snapScale).toBeGreaterThan(0.94);
   await expect(ideasTab).toHaveAttribute("aria-current", "page");
-  const vibrationCount = await page.evaluate(() => (window as unknown as { __vibrations: number[] }).__vibrations.length);
-  expect(vibrationCount).toBeGreaterThanOrEqual(1);
+  const vibrations = await page.evaluate(() => (window as unknown as { __vibrations: number[] }).__vibrations);
+  expect(vibrations.length).toBeGreaterThanOrEqual(1);
+  expect(vibrations[0]).toBeGreaterThanOrEqual(20);
 
   await page.mouse.up();
   await expect(pill).toHaveAttribute("data-dragging", "false");

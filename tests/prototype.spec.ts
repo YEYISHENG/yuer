@@ -16,6 +16,20 @@ async function openAppTab(page: import("@playwright/test").Page, name: "记录" 
   await page.getByLabel("空间视图").getByRole("button", { name }).click();
 }
 
+function memoryScope(page: Page, scope: "共享" | "私密") {
+  return page.getByRole("group", { name: "记忆可见范围" }).getByRole("button", { name: scope, exact: true });
+}
+
+async function createShortMemory(page: Page, title: string, content: string, scope: "共享" | "私密") {
+  await page.getByRole("button", { name: "新建记忆" }).click();
+  const form = page.getByRole("dialog", { name: "新建记忆" });
+  await form.getByRole("group", { name: "可见范围" }).getByRole("button", { name: new RegExp(scope) }).click();
+  await form.getByLabel("内容", { exact: true }).fill(content);
+  await form.getByLabel("小标题").fill(title);
+  await form.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(form).toHaveCount(0);
+}
+
 async function openIdeaComposer(page: import("@playwright/test").Page) {
   await openAppTab(page, "想法");
   await page.getByRole("button", { name: "新建想法" }).click();
@@ -73,10 +87,7 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   await expect(page.getByLabel("V2 当前成员视角")).toHaveCount(0);
 
   await openAppTab(page, "记忆");
-  await page.getByRole("button", { name: "新建卡片" }).click();
-  await page.getByLabel("新卡片标题").fill("阿叶的私密卡片");
-  await page.getByLabel("新卡片内容").fill("只属于阿叶");
-  await page.getByRole("button", { name: "保存卡片" }).click();
+  await createShortMemory(page, "阿叶的私密卡片", "只属于阿叶", "私密");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
 
   await openAppTab(partner, "记忆");
@@ -802,41 +813,28 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   const partner = await joinTwoPersonSpace(page, browser, "V2 记忆库空间");
   await openAppTab(page, "记忆");
   const mainMemoryList = page.getByLabel("记忆卡片列表", { exact: true });
-  await page.getByRole("button", { name: /新建卡片/ }).click();
-  await expect(page.getByLabel("新建卡片弹窗")).toBeVisible();
-  await expect(page.getByLabel("新建记忆卡片")).toBeVisible();
-  await page.getByLabel("新卡片标题").fill("私密卡片待编辑");
-  await page.getByLabel("新卡片内容").fill("这张卡片会先编辑，再删除。");
-  await page.getByRole("group", { name: "新卡片归类" }).getByText("纪念日", { exact: true }).click();
-  await page.getByRole("button", { name: /保存卡片/ }).click();
-  await expect(page.getByLabel("新建卡片弹窗")).toHaveCount(0);
-  await expect(mainMemoryList).toContainText("私密卡片待编辑");
+  await createShortMemory(page, "私密卡片待编辑", "这张卡片会先编辑，再删除。", "私密");
   await mainMemoryList.getByRole("button", { name: /私密卡片待编辑/ }).click();
 
-  const v2Detail = page.getByLabel("记忆卡片详情");
-  await expect(v2Detail).toContainText("私密卡片");
+  const v2Detail = page.getByRole("dialog", { name: "记忆卡片详情" });
+  await expect(v2Detail).toContainText("私密");
   await v2Detail.getByRole("button", { name: "编辑" }).click();
-  await v2Detail.getByLabel("记忆卡片标题").fill("私密卡片编辑后");
-  await v2Detail.getByLabel("记忆卡片内容").fill("编辑后的私密内容。");
-  const v2Category = v2Detail.getByRole("group", { name: "记忆卡片归类" });
-  await expect(v2Category.getByRole("radio", { name: "纪念日", exact: true })).toBeChecked();
-  await v2Category.getByText("计划", { exact: true }).click();
-  await v2Detail.getByRole("button", { name: "保存" }).click();
+  await v2Detail.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划" }).click();
+  await v2Detail.getByLabel("标题", { exact: true }).fill("私密卡片编辑后");
+  await v2Detail.getByLabel("备注").fill("编辑后的私密内容。");
+  await v2Detail.getByRole("button", { name: "保存", exact: true }).click();
   await expect(v2Detail).toContainText("私密卡片编辑后");
-  await expect(v2Detail).toContainText("计划");
+  await expect(v2Detail.getByRole("heading", { name: "计划" })).toBeVisible();
+  await v2Detail.getByRole("button", { name: "转为共享" }).click();
+  await expect(v2Detail.getByRole("button", { name: "转为私密" })).toBeVisible();
+  await v2Detail.getByRole("button", { name: "转为私密" }).click();
+  await expect(v2Detail.getByRole("button", { name: "转为共享" })).toBeVisible();
 
   page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "删除私密" }).click();
   await expect(mainMemoryList).not.toContainText("私密卡片编辑后");
 
-  if ((await page.getByLabel("卡片可见性").count()) === 0) {
-    await page.getByRole("button", { name: /新建卡片/ }).click();
-  }
-  await page.getByLabel("卡片可见性").getByRole("button", { name: "共享" }).click();
-  await page.getByLabel("新卡片标题").fill("共享卡片待确认删除");
-  await page.getByLabel("新卡片内容").fill("共享卡片需要双方都点头才会删除。");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: /保存卡片/ }).click();
+  await createShortMemory(page, "共享卡片待确认删除", "共享卡片需要双方都点头才会删除。", "共享");
   await expect(mainMemoryList).toContainText("共享卡片待确认删除");
   await mainMemoryList.getByRole("button", { name: /共享卡片待确认删除/ }).click();
   await expect(v2Detail).not.toContainText("V2");
@@ -844,10 +842,10 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "请求删除" }).click();
   await expect(v2Detail).toContainText("阿叶 已发起删除请求");
-  await expect(mainMemoryList).toContainText("待删除确认");
+  await expect(v2Detail).toContainText("已发起删除请求");
 
   page.once("dialog", (dialog) => dialog.accept());
-  await v2Detail.getByRole("button", { name: "撤回删除" }).click();
+  await v2Detail.getByRole("button", { name: "撤回删除请求" }).click();
   await expect(v2Detail).not.toContainText("已发起删除请求");
 
   page.once("dialog", (dialog) => dialog.accept());
@@ -858,12 +856,75 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   const partnerList = partner.getByLabel("记忆卡片列表", { exact: true });
   const sharedCard = partnerList.getByRole("button", { name: /共享卡片待确认删除/ });
   await sharedCard.click();
-  const partnerDetail = partner.getByLabel("记忆卡片详情");
+  const partnerDetail = partner.getByRole("dialog", { name: "记忆卡片详情" });
   await expect(partnerDetail.getByRole("button", { name: "同意删除" })).toBeVisible();
   partner.once("dialog", (dialog) => dialog.accept());
   await partnerDetail.getByRole("button", { name: "同意删除" }).click();
   await expect(partnerList).not.toContainText("共享卡片待确认删除");
   await partner.context().close();
+});
+
+test("书影音查询后才出现候选并保留书封、链接和双人评论", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "书影音验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    const place = await page.request.post(`/api/v2/spaces/${spaceId}/footprint-areas`, {
+      headers: { Authorization: "Bearer " + token },
+      data: { name: "测试书店", visibility: "shared", confirmShared: true,
+        placeId: "test-bookshop", center: { lat: 39.9, lng: 116.4 } }
+    });
+    expect(place.ok()).toBeTruthy();
+    await page.reload();
+    const reader = "https://weread.qq.com/web/reader/3a832f705d0d1f3a8ec72ff";
+    const cover = "https://cdn.weread.qq.com/weread/cover/68/YueWen_855327/s_YueWen_855327.jpg";
+    let searches = 0;
+    await page.route("**/memories/work-search?**", route => {
+      searches++;
+      return route.fulfill({ json: { works: [{ kind: "book", title: "悉达多", creators: "赫尔曼·黑塞",
+        poster: cover, links: [{ label: "微信读书", url: reader }] }] } });
+    });
+    await page.route("**/memories/work-poster?**", route => route.fulfill({ json: { mimeType: "image/png",
+      dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=" } }));
+    await openAppTab(page, "记忆");
+    await page.getByRole("button", { name: "新建记忆" }).click();
+    const form = page.getByRole("dialog", { name: "新建记忆" });
+    await expect(form.getByRole("button", { name: "偏好" })).toHaveAttribute("aria-pressed", "true");
+    await form.getByRole("button", { name: "书影音" }).click();
+    await form.getByRole("group", { name: "书影音类别" }).getByRole("button", { name: "书籍" }).click();
+    await expect(form.getByLabel("搜索作品")).toHaveValue("");
+    expect(searches).toBe(0);
+    const progress = form.getByRole("spinbutton", { name: /阅读进度/ });
+    await expect(progress).toHaveValue("");
+    await expect(progress).not.toHaveAttribute("required");
+    await expect(form.getByLabel("地点备注")).toHaveCount(0);
+    await expect(form.locator(".journal-sheet-body > label").last()).toContainText("阅读进度");
+    await progress.fill("65");
+    await form.getByLabel("搜索作品").fill("悉达多");
+    await form.getByRole("button", { name: /悉达多.*选择/ }).click();
+    await form.getByLabel("书评与回忆").fill("想再读一遍渡船夫那章。");
+    await expect(form.getByLabel("阅读进度")).toHaveValue("65");
+    await form.getByLabel("关联足迹").selectOption({ label: "测试书店" });
+    await form.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect(searches).toBe(1);
+    await page.getByRole("button", { name: "悉达多", exact: true }).click();
+    const detail = page.getByRole("dialog", { name: "记忆卡片详情" });
+    await expect(detail.getByRole("link", { name: "阅读", exact: true })).toHaveAttribute("href", reader);
+    await expect(detail.getByRole("progressbar", { name: "阅读进度" })).toHaveAttribute("value", "65");
+    await expect(detail.locator(".journal-cover img")).toHaveAttribute("src", /^blob:/);
+    await detail.getByRole("button", { name: "测试书店" }).click();
+    await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-expanded", "true");
+    await partner.reload();
+    await openAppTab(partner, "记忆");
+    await partner.getByRole("button", { name: "悉达多", exact: true }).click();
+    const partnerDetail = partner.getByRole("dialog", { name: "记忆卡片详情" });
+    await expect(partnerDetail).toContainText("想再读一遍渡船夫那章。");
+    await partnerDetail.getByRole("button", { name: "编辑" }).click();
+    await partnerDetail.getByLabel("书评与回忆").fill("周末一起读。");
+    await partnerDetail.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(partnerDetail).toContainText("周末一起读。");
+    await expect(partnerDetail).toContainText("想再读一遍渡船夫那章。");
+  } finally { await partner.context().close(); }
 });
 
 test("放弃提案时详情纸条先撕碎消失，列表再收窄补位", async ({ page, browser }) => {
@@ -1541,10 +1602,7 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
   const partner = await joinTwoPersonSpace(page, browser, "备份恢复");
   try {
     await openAppTab(page, "记忆");
-    await page.getByRole("button", { name: "新建卡片" }).click();
-    await page.getByLabel("新卡片标题").fill("密封书签");
-    await page.getByLabel("新卡片内容").fill("只给自己");
-    await page.getByRole("button", { name: "保存卡片" }).click();
+    await createShortMemory(page, "密封书签", "只给自己", "私密");
     const cards = page.getByLabel("记忆卡片列表", { exact: true });
     for (const name of ["导出我的数据", "导出含照片的个人备份"]) {
       await expect(cards).toContainText("密封书签");
@@ -1553,6 +1611,7 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await page.getByRole("button", { name, exact: true }).click();
       const download = await pending;
       await openAppTab(page, "记忆");
+      await memoryScope(page, "私密").click();
       await cards.getByRole("button", { name: /密封书签/ }).click();
       page.once("dialog", d => d.accept());
       await page.getByRole("button", { name: "删除私密" }).click();
@@ -1565,6 +1624,7 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await tools.getByRole("button", { name: "确认合并" }).click({ timeout: 4000 });
       await expect(tools).toContainText("已合并");
       await openAppTab(page, "记忆");
+      await memoryScope(page, "私密").click();
       await expect(cards).toContainText("密封书签");
     }
     await partner.reload();
@@ -1809,7 +1869,7 @@ test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并�
       await page.evaluate(value => localStorage.setItem("yuer:ui-theme", value), theme);
       await page.reload();
       for (const [tab, selector] of [
-        ["记忆", ".v2-memory-list-item.shared"],
+        ["记忆", ".memory-journal .journal-group"],
         ["想法", ".v2-main-proposal-card"],
         ["记录", ".summary-preference-controls"],
         ["记忆", ".phone-content"],

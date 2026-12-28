@@ -1,3 +1,4 @@
+import type { CatalogWork, MemoryJournal, MemoryReview, WorkKind } from "../../shared/memoryJournal";
 import { apiFetch } from "./emailAuth";
 import type { MemberSettings, ImportSummary, InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
 import type {
@@ -484,6 +485,20 @@ export async function deleteV2Draft(
   });
 }
 
+export async function searchMemoryWorks(spaceId: string, token: string, kind: WorkKind, query: string, signal: AbortSignal) {
+  return requestJson<{ works: CatalogWork[] }>(
+    `/api/v2/spaces/${spaceId}/memories/work-search?${new URLSearchParams({ q: query, kind })}`,
+    { headers: authHeaders(token), signal }
+  );
+}
+
+export async function getMemoryWorkPoster(spaceId: string, token: string, url: string) {
+  return requestJson<{ mimeType: string; dataBase64: string }>(
+    `/api/v2/spaces/${spaceId}/memories/work-poster?${new URLSearchParams({ url })}`,
+    { headers: authHeaders(token) }
+  );
+}
+
 export async function createV2MemoryCard(
   spaceId: string,
   options: {
@@ -492,6 +507,8 @@ export async function createV2MemoryCard(
     content: string;
     tags?: string[];
     sheetId?: V2SheetId;
+    journal?: MemoryJournal;
+    review?: MemoryReview;
     sourceDraftId?: string;
     mediaAssetIds?: string[];
   },
@@ -512,6 +529,10 @@ export async function updateV2MemoryCard(
     title?: string;
     content?: string;
     tags?: string[];
+    visibility?: V2MemoryVisibility;
+    mediaAssetIds?: string[];
+    journal?: MemoryJournal | null;
+    review?: MemoryReview | null;
     sheetId?: V2SheetId | null;
   },
   sessionToken?: string

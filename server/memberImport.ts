@@ -103,12 +103,19 @@ export function mergeMemberData(store: InMemoryPartnerSpaceStore, spaceId: strin
   }
   const records = additions("records", content.records, snapshot.records, r => r.authorId, r => r.mediaAssetIds);
   const recordIds = new Set([...snapshot.records.filter(r => r.spaceId === spaceId), ...records].map(r => r.id));
+  const addedMemories = [];
   for (const row of additions("memories", content.memories, snapshot.memories, r => r.ownerId, r => r.mediaAssetIds)) {
     const shared = row.visibility === "shared";
     if (shared) summary.shared++;
-    snapshot.memories.push({ ...row, deleteRequestedBy: undefined, deleteRequestedAt: undefined,
-      sourceRecordId: recordIds.has(row.sourceRecordId ?? "") ? row.sourceRecordId : undefined,
-      mediaAssetIds: attach(row.mediaAssetIds, "memory", row.id, shared) });
+    const mediaAssetIds = attach(row.mediaAssetIds, "memory", row.id, shared);
+    const posterIndex = row.mediaAssetIds.indexOf(row.journal?.posterId ?? "");
+    const ownReview = row.reviews?.[memberId];
+    const memory = { ...row, deleteRequestedBy: undefined, deleteRequestedAt: undefined,
+      journal: row.journal ? { ...row.journal, posterId: mediaAssetIds[posterIndex] } : undefined,
+      reviews: ownReview ? { [memberId]: ownReview } : undefined,
+      sourceRecordId: recordIds.has(row.sourceRecordId ?? "") ? row.sourceRecordId : undefined, mediaAssetIds };
+    snapshot.memories.push(memory);
+    addedMemories.push(memory);
   }
   for (const row of additions("proposals", content.proposals, snapshot.proposals, r => r.createdBy)) {
     summary.shared++;
@@ -126,6 +133,13 @@ export function mergeMemberData(store: InMemoryPartnerSpaceStore, spaceId: strin
       relatedProposalId: snapshot.proposals.some(p => p.id === row.relatedProposalId && p.spaceId === spaceId) ? row.relatedProposalId : undefined,
       visitNotes: (row.visitNotes ?? []).filter(note => note.memberId === memberId),
       coverMediaAssetId: row.coverMediaAssetId ? attach([row.coverMediaAssetId], "footprint", row.id, shared)[0] : undefined });
+  }
+  for (const memory of addedMemories) {
+    const journal = memory.journal;
+    if (journal?.areaId && !snapshot.footprintAreas.some(area => area.id === journal.areaId && area.spaceId === spaceId
+        && (area.visibility === "shared" || (memory.visibility === "private" && area.creatorId === memberId)))) {
+      delete journal.areaId;
+    }
   }
   for (const row of records) {
     summary.shared++;

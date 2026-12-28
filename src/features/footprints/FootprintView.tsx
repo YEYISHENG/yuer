@@ -95,6 +95,8 @@ export function FootprintView({
   areas,
   showExample,
   serverAreas,
+  focusServerAreaId,
+  onConsumeServerAreaFocus,
   serverProposals,
   serverRecords,
   serverMemories,
@@ -148,6 +150,8 @@ export function FootprintView({
   showExample: boolean;
   areas: FootprintArea[];
   serverAreas: V3FootprintArea[];
+  focusServerAreaId?: string | null;
+  onConsumeServerAreaFocus?: () => void;
   serverProposals: V2GameProposal[];
   serverRecords: V2SharedRecord[];
   serverMemories: V2MemoryCard[];
@@ -558,6 +562,14 @@ export function FootprintView({
     await onUpdateServerVisitNote(area.id, note);
     if (file || removeCover) await onUpdateServerCover(area, removeCover ? null : file);
   }
+
+  useEffect(() => {
+    if (!focusServerAreaId) return;
+    const targetId = `server:${focusServerAreaId}`;
+    if (mapPlaceMarkers.some(marker => marker.id === targetId)) mapView.expand(targetId);
+    else openSavedPlace(targetId);
+    onConsumeServerAreaFocus?.();
+  }, [focusServerAreaId, mapPlaceMarkers, mapView, onConsumeServerAreaFocus]);
 
   function placeLightState(placeId: string) {
     const localArea = areas.find((area) => area.placeId === placeId && area.source !== "proposal");

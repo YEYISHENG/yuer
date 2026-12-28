@@ -14,7 +14,6 @@ import {
   type V2OrganizationJob,
   type V2OrganizationSuggestion,
   type V2SharedCardNotice,
-  type V2SheetId,
   type V2WeeklyOrganizationSchedule,
 } from "../../services/partnerSpaceClient";
 import {
@@ -22,7 +21,6 @@ import {
   filterVisibleTags,
   formatMemoryTime,
   formatScheduleTime,
-  mediaKindLabels,
   suggestionSourceLabels,
   type AiQuestionContextSummary,
   type ApiHealth,
@@ -38,11 +36,8 @@ import {
   Check,
   ClipboardList,
   Eye,
-  Link,
-  PenLine,
   Plus,
   RotateCcw,
-  Save,
   Search,
   Sparkles,
   Swords,
@@ -51,27 +46,20 @@ import {
 } from "lucide-react";
 import { AppModal } from "../../components/AppModal";
 import { OnboardingExample } from "../../components/OnboardingExample";
-import { MediaCover, MediaNearViewport, V2MediaLink } from "../shared/SpaceMedia";
+import { MemoryJournal, type JournalWorkspace } from "./MemoryJournal";
 
 export function MemorySection({
   showExample,
   memories,
   selectedMemory,
   v2Memories,
-  selectedV2Memory,
+  selectedV2MemoryId,
+  journalWorkspace,
   v2Members,
   v2MediaAssets,
   v2SharedCardNotices,
   v2ActiveMember,
   v2ContentStatus,
-  editingV2MemoryId,
-  editingV2MemoryTitle,
-  editingV2MemoryContent,
-  editingV2MemorySheetId,
-  v2MemoryTitle,
-  v2MemoryContent,
-  v2MemoryVisibility,
-  v2MemorySheetId,
   v2Suggestions,
   v2IgnoredSuggestions,
   v2IgnoredSuggestionsOpen,
@@ -102,11 +90,6 @@ export function MemorySection({
   onFormContentChange,
   onFormSheetChange,
   onCreateMemory,
-  onV2MemoryTitleChange,
-  onV2MemoryContentChange,
-  onV2MemoryVisibilityChange,
-  onV2MemorySheetChange,
-  onCreateV2Memory,
   onGenerateWeeklySuggestions,
   onAiQuestionChange,
   onAskAi,
@@ -126,12 +109,6 @@ export function MemorySection({
   onSelectV2Memory,
   onUpdateMemory,
   onDeleteMemory,
-  onStartEditV2Memory,
-  onCancelEditV2Memory,
-  onEditV2MemoryTitleChange,
-  onEditV2MemoryContentChange,
-  onEditV2MemorySheetChange,
-  onSaveV2MemoryEdit,
   onDeleteV2PrivateMemory,
   onUpdateV2SharedMemoryDeleteRequest,
   onDismissV2SharedCardNotice,
@@ -142,20 +119,13 @@ export function MemorySection({
   memories: MemoryCard[];
   selectedMemory: MemoryCard | null;
   v2Memories: V2MemoryCard[];
-  selectedV2Memory: V2MemoryCard | null;
+  selectedV2MemoryId: string | null;
+  journalWorkspace?: JournalWorkspace;
   v2Members: V2Member[];
   v2MediaAssets: V2MediaAsset[];
   v2SharedCardNotices: V2SharedCardNotice[];
   v2ActiveMember: V2Member | null;
   v2ContentStatus: V2ContentStatus;
-  editingV2MemoryId: string | null;
-  editingV2MemoryTitle: string;
-  editingV2MemoryContent: string;
-  editingV2MemorySheetId: V2SheetId | "";
-  v2MemoryTitle: string;
-  v2MemoryContent: string;
-  v2MemoryVisibility: V2MemoryVisibility;
-  v2MemorySheetId: SheetId | "";
   v2Suggestions: V2OrganizationSuggestion[];
   v2IgnoredSuggestions: V2OrganizationSuggestion[];
   v2IgnoredSuggestionsOpen: boolean;
@@ -186,11 +156,6 @@ export function MemorySection({
   onFormContentChange: (content: string) => void;
   onFormSheetChange: (sheetId: SheetId | "") => void;
   onCreateMemory: () => void;
-  onV2MemoryTitleChange: (title: string) => void;
-  onV2MemoryContentChange: (content: string) => void;
-  onV2MemoryVisibilityChange: (visibility: V2MemoryVisibility) => void;
-  onV2MemorySheetChange: (sheetId: SheetId | "") => void;
-  onCreateV2Memory: () => void;
   onGenerateWeeklySuggestions: () => void;
   onAiQuestionChange: (question: string) => void;
   onAskAi: () => void;
@@ -211,15 +176,9 @@ export function MemorySection({
   onRestoreV2Suggestion: (suggestionId: string) => void;
   onDismissSharedNotice: (memoryId: string) => void;
   onSelectMemory: (memoryId: string) => void;
-  onSelectV2Memory: (memoryId: string) => void;
+  onSelectV2Memory: (memoryId: string | null) => void;
   onUpdateMemory: (memoryId: string, field: "title" | "content" | "sheetId", value: string) => void;
   onDeleteMemory: (memoryId: string) => void;
-  onStartEditV2Memory: (memory: V2MemoryCard) => void;
-  onCancelEditV2Memory: () => void;
-  onEditV2MemoryTitleChange: (title: string) => void;
-  onEditV2MemoryContentChange: (content: string) => void;
-  onEditV2MemorySheetChange: (sheetId: V2SheetId | "") => void;
-  onSaveV2MemoryEdit: (memory: V2MemoryCard) => void;
   onDeleteV2PrivateMemory: (memory: V2MemoryCard) => void;
   onUpdateV2SharedMemoryDeleteRequest: (
     memory: V2MemoryCard,
@@ -232,20 +191,16 @@ export function MemorySection({
   const privateMemories = memories.filter((memory) => memory.visibility === "private");
   const sharedMemories = memories.filter((memory) => memory.visibility === "shared");
   const v2PrivateMemories = v2Memories.filter((memory) => memory.visibility === "private");
-  const v2SharedMemories = v2Memories.filter((memory) => memory.visibility === "shared");
-  const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
-  const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
   const v2SuggestionBusy = Boolean(v2SuggestionAction);
   const v2MemoryBusy = v2ContentStatus !== "idle";
   const [mobileDetailId, setMobileDetailId] = useState<string | null>(null);
   const [aiOrganizeTab, setAiOrganizeTab] = useState<"ask" | "inbox">("ask");
   const pendingSuggestionCount = v2ActiveMember ? v2Suggestions.length : suggestions.length;
   const [editingLocalMemoryId, setEditingLocalMemoryId] = useState<string | null>(null);
-  const memoryDetailId = selectedV2Memory?.id ?? selectedMemory?.id;
+  const memoryDetailId = selectedMemory?.id;
   const showMobileDetail = mobileDetailId !== null && mobileDetailId === memoryDetailId;
   const isEditingLocalMemory = Boolean(selectedMemory && editingLocalMemoryId === selectedMemory.id);
   const hasV2MemoryContext = Boolean(v2ActiveMember);
-  const isEditingSelectedV2Memory = Boolean(selectedV2Memory && editingV2MemoryId === selectedV2Memory.id);
   const latestV2WeeklyJob = v2OrganizationJobs
     .filter((job) => job.source === "weekly")
     .sort((left, right) => new Date(right.completedAt).getTime() - new Date(left.completedAt).getTime())[0];
@@ -259,9 +214,6 @@ export function MemorySection({
   const activeV2SharedNotice = v2SharedCardNotices
     .slice()
     .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
-  const activeV2NoticeMemory = activeV2SharedNotice
-    ? v2SharedMemories.find((memory) => memory.id === activeV2SharedNotice.memoryCardId)
-    : undefined;
   const deleteRequesterLabel = selectedMemory?.deleteRequestedBy ? actorLabels[selectedMemory.deleteRequestedBy] : "";
   const deleteActionLabel =
     selectedMemory?.visibility === "shared"
@@ -279,18 +231,7 @@ export function MemorySection({
       return `${actorLabels[memory.owner]} ${savedTime ? `${savedTime}保存` : "保存"}`;
     }
     if (memory.sheetId) return sheetLabels[memory.sheetId];
-    return memory.tags.slice(0, 2).join(" / ") || "未标记";
-  }
-
-  function getV2MemoryListMeta(memory: V2MemoryCard) {
-    const ownerName = v2MemberNames.get(memory.ownerId) ?? "成员";
-    if (memory.deleteRequestedBy) {
-      const requesterName = v2MemberNames.get(memory.deleteRequestedBy) ?? "成员";
-      return `待删除确认 · ${requesterName} 发起`;
-    }
-    if (memory.visibility === "private") return `${ownerName}可见`;
-    if (memory.sheetId) return `${sheetLabels[memory.sheetId]} · 共享`;
-    return `${ownerName}保存 · 共享`;
+    return filterVisibleTags(memory.tags).slice(0, 2).join(" / ") || "未标记";
   }
 
   function renderMemoryGroup(title: string, groupMemories: MemoryCard[], emptyText: string) {
@@ -323,68 +264,40 @@ export function MemorySection({
     );
   }
 
-  function renderV2MemoryGroup(title: string, groupMemories: V2MemoryCard[], emptyText: string) {
-    return (
-      <div className="memory-group v2-memory-group">
-        <div className="memory-group-heading">
-          <h3>{title}</h3>
-          <span>{groupMemories.length}</span>
-        </div>
-        {groupMemories.length ? (
-          groupMemories.map((memory) => {
-            const cover = memory.mediaAssetIds.map(id => v2MediaById.get(id)).find(asset => asset?.kind === "image");
-            return (
-              <button
-                className={`memory-list-item ${memory.visibility} v2-memory-list-item ${
-                  selectedV2Memory?.id === memory.id ? "active" : ""
-                }`}
-                key={memory.id}
-                type="button"
-                onClick={() => {
-                  setMobileDetailId(memory.id);
-                  onSelectV2Memory(memory.id);
-                }}
-              >
-                {cover && <MediaNearViewport><MediaCover asset={cover} /></MediaNearViewport>}
-                <span>{memory.title}</span>
-                <small>{getV2MemoryListMeta(memory)}</small>
-                <span className="memory-list-preview">{memory.content}</span>
-              </button>
-            );
-          })
-        ) : (
-          <div className="memory-group-empty">{emptyText}</div>
-        )}
-      </div>
-    );
-  }
+  const organize = (
+    <button
+      className={journalWorkspace ? "ghost-button" : "secondary-button compact-action-btn"}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={suggestionInboxOpen}
+      onClick={onToggleInbox}
+      aria-label="AI 整理"
+    >
+      <Sparkles size={15} />
+      {journalWorkspace ? "整理" : "AI 整理"}
+      {pendingSuggestionCount > 0 ? <span className="pill-badge">{pendingSuggestionCount}</span> : null}
+    </button>
+  );
 
   return (
     <section className="memory-section" aria-label="记忆卡片库">
-      <h1 className="page-heading">记忆</h1>
-      <div className="section-heading section-heading-between">
-        <div>
-          <ClipboardList size={18} />
-          <h1>记忆卡片库</h1>
+      {journalWorkspace && v2ActiveMember ? <MemoryJournal workspace={journalWorkspace}
+        cards={v2Memories} activeMember={v2ActiveMember} members={v2Members} assets={v2MediaAssets}
+        notice={activeV2SharedNotice} selectedId={selectedV2MemoryId} busy={v2MemoryBusy}
+        organize={organize} onSelect={onSelectV2Memory} onDismiss={onDismissV2SharedCardNotice}
+        onSource={onFocusV2SourceRecord} onDeletePrivate={onDeleteV2PrivateMemory}
+        onDeleteShared={onUpdateV2SharedMemoryDeleteRequest} />
+      : <>
+        <h1 className="page-heading">记忆</h1>
+        <div className="section-heading section-heading-between">
+          <div><ClipboardList size={18} /><h2>记忆卡片库</h2></div>
+          <div className="section-actions">{organize}
+            <button className="primary-button compact-action-btn" type="button" onClick={onToggleForm}>
+              {formOpen ? <X size={15} /> : <Plus size={15} />}新建卡片
+            </button>
+          </div>
         </div>
-        <div className="section-actions">
-          <button
-            className="secondary-button compact-action-btn"
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={suggestionInboxOpen}
-            onClick={onToggleInbox}
-          >
-            <Sparkles size={15} />
-            AI 整理
-            {pendingSuggestionCount > 0 ? <span className="pill-badge">{pendingSuggestionCount}</span> : null}
-          </button>
-          <button className="primary-button compact-action-btn" type="button" onClick={onToggleForm}>
-            {formOpen ? <X size={15} /> : <Plus size={15} />}
-            新建卡片
-          </button>
-        </div>
-      </div>
+      </>}
 
       {suggestionInboxOpen ? (
         <AppModal
@@ -701,64 +614,19 @@ export function MemorySection({
         </AppModal>
       ) : null}
 
-      {formOpen ? (
+      {formOpen && !journalWorkspace ? (
         <AppModal label="新建卡片弹窗" className="memory-modal" onClose={onToggleForm}>
           {(closeModal) => (
             <>
               <div className="modal-heading">
                 <div>
-                  <p className="eyebrow">
-                    {hasV2MemoryContext ? `${v2ActiveMember?.displayName ?? "我"}的记忆库` : `${actorLabels[activeActor]}的记忆库`}
-                  </p>
+                  <p className="eyebrow">{actorLabels[activeActor]}的记忆库</p>
                   <h2>新建卡片</h2>
                 </div>
                 <button className="icon-button" type="button" onClick={closeModal} aria-label="关闭新建卡片">
                   <X size={18} />
                 </button>
               </div>
-              {hasV2MemoryContext ? (
-                <div className="memory-form v2-memory-form modal-memory-form" aria-label="新建记忆卡片">
-                  <div className="kind-selector" aria-label="卡片可见性">
-                    {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
-                      <button
-                        className={v2MemoryVisibility === visibility ? "active" : ""}
-                        key={visibility}
-                        type="button"
-                        onClick={() => onV2MemoryVisibilityChange(visibility)}
-                      >
-                        {visibility === "private" ? "私密卡片" : "共享卡片"}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    value={v2MemoryTitle}
-                    onChange={(event) => onV2MemoryTitleChange(event.target.value)}
-                    placeholder="比如：TA 的咖啡偏好"
-                    aria-label="新卡片标题"
-                  />
-                  <textarea
-                    value={v2MemoryContent}
-                    onChange={(event) => onV2MemoryContentChange(event.target.value)}
-                    placeholder="写下这张卡片想保存的内容。"
-                    aria-label="新卡片内容"
-                  />
-                  <SheetCategoryPicker
-                    label="新卡片归类"
-                    value={v2MemorySheetId}
-                    onChange={onV2MemorySheetChange}
-                    disabled={v2MemoryBusy}
-                  />
-                  <button
-                    className="secondary-button full-width-button"
-                    type="button"
-                    onClick={onCreateV2Memory}
-                    disabled={v2MemoryBusy || !v2MemoryTitle.trim() || !v2MemoryContent.trim()}
-                  >
-                    <Archive size={17} />
-                    {v2MemoryBusy ? "保存中" : "保存卡片"}
-                  </button>
-                </div>
-              ) : (
                 <div className="memory-form modal-memory-form" aria-label="新建记忆卡片">
                   <div className="kind-selector" aria-label="卡片可见性">
                     {(["private", "shared"] as MemoryVisibility[]).map((visibility) => (
@@ -799,42 +667,18 @@ export function MemorySection({
                     保存卡片
                   </button>
                 </div>
-              )}
             </>
           )}
         </AppModal>
       ) : null}
 
-      <div
-        className={`memory-grid ${selectedV2Memory || selectedMemory ? "has-selection" : ""} ${
-          showMobileDetail ? "memory-detail-open" : ""
-        }`.trim()}
-      >
-        <div className="memory-list" aria-label="记忆卡片列表">
-          {v2ActiveMember ? (
-            <>
-              {renderV2MemoryGroup(
-                `我的私密卡片 · ${v2ActiveMember.displayName}`,
-                v2PrivateMemories,
-                "当前身份还没有私密卡片。"
-              )}
-              {activeV2SharedNotice ? (
-                <div className="shared-card-notice v2-shared-card-notice" role="status">
-                  <span>
-                    {v2MemberNames.get(activeV2SharedNotice.createdBy) ?? "TA"}{" "}
-                    {formatMemoryTime(activeV2SharedNotice.createdAt)}保存了共享卡片
-                    {activeV2NoticeMemory ? `「${activeV2NoticeMemory.title}」` : ""}
-                  </span>
-                  <button type="button" onClick={() => onDismissV2SharedCardNotice(activeV2SharedNotice.id)}>
-                    <X size={14} />
-                    知道了
-                  </button>
-                </div>
-              ) : null}
-              {renderV2MemoryGroup("共享卡片", v2SharedMemories, "共享卡片会同时出现在你们两人的空间里。")}
-            </>
-          ) : (
-            <>
+      {!journalWorkspace && (
+        <div
+          className={`memory-grid ${selectedMemory ? "has-selection" : ""} ${
+            showMobileDetail ? "memory-detail-open" : ""
+          }`.trim()}
+        >
+          <div className="memory-list" aria-label="记忆卡片列表">
               {renderMemoryGroup("私密卡片", privateMemories, "候选记忆确认后，会先放在这里。")}
               {activeSharedNotice ? (
                 <div className="shared-card-notice" role="status">
@@ -849,148 +693,10 @@ export function MemorySection({
                 </div>
               ) : null}
               {renderMemoryGroup("共享卡片", sharedMemories, "发布共享记录时勾选的卡片，会出现在这里。")}
-            </>
-          )}
           {showExample ? <OnboardingExample kind="memory" /> : null}
         </div>
 
-        {selectedV2Memory ? (
-          <article className="memory-editor v2-memory-viewer" aria-label="记忆卡片详情">
-            <button className="memory-detail-back ghost-button" type="button" onClick={() => setMobileDetailId(null)}><ArrowLeft size={15} />返回卡片列表</button>
-            <div className="v2-memory-viewer-head">
-              <span className={selectedV2Memory.visibility === "private" ? "private-tag" : "shared-tag"}>
-                {selectedV2Memory.visibility === "private" ? "私密卡片" : "共享卡片"}
-              </span>
-            </div>
-            {isEditingSelectedV2Memory ? (
-              <>
-                <input
-                  value={editingV2MemoryTitle}
-                  onChange={(event) => onEditV2MemoryTitleChange(event.target.value)}
-                  aria-label="记忆卡片标题"
-                />
-                <textarea
-                  value={editingV2MemoryContent}
-                  onChange={(event) => onEditV2MemoryContentChange(event.target.value)}
-                  aria-label="记忆卡片内容"
-                />
-                <SheetCategoryPicker
-                  label="记忆卡片归类"
-                  value={editingV2MemorySheetId}
-                  onChange={onEditV2MemorySheetChange}
-                  disabled={v2MemoryBusy}
-                />
-              </>
-            ) : (
-              <>
-                <h3>{selectedV2Memory.title}</h3>
-                <p>{selectedV2Memory.content}</p>
-              </>
-            )}
-            <div className="tag-row">
-              <span>{v2MemberNames.get(selectedV2Memory.ownerId) ?? "成员"} 保存</span>
-              {selectedV2Memory.sheetId ? <span>{sheetLabels[selectedV2Memory.sheetId]}</span> : null}
-              {filterVisibleTags(selectedV2Memory.tags).map((tag) => (
-                <span key={tag}>{tag}</span>
-              ))}
-            </div>
-            {selectedV2Memory.mediaAssetIds.length ? (
-              <div className="v2-memory-media-list" aria-label="记忆卡片素材">
-                {selectedV2Memory.mediaAssetIds
-                  .map((mediaAssetId) => v2MediaById.get(mediaAssetId))
-                  .filter((mediaAsset): mediaAsset is V2MediaAsset => Boolean(mediaAsset))
-                  .map((mediaAsset) => (
-                    <V2MediaLink asset={mediaAsset} key={mediaAsset.id}>
-                      <Link size={13} />
-                      <span>{mediaKindLabels[mediaAsset.kind]}</span>
-                      {mediaAsset.title ?? mediaAsset.filename ?? mediaAsset.url}
-                    </V2MediaLink>
-                  ))}
-              </div>
-            ) : null}
-            {selectedV2Memory.deleteRequestedBy ? (
-              <p className="memory-delete-notice">
-                {v2MemberNames.get(selectedV2Memory.deleteRequestedBy) ?? "TA"} 已发起删除请求，需要另一方同意后才会移除。
-              </p>
-            ) : null}
-            <div className="memory-editor-actions">
-              <button
-                className="ghost-button"
-                type="button"
-                onClick={() => {
-                  if (selectedV2Memory.sourceRecordId) onFocusV2SourceRecord(selectedV2Memory.sourceRecordId);
-                }}
-                disabled={!selectedV2Memory.sourceRecordId}
-              >
-                <Eye size={16} />
-                回到原始记录
-              </button>
-              {isEditingSelectedV2Memory ? (
-                <>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => onSaveV2MemoryEdit(selectedV2Memory)}
-                    disabled={v2MemoryBusy || !editingV2MemoryTitle.trim() || !editingV2MemoryContent.trim()}
-                  >
-                    <Save size={16} />
-                    保存
-                  </button>
-                  <button className="ghost-button" type="button" onClick={onCancelEditV2Memory} disabled={v2MemoryBusy}>
-                    <X size={16} />
-                    取消
-                  </button>
-                </>
-              ) : (
-                <button className="ghost-button" type="button" onClick={() => onStartEditV2Memory(selectedV2Memory)} disabled={v2MemoryBusy}>
-                  <PenLine size={16} />
-                  编辑
-                </button>
-              )}
-              {selectedV2Memory.visibility === "private" ? (
-                <button
-                  className="danger-button"
-                  type="button"
-                  onClick={() => onDeleteV2PrivateMemory(selectedV2Memory)}
-                  disabled={v2MemoryBusy || selectedV2Memory.ownerId !== v2ActiveMember?.id}
-                >
-                  <Trash2 size={16} />
-                  删除私密
-                </button>
-              ) : selectedV2Memory.deleteRequestedBy === v2ActiveMember?.id ? (
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={() => onUpdateV2SharedMemoryDeleteRequest(selectedV2Memory, "withdraw")}
-                  disabled={v2MemoryBusy}
-                >
-                  <RotateCcw size={16} />
-                  撤回删除
-                </button>
-              ) : selectedV2Memory.deleteRequestedBy ? (
-                <button
-                  className="danger-button"
-                  type="button"
-                  onClick={() => onUpdateV2SharedMemoryDeleteRequest(selectedV2Memory, "approve")}
-                  disabled={v2MemoryBusy}
-                >
-                  <Check size={16} />
-                  同意删除
-                </button>
-              ) : (
-                <button
-                  className="danger-button"
-                  type="button"
-                  onClick={() => onUpdateV2SharedMemoryDeleteRequest(selectedV2Memory, "request")}
-                  disabled={v2MemoryBusy}
-                >
-                  <Trash2 size={16} />
-                  请求删除
-                </button>
-              )}
-            </div>
-          </article>
-        ) : selectedMemory ? (
+        {selectedMemory ? (
           <article className="memory-editor v2-memory-viewer" aria-label="记忆卡片详情">
             <button className="memory-detail-back ghost-button" type="button" onClick={() => setMobileDetailId(null)}><ArrowLeft size={15} />返回卡片列表</button>
             {isEditingLocalMemory ? (
@@ -1067,7 +773,8 @@ export function MemorySection({
         ) : (
           <div className="empty-memory">新建卡片或确认一条候选记忆后，这里会出现可编辑卡片。</div>
         )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

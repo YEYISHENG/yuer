@@ -185,11 +185,15 @@ V2 媒体资产当前支持 URL 素材和本地 Beta 文件上传素材：
 - `GET /api/v2/spaces/:spaceId/media-assets/:mediaAssetId/file` 读取本地上传文件，服务端会按当前成员身份校验可见性
 - `DELETE /api/v2/spaces/:spaceId/media-assets/:mediaAssetId` 删除 owner 自己尚未附加到草稿或卡片的私密素材
 - 创建草稿或记忆卡片时可以传入 `mediaAssetIds`
-- 私密素材只 owner 可见，不能被 TA 挂到自己的草稿或卡片
+- 私密素材按所属卡片或素材创建者校验可见性，只有自己的未附加素材可用于新关联
 - 草稿发布为共享记录后，草稿素材跟随记录变为共享
 - 私密卡片跟随记录共享后，卡片素材也变为共享
 - 本地上传文件默认写入 `data/v2-media/`，单个文件默认限制 2MB，可通过 `V2_MEDIA_UPLOAD_MAX_BYTES` 调整；前端会按 API 返回的当前限制显示上传提示。该能力用于本地 Beta 体验，不是正式对象存储方案
 - 当前版本不处理转码、压缩、封面生成、上传进度或对象存储签名，这些留到后续媒体产品化切片
+
+## 记忆与书影音
+
+[记忆页](../src/features/memories/MemoryJournal.tsx) 使用原有伴侣空间快照、媒体上传和备份流程。作品检索与封面读取由 [Express 与云函数共用的目录模块](../server/space/workCatalog.ts) 提供，部署时须一并更新客户端和 Edge Function，无需数据库迁移。用含照片的个人 ZIP 备份作品封面。
 
 ## 启动开发环境
 

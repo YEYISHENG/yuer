@@ -7,7 +7,7 @@ import {
 } from "../../services/partnerSpaceClient";
 import { type V3FootprintVisit } from "../../../shared/partnerSpaceContracts";
 import { describeSharedRecord } from "../../../shared/footprintVisit";
-import { Archive, ArrowLeft, BookOpen, ClipboardList, Link, Send } from "lucide-react";
+import { Archive, ArrowLeft, BookOpen, ClipboardList, Link, MessageCircle, Send } from "lucide-react";
 import { OnboardingExample } from "../../components/OnboardingExample";
 import { FootprintVisitPhotos } from "../../components/footprint/FootprintVisits";
 import { localDateKey } from "../../services/calendar";
@@ -25,6 +25,7 @@ function formatRecordMediaLabel(asset: V2MediaAsset, index: number): string {
 
 export type FeedItem = {
   comments?: RecordComment[];
+  commentCount?: number;
   source: "local" | "v2";
   id: string;
   recordKey: string;
@@ -41,6 +42,7 @@ export type FeedItem = {
 
 export function FeedSection({
   records,
+  localComments = [],
   v2Records,
   v2Members,
   v2MemberSides,
@@ -52,6 +54,7 @@ export function FeedSection({
   onOpenRecord
 }: {
   records: SpaceData["records"];
+  localComments?: RecordComment[];
   v2Records: V2SharedRecord[];
   v2Members: V2Member[];
   v2MemberSides?: Map<string, RelationshipSide>;
@@ -65,6 +68,10 @@ export function FeedSection({
   const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
   const memberSides = v2MemberSides ?? new Map(v2Members.map((member) => [member.id, member.role === "owner" ? "inviter" : "invitee"] as const));
   const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
+  const localCommentCounts = new Map<string, number>();
+  for (const comment of localComments) {
+    localCommentCounts.set(comment.recordId, (localCommentCounts.get(comment.recordId) ?? 0) + 1);
+  }
   const feedItems: FeedItem[] = [
     ...v2Records.map((record) => ({
       source: "v2" as const,
@@ -76,6 +83,7 @@ export function FeedSection({
       content: describeSharedRecord(record),
       createdAt: record.createdAt,
       memoryCount: record.memoryCardIds.length,
+      commentCount: record.comments?.length ?? 0,
       mediaAssets: record.mediaAssetIds
         .map((mediaAssetId) => v2MediaById.get(mediaAssetId))
         .filter((mediaAsset): mediaAsset is V2MediaAsset => Boolean(mediaAsset))
@@ -90,6 +98,7 @@ export function FeedSection({
       content: describeSharedRecord(record),
       createdAt: record.createdAt,
       memoryCount: record.memoryCardIds.length,
+      commentCount: localCommentCounts.get(`local:${record.id}`) ?? 0,
       mediaAssets: [],
       localPhotoIds: record.visit ? record.mediaAssetIds : undefined
     }))
@@ -142,14 +151,21 @@ export function FeedSection({
                   {date && <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}</time>}
                 </div>
                 <p>{record.content}</p>
-                {record.memoryCount > 0 && (
-                  <div className="record-footer">
+                <div className="record-footer">
+                  {record.memoryCount > 0 ? (
                     <div className="memory-links">
                       <ClipboardList size={15} />
                       {record.memoryCount} 张记忆卡片
                     </div>
-                  </div>
-                )}
+                  ) : null}
+                  <span
+                    className={`record-comment-badge${(record.commentCount ?? 0) > 0 ? " has-comments" : ""}`}
+                    aria-label={`留言 ${record.commentCount ?? 0} 条`}
+                  >
+                    <MessageCircle size={13} aria-hidden="true" />
+                    <span>{record.commentCount ?? 0}</span>
+                  </span>
+                </div>
               </article>
             ))}
         </section>

@@ -3310,6 +3310,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   ) : null;
   const diaryProps = {
     records: v2ActiveMember ? [] : spaceData.records,
+    localComments: recordComments,
     v2Records: v2Content?.records ?? [],
     v2Members,
     v2MemberSides,
@@ -3846,6 +3847,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           {...bottomNavPill.pointerHandlers}
         >
           <GlassActivePill
+            pillRef={bottomNavPill.pillRef}
             style={bottomNavPill.pillStyle}
             ready={bottomNavPill.isReady}
             gliding={bottomNavPill.isGliding}

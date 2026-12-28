@@ -4,6 +4,13 @@
   position: relative;
   isolation: isolate;
   touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.view-tabs.glass-dock.glass-pill-bar {
+  touch-action: none;
 }
 
 .glass-pill-bar > button {
@@ -36,7 +43,8 @@
   border-radius: var(--radius-pill);
   pointer-events: none;
   will-change: transform, width;
-  transform: translate3d(var(--pill-x, 0px), 0, 0);
+  transform-origin: center center;
+  transform: translate3d(var(--pill-x, 0px), 0, 0) scale(var(--pill-scale-x, 1), var(--pill-scale-y, 1));
   transition:
     transform 380ms cubic-bezier(0.22, 1.16, 0.36, 1),
     width 320ms cubic-bezier(0.22, 1.1, 0.36, 1),
@@ -60,12 +68,12 @@
 }
 
 .glass-active-pill[data-gliding="true"] {
-  transform: translate3d(var(--pill-x, 0px), 0, 0) scaleX(1.04) scaleY(0.95);
+  transform: translate3d(var(--pill-x, 0px), 0, 0) scale(0.92, 0.88);
 }
 
 .glass-active-pill[data-dragging="true"] {
-  transition: width 160ms ease, box-shadow 160ms ease;
-  transform: translate3d(var(--pill-x, 0px), 0, 0) scale(1.03);
+  transition: width 160ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  transform: translate3d(var(--pill-x, 0px), 0, 0) scale(var(--pill-scale-x, 1), var(--pill-scale-y, 1));
 }
 
 .glass-active-pill-dock {

@@ -9,3 +9,5 @@
 - **字体与图表**：中文短标题与统计数字用衬线，正文、表单与元信息用无衬线；周柱图与月趋势图随当前主题着色并保留纵轴单位与刻度。
 
 实现入口见 [theme.css](src/ui/theme.css)、[primitives.css](src/ui/primitives.css) 和 [styles.css](src/styles.css)。
+
+记录页见[本周回看与安静提醒](src/features/records/WeeklyReview.tsx)和[日期选择器](src/components/DatePicker.tsx)。

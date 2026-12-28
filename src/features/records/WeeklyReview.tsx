@@ -1,6 +1,7 @@
 import { TimeBars } from "../../ui/TimeBars";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/calendar";
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   type V2ExplicitReminder,
   type V2Member,
@@ -14,7 +15,9 @@ import { describeSharedRecord } from "../../../shared/footprintVisit";
 import { sheetLabels } from "../../components/SheetCategoryPicker";
 import { type ProposalKind, type SheetId } from "../../domain";
 import { OptionPicker } from "../../components/OptionPicker";
-import { Check, Save } from "lucide-react";
+import { DatePicker } from "../../components/DatePicker";
+import { AppModal } from "../../components/AppModal";
+import { Bookmark, Calendar, Check, Plus, Save } from "lucide-react";
 
 export function SummaryBlock({ title, empty, children }: { title: string; empty: string; children: ReactNode }) {
   const list = Array.isArray(children) ? children.filter(Boolean) : children;
@@ -31,33 +34,29 @@ export function SummaryBlock({ title, empty, children }: { title: string; empty:
 export function HomeV2WeeklySummary({
   summary,
   members,
-  activeMember,
   preference,
   isGenerating,
+  preferenceDisabled,
   onUpdatePreference
 }: {
   summary: V2WeeklySummary | null;
   members: V2Member[];
-  activeMember: V2Member;
   preference: V2SummaryPreference | null;
   isGenerating: boolean;
+  preferenceDisabled: boolean;
   onUpdatePreference: (options: { cadence?: V2SummaryCadence; paused?: boolean }) => void;
 }) {
   const memberName = (memberId: string) => members.find((member) => member.id === memberId)?.displayName ?? "成员";
 
   return (
     <div className="home-v2-summary" aria-label="本周回看">
-      <div>
-        <p className="home-v2-summary-kicker">{activeMember.displayName} 的回看</p>
-        <h3>我们的本周回看</h3>
-      </div>
       <SummaryPreferenceControls
         preference={preference}
-        disabled={isGenerating}
+        disabled={isGenerating || preferenceDisabled}
         onUpdate={onUpdatePreference}
       />
       {summary ? (
-        <>
+        <div className="summary-editorial-sections">
           <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
             {summary.records.map((record) => (
               <li key={record.id}>
@@ -99,12 +98,12 @@ export function HomeV2WeeklySummary({
           ) : null}
 
           <p className="summary-time">
-            最近生成：{new Date(summary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
+            最近整理：{new Date(summary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
           </p>
-        </>
+        </div>
       ) : (
         <p className="home-v2-summary-empty">
-          {isGenerating ? "正在轻轻整理本周内容。" : "摘要不会自动打扰对方，想回看时再生成。"}
+          {isGenerating ? "正在轻轻整理本周动态…" : "点右上角即可汇总这周的新记录与小话题。"}
         </p>
       )}
     </div>
@@ -112,7 +111,6 @@ export function HomeV2WeeklySummary({
 }
 
 export function HomeV2ReminderPanel({
-  activeMember,
   reminders,
   memories,
   reminderTitle,
@@ -127,7 +125,6 @@ export function HomeV2ReminderPanel({
   onCreateReminder,
   onDismissReminder
 }: {
-  activeMember: V2Member;
   reminders: V2ExplicitReminder[];
   memories: V2MemoryCard[];
   reminderTitle: string;
@@ -139,68 +136,37 @@ export function HomeV2ReminderPanel({
   onReminderDateChange: (date: string) => void;
   onReminderNoteChange: (note: string) => void;
   onReminderSourceMemoryChange: (memoryId: string) => void;
-  onCreateReminder: () => void;
+  onCreateReminder: () => Promise<boolean>;
   onDismissReminder: (reminderId: string) => void;
 }) {
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const memoryById = new Map(memories.map((memory) => [memory.id, memory]));
 
-  return (
-    <div className="home-v2-reminders" aria-label="安静提醒">
-      <div>
-        <p className="home-v2-summary-kicker">{activeMember.displayName} 的提醒</p>
-        <h3>只提醒自己的小回看</h3>
-        <p>不推送给 TA，也不会变成红点或待办。</p>
-      </div>
+  function formatReminderDate(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleDateString("zh-CN", { month: "short", day: "numeric", weekday: "short" });
+  }
 
-      <div className="home-v2-reminder-form" aria-label="安静提醒表单">
-        <input
-          value={reminderTitle}
-          onChange={(event) => onReminderTitleChange(event.target.value)}
-          placeholder="比如：周末看看照片"
-          aria-label="安静提醒标题"
-        />
-        <input
-          value={reminderDate}
-          onChange={(event) => onReminderDateChange(event.target.value)}
-          type="date"
-          aria-label="安静提醒日期"
-        />
-        <textarea
-          value={reminderNote}
-          onChange={(event) => onReminderNoteChange(event.target.value)}
-          placeholder="给自己留一句很短的说明，可选。"
-          aria-label="安静提醒说明"
-        />
-        <div className="select-label">
-          <span>关联记忆，可选</span>
-          <OptionPicker
-            eyebrow="安静提醒"
-            title="选择关联记忆"
-            ariaLabel="安静提醒关联记忆"
-            value={reminderSourceMemoryId}
-            searchable={memories.length > 4}
-            searchPlaceholder="搜索记忆标题或内容"
-            disabled={disabled}
-            options={[
-              { value: "", label: "不关联卡片", description: "仅保留一条独立的安静提醒" },
-              ...memories.map((memory) => ({
-                value: memory.id,
-                label: memory.title,
-                description: trimText(memory.content, 48),
-                meta: memory.sheetId ? sheetLabels[memory.sheetId] : undefined
-              }))
-            ]}
-            onChange={(nextValue) => onReminderSourceMemoryChange(nextValue)}
-          />
+  return (
+    <section className="reminder-card home-v2-reminders" aria-label="安静提醒">
+      <div className="reminder-card-head">
+        <div>
+          <h2>安静提醒</h2>
+          <p>仅自己可见，不推送给 TA。</p>
         </div>
         <button
-          className="secondary-button full-width-button"
           type="button"
-          onClick={onCreateReminder}
-          disabled={disabled || !reminderTitle.trim() || !reminderDate}
+          className="secondary-button compact-action-btn"
+          disabled={disabled}
+          onClick={() => {
+            setSaveError(null);
+            setComposerOpen(true);
+          }}
         >
-          <Save size={16} />
-          保存安静提醒
+          <Plus size={15} />
+          添一条
         </button>
       </div>
 
@@ -210,24 +176,141 @@ export function HomeV2ReminderPanel({
             const sourceMemory = reminder.sourceMemoryId ? memoryById.get(reminder.sourceMemoryId) : null;
             return (
               <article className="home-v2-reminder-item" key={reminder.id}>
-                <time>{new Date(reminder.remindAt).toLocaleDateString("zh-CN")}</time>
-                <strong>{reminder.title}</strong>
-                {reminder.note ? <p>{reminder.note}</p> : null}
-                {sourceMemory ? <small>关联：{sourceMemory.title}</small> : null}
-                <button className="ghost-button" type="button" onClick={() => onDismissReminder(reminder.id)} disabled={disabled}>
+                <div className="reminder-item-copy">
+                  <div className="reminder-item-meta">
+                    <time dateTime={reminder.remindAt}>
+                      <Calendar size={12} aria-hidden="true" />
+                      {formatReminderDate(reminder.remindAt)}
+                    </time>
+                    {sourceMemory ? (
+                      <span className="reminder-memory-chip">
+                        <Bookmark size={11} aria-hidden="true" />
+                        {sourceMemory.title}
+                      </span>
+                    ) : null}
+                  </div>
+                  <strong>{reminder.title}</strong>
+                  {reminder.note ? <p>{reminder.note}</p> : null}
+                </div>
+                <button
+                  className="ghost-button compact-action-btn reminder-dismiss-btn"
+                  type="button"
+                  onClick={() => onDismissReminder(reminder.id)}
+                  disabled={disabled}
+                >
                   <Check size={14} />
-                  先收起
+                  收起
                 </button>
               </article>
             );
           })
         ) : (
-          <p className="home-v2-summary-empty">当前视角没有主动设置的提醒。</p>
+          <p className="reminder-empty-line">还没有留给自己的小提醒，需要时点右上角记一句。</p>
         )}
       </div>
-    </div>
+
+      {composerOpen ? (
+        <AppModal
+          label="新建安静提醒"
+          title="新建安静提醒"
+          eyebrow="仅自己可见"
+          onClose={() => setComposerOpen(false)}
+        >
+          {(close) => (
+            <div className="home-v2-reminder-form" aria-label="安静提醒表单">
+              <label className="reminder-field">
+                <span>提醒内容</span>
+                <input
+                  value={reminderTitle}
+                  onChange={(event) => onReminderTitleChange(event.target.value)}
+                  placeholder="比如：周末看看照片"
+                  aria-label="安静提醒标题"
+                  disabled={disabled}
+                />
+              </label>
+
+              <div className="reminder-field">
+                <span>提醒日期</span>
+                <DatePicker
+                  value={reminderDate}
+                  onChange={onReminderDateChange}
+                  eyebrow="安静提醒"
+                  title="选择提醒日期"
+                  ariaLabel="安静提醒日期"
+                  placeholder="选择提醒日期"
+                  disabled={disabled}
+                />
+              </div>
+
+              <label className="reminder-field">
+                <span>补充说明，可选</span>
+                <textarea
+                  value={reminderNote}
+                  onChange={(event) => onReminderNoteChange(event.target.value)}
+                  placeholder="给自己留一句很短的说明"
+                  aria-label="安静提醒说明"
+                  disabled={disabled}
+                />
+              </label>
+
+              <div className="reminder-field">
+                <span>关联记忆，可选</span>
+                <OptionPicker
+                  eyebrow="安静提醒"
+                  title="选择关联记忆"
+                  ariaLabel="安静提醒关联记忆"
+                  value={reminderSourceMemoryId}
+                  searchable={memories.length > 4}
+                  searchPlaceholder="搜索记忆标题或内容"
+                  disabled={disabled}
+                  options={[
+                    { value: "", label: "不关联卡片", description: "仅保留一条独立的安静提醒" },
+                    ...memories.map((memory) => ({
+                      value: memory.id,
+                      label: memory.title,
+                      description: trimText(memory.content, 48),
+                      meta: memory.sheetId ? sheetLabels[memory.sheetId] : undefined
+                    }))
+                  ]}
+                  onChange={(nextValue) => onReminderSourceMemoryChange(nextValue)}
+                />
+              </div>
+
+              {saveError ? <p className="v2-error" role="alert">{saveError}</p> : null}
+              <footer className="modal-footer">
+                <button className="ghost-button" type="button" onClick={close}>
+                  取消
+                </button>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={async () => {
+                    setSaveError(null);
+                    try {
+                      if (await onCreateReminder()) close();
+                    } catch (caught) {
+                      setSaveError(caught instanceof Error ? caught.message : "创建安静提醒失败。");
+                    }
+                  }}
+                  disabled={disabled || !reminderTitle.trim() || !reminderDate}
+                >
+                  <Save size={15} />
+                  保存安静提醒
+                </button>
+              </footer>
+            </div>
+          )}
+        </AppModal>
+      ) : null}
+    </section>
   );
 }
+
+const PREFERENCE_OPTIONS = [
+  { key: "weekly", label: "每周回看", payload: { cadence: "weekly" as V2SummaryCadence, paused: false } },
+  { key: "manual", label: "手动生成", payload: { cadence: "manual" as V2SummaryCadence, paused: false } },
+  { key: "paused", label: "先暂停", payload: { paused: true } },
+] as const;
 
 function SummaryPreferenceControls({
   preference,
@@ -240,41 +323,59 @@ function SummaryPreferenceControls({
 }) {
   const cadence = preference?.cadence ?? "weekly";
   const paused = preference?.paused ?? false;
+  const activeIndex = paused ? 2 : cadence === "manual" ? 1 : 0;
   const statusText = paused
-    ? "已暂停自动节奏，仍可手动生成。"
+    ? "已暂停每周节奏，仍可随时手动生成。"
     : cadence === "manual"
-      ? "只在主动点击时生成。"
+      ? "只在主动点击时生成，不打扰对方。"
       : "每周轻回看，不推送、不红点。";
+
+  const pill = useGlidingPill<HTMLDivElement>({
+    activeIndex,
+    itemCount: PREFERENCE_OPTIONS.length,
+    onSelectIndex: (index) => {
+      if (disabled) return;
+      const option = PREFERENCE_OPTIONS[index];
+      if (option && index !== activeIndex) onUpdate(option.payload);
+    },
+  });
 
   return (
     <div className="summary-preference-controls" aria-label="低打扰摘要偏好">
-      <span>{statusText}</span>
-      <div>
-        <button
-          className={cadence === "weekly" && !paused ? "active" : ""}
-          type="button"
-          disabled={disabled}
-          onClick={() => onUpdate({ cadence: "weekly", paused: false })}
-        >
-          每周回看
-        </button>
-        <button
-          className={cadence === "manual" && !paused ? "active" : ""}
-          type="button"
-          disabled={disabled}
-          onClick={() => onUpdate({ cadence: "manual", paused: false })}
-        >
-          只在我点时生成
-        </button>
-        <button
-          className={paused ? "active" : ""}
-          type="button"
-          disabled={disabled}
-          onClick={() => onUpdate({ paused: true })}
-        >
-          先暂停
-        </button>
+      <div
+        ref={pill.containerRef}
+        className="summary-cadence-segment glass-segment-track glass-pill-bar"
+        role="group"
+        aria-label="回看节奏"
+        {...pill.pointerHandlers}
+      >
+        <GlassActivePill
+          pillRef={pill.pillRef}
+          style={pill.pillStyle}
+          ready={pill.isReady}
+          gliding={pill.isGliding}
+          dragging={pill.isDragging}
+          variant="segment"
+        />
+        {PREFERENCE_OPTIONS.map((option, index) => {
+          const active = index === activeIndex;
+          return (
+            <button
+              key={option.key}
+              className={active ? "active" : ""}
+              type="button"
+              aria-pressed={active}
+              disabled={disabled}
+              onClick={() => {
+                if (!active) onUpdate(option.payload);
+              }}
+            >
+              {option.label}
+            </button>
+          );
+        })}
       </div>
+      <span className="summary-preference-caption">{statusText}</span>
     </div>
   );
 }

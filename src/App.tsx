@@ -437,7 +437,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [recordCommentDraft, setRecordCommentDraft] = useState("");
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
-  const [summaryNotice, setSummaryNotice] = useState("摘要不会自动推送给对方，随时可以手动整理。");
+  const [summaryNotice, setSummaryNotice] = useState("");
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
   const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const [proposalKind, setProposalKind] = useState<ProposalKind>("side");
@@ -1278,8 +1278,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleCreateV2Reminder() {
-    if (!v2Space || !v2ActiveMember || !v2ReminderTitle.trim() || !v2ReminderDate) return;
+  async function handleCreateV2Reminder(): Promise<boolean> {
+    if (!v2Space || !v2ActiveMember || !v2ReminderTitle.trim() || !v2ReminderDate) return false;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1295,8 +1295,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2ReminderDate("");
       setV2ReminderSourceMemoryId("");
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "创建安静提醒失败。");
+      return true;
     } finally {
       setV2ContentStatus("idle");
     }
@@ -3430,39 +3429,23 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 </button>
               </div>
               <RecordWeekChart records={v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records} />
-              <p className="summary-notice" role="status">
-                {summaryNotice}
-              </p>
+              {summaryNotice ? (
+                <p className="summary-notice" role="status">
+                  {summaryNotice}
+                </p>
+              ) : null}
 
               {v2ActiveMember ? (
-                <>
-                  <HomeV2WeeklySummary
-                    summary={v2WeeklySummary}
-                    members={v2Members}
-                    activeMember={v2ActiveMember}
-                    preference={v2SummaryPreference}
-                    isGenerating={v2SummaryStatus === "generating"}
-                    onUpdatePreference={(options) => void handleUpdateV2SummaryPreference(options)}
-                  />
-                  <HomeV2ReminderPanel
-                    activeMember={v2ActiveMember}
-                    reminders={v2Reminders}
-                    memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
-                    reminderTitle={v2ReminderTitle}
-                    reminderDate={v2ReminderDate}
-                    reminderNote={v2ReminderNote}
-                    reminderSourceMemoryId={v2ReminderSourceMemoryId}
-                    disabled={v2ContentStatus !== "idle"}
-                    onReminderTitleChange={setV2ReminderTitle}
-                    onReminderDateChange={setV2ReminderDate}
-                    onReminderNoteChange={setV2ReminderNote}
-                    onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
-                    onCreateReminder={() => void handleCreateV2Reminder()}
-                    onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
-                  />
-                </>
+                <HomeV2WeeklySummary
+                  summary={v2WeeklySummary}
+                  members={v2Members}
+                  preference={v2SummaryPreference}
+                  isGenerating={v2SummaryStatus === "generating"}
+                  preferenceDisabled={v2ContentStatus !== "idle"}
+                  onUpdatePreference={(options) => void handleUpdateV2SummaryPreference(options)}
+                />
               ) : (
-                <>
+                <div className="summary-editorial-sections">
                   <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
                     {weeklySummary.records.map((record) => (
                       <li key={record.id}>
@@ -3502,11 +3485,28 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   </SummaryBlock>
 
                   <p className="summary-time">
-                    最近生成：{new Date(weeklySummary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
+                    最近整理：{new Date(weeklySummary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
                   </p>
-                </>
+                </div>
               )}
             </section>
+            {v2ActiveMember ? (
+              <HomeV2ReminderPanel
+                reminders={v2Reminders}
+                memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
+                reminderTitle={v2ReminderTitle}
+                reminderDate={v2ReminderDate}
+                reminderNote={v2ReminderNote}
+                reminderSourceMemoryId={v2ReminderSourceMemoryId}
+                disabled={v2ContentStatus !== "idle"}
+                onReminderTitleChange={setV2ReminderTitle}
+                onReminderDateChange={setV2ReminderDate}
+                onReminderNoteChange={setV2ReminderNote}
+                onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
+                onCreateReminder={handleCreateV2Reminder}
+                onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
+              />
+            ) : null}
             <button
               type="button"
               className="settings-entry-row diary-summary-entry"

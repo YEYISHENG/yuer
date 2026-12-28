@@ -2143,3 +2143,65 @@ test("底栏拖动缩放与契合震动、无蓝色点击底块及共享记录�
   await expect(badge).toHaveAttribute("aria-label", "留言 2 条");
   await expect(badge).toHaveClass(/has-comments/);
 });
+
+test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期选择器新建安静提醒", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "记录页验收");
+  try {
+    await page.reload();
+    await openAppTab(page, "记录");
+
+    // 1. 安静提醒独立成卡，默认不在首屏摊开大表单，也不存在原生 date 输入框
+    const reminderCard = page.getByLabel("安静提醒");
+    await expect(reminderCard).toBeVisible();
+    await expect(page.locator(".summary-card .home-v2-reminders")).toHaveCount(0);
+    await expect(page.getByLabel("安静提醒表单")).toHaveCount(0);
+    await expect(page.locator('input[type="date"]')).toHaveCount(0);
+
+    // 2. 回看节奏分段采用磨砂滑动胶囊
+    const cadenceGroup = page.getByRole("group", { name: "回看节奏" });
+    const cadencePill = cadenceGroup.locator(".glass-active-pill");
+    await expect(cadencePill).toHaveAttribute("data-ready", "true");
+    const xWeekly = await cadencePill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+    await cadenceGroup.getByRole("button", { name: "手动生成" }).click();
+    await expect(cadenceGroup.getByRole("button", { name: "手动生成" })).toHaveAttribute("aria-pressed", "true");
+    const xManual = await cadencePill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
+    expect(xManual).toBeGreaterThan(xWeekly);
+
+    // 3. 点击「添一条」弹出瓷白新建提醒窗，使用主题化日期选择器选「明天」并保存
+    await reminderCard.getByRole("button", { name: "添一条" }).click();
+    const modal = page.getByRole("dialog", { name: "新建安静提醒" });
+    await expect(modal).toBeVisible();
+    const reminderTitle = modal.getByLabel("安静提醒标题");
+    const saveReminder = modal.getByRole("button", { name: "保存安静提醒" });
+    await reminderTitle.fill("记".repeat(81));
+    await modal.getByRole("button", { name: "安静提醒日期" }).click();
+    const dateDialog = page.getByRole("dialog", { name: "选择提醒日期" });
+    await expect(dateDialog).toBeVisible();
+    const monthTitle = dateDialog.locator(".date-picker-month-title");
+    const initialMonth = await monthTitle.innerText();
+    await dateDialog.getByRole("button", { name: "下个月" }).click();
+    await expect(monthTitle).not.toHaveText(initialMonth);
+    await dateDialog.getByRole("button", { name: "上个月" }).click();
+    await expect(monthTitle).toHaveText(initialMonth);
+    await dateDialog.getByRole("button", { name: "明天" }).click();
+    await expect(dateDialog).toHaveCount(0);
+    await modal.getByLabel("安静提醒说明").fill("挑几张洗出来放相框");
+    await saveReminder.click();
+    await expect(modal.getByRole("alert")).toContainText("80 个字符以内");
+    await reminderTitle.fill("周末整理秋日照片");
+    await saveReminder.click();
+    await expect(modal).toHaveCount(0);
+
+    // 4. 保存后展示在安静提醒列表，并可收起
+    await expect(reminderCard).toContainText("周末整理秋日照片");
+    await expect(reminderCard).toContainText("挑几张洗出来放相框");
+    await openAppTab(partner, "记录");
+    const partnerReminderCard = partner.getByLabel("安静提醒");
+    await expect(partnerReminderCard).toBeVisible();
+    await expect(partnerReminderCard).not.toContainText("周末整理秋日照片");
+    await reminderCard.getByRole("button", { name: "收起" }).click();
+    await expect(reminderCard).not.toContainText("周末整理秋日照片");
+  } finally {
+    await partner.context().close();
+  }
+});

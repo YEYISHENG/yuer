@@ -1,6 +1,6 @@
 import { type V2MediaAsset } from "../../services/partnerSpaceClient";
 import { mediaKindLabels } from "./presentation";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 
 export function V2MediaList({
@@ -26,17 +26,49 @@ export function V2MediaList({
   );
 }
 
-export function V2MediaLink({ asset, children, stopPropagation }: { asset: V2MediaAsset; children: ReactNode; stopPropagation?: boolean }) {
+export function V2MediaLink({ asset, children, stopPropagation, showCover }: {
+  asset: V2MediaAsset;
+  children: ReactNode;
+  stopPropagation?: boolean;
+  showCover?: boolean;
+}) {
   const href = useV2MediaHref(asset);
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      aria-disabled={href ? undefined : true}
-      onClick={stopPropagation ? (event) => event.stopPropagation() : undefined}
-    >
-      {children}
-    </a>
+    <>
+      {showCover && href && <img className="entry-cover" src={href} alt="" loading="lazy" />}
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        aria-disabled={href ? undefined : true}
+        onClick={stopPropagation ? (event) => event.stopPropagation() : undefined}
+      >
+        {children}
+      </a>
+    </>
   );
+}
+
+export function MediaNearViewport({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (visible || !ref.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(({ isIntersecting }) => isIntersecting)) {
+        observer.disconnect();
+        setVisible(true);
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(ref.current.parentElement ?? ref.current);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return <div ref={ref}>{visible ? children : null}</div>;
+}
+
+export function MediaCover({ asset }: { asset: V2MediaAsset }) {
+  const href = useV2MediaHref(asset);
+  return href ? <img className="entry-cover" src={href} alt="" loading="lazy" /> : null;
 }

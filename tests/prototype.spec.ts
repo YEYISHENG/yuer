@@ -301,6 +301,19 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await partner.getByRole("button", { name: "返回回顾" }).click();
   await expect(review).toBeVisible();
 
+  await expect(review.locator(".footprint-review-place img")).toBeVisible();
+  const photoRequests: string[] = [];
+  partner.on("requestfinished", request => {
+    if (/\/media-assets\/[^/]+\/file$/.test(new URL(request.url()).pathname)) photoRequests.push(request.url());
+  });
+  await openAppTab(partner, "记录");
+  const record = partner.getByRole("region", { name: "共享记录流" }).getByRole("button", { name: /一起喝了咖啡/ });
+  await record.scrollIntoViewIfNeeded();
+  const recordCover = record.locator("img.entry-cover");
+  await expect(recordCover).toBeVisible();
+  await expect.poll(() => recordCover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => photoRequests.length).toBe(1);
+
   await page.reload();
   await openAppTab(page, "足迹");
   await page.getByRole("tab", { name: "想去清单" }).click();
@@ -978,7 +991,7 @@ test("PWA 基础资源可用于移动端添加到桌面", async ({ page }) => {
   expect(manifestHref).toBe("/manifest.webmanifest");
   expect(iconHref).toBe("/app-icon.svg");
   expect(appleIconHref).toBe("/app-icon.svg");
-  expect(themeColor).toBe("#f6eee6");
+  expect(themeColor).toBe("#f7f5f0");
 
   const manifestResponse = await page.request.get("/manifest.webmanifest");
   expect(manifestResponse.ok()).toBeTruthy();
@@ -1327,16 +1340,17 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
     ["记录", ".summary-card"],
     ["想法", ".today-inspiration-panel"],
     ["记忆", ".sheet-board"],
-    ["足迹", ".footprint-view"],
+    ["足迹", ".footprint-map"],
     ["设置", ".v2-space-panel"]
   ] as const;
-  const paper = "rgb(251, 242, 232)";
-  const selected = "rgb(249, 227, 215)";
+  const paper = "rgb(247, 245, 240)";
+  const selected = "rgb(239, 237, 232)";
   for (const [name, selector] of tabs) {
     const item = nav.getByRole("button", { name, exact: true });
     await item.click();
     await expect(page.locator(".phone-frame")).toHaveCSS("background-color", paper);
-    await expect(page.locator(selector).first()).toHaveCSS("background-color", "rgb(255, 250, 244)");
+    await expect(page.locator(selector).first()).toBeVisible();
+    await expect(nav).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(item).toHaveAttribute("aria-current", "page");
     await expect(item).toHaveCSS("background-color", selected);
@@ -1781,4 +1795,62 @@ test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并�
       }
     }
   } finally { await partner.context().close(); }
+});
+
+test("瓷白设计统一导航和主题预览，保留四款已保存配色", async ({ page }) => {
+  await page.goto("/");
+  await openAppTab(page, "设置");
+  const nav = page.getByRole("navigation", { name: "空间视图" });
+  await expect(nav.getByRole("button", { name: "设置" })).toHaveAttribute("aria-current", "page");
+  await expect(nav).toHaveCSS("border-top-left-radius", "999px");
+  await page.getByRole("button", { name: /界面配色风格/ }).click();
+  const themes = page.getByRole("listbox", { name: "界面配色列表" });
+  await expect(themes.getByRole("option")).toHaveCount(4);
+  const sage = themes.getByRole("option", { name: /鼠尾草茶/ });
+  const swatch = await sage.locator(".style-swatch span").first().evaluate(el => getComputedStyle(el).backgroundColor);
+  await sage.click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(swatch);
+});
+
+test("记录首页按日期回看并提供共享记录的周图", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-26T12:00:00Z"));
+  await page.addInitScript(() => {
+    const records = [
+      { id: "a", author: "me", createdAt: "2026-12-25T12:00:00Z", content: "给旧书包了书皮" },
+      { id: "b", author: "partner", createdAt: "2026-12-25T13:00:00Z", content: "一起喝了热茶" },
+      { id: "c", author: "partner", createdAt: "2026-12-24T12:00:00Z", content: "发现一家小店" },
+      ...Array.from({ length: 14 }, (_, index) => ({
+        id: `old-${index}`, author: "me",
+        createdAt: new Date(Date.UTC(2026, 10, 20 - index)).toISOString(),
+        content: index === 13 ? `旧日记录 13 ${"沿河的路很长，经过了三座桥。".repeat(60)}` : `旧日记录 ${index}`
+      }))
+    ].map(record => ({ ...record, memoryCardIds: [], mediaAssetIds: [] }));
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({ records }));
+  });
+  await page.goto("/");
+  await openAppTab(page, "记录");
+  const diary = page.getByRole("region", { name: "共享记录流" });
+  const friday = diary.getByRole("region", { name: "2026-12-25" });
+  await expect(friday.getByRole("button")).toHaveCount(2);
+  const week = page.getByRole("region", { name: "本周共享记录" });
+  await page.getByRole("button", { name: "周回顾", exact: true }).click();
+  await expect(page.getByRole("region", { name: "本周值得回看" })).toBeFocused();
+  await expect(week).toContainText("12月25日，2 条共享记录");
+  await friday.getByRole("button", { name: /一起喝了热茶/ }).click();
+  await expect(page.getByLabel("共享记录详情")).toContainText("一起喝了热茶");
+  await page.getByRole("button", { name: "返回记录" }).click();
+  await expect(friday).toBeVisible();
+  await expect(diary.getByRole("button", { name: /旧日记录 13/ })).toHaveCount(0);
+  await diary.getByRole("button", { name: "查看更多记录" }).click();
+  const oldRecord = diary.getByRole("button", { name: /旧日记录 13/ });
+  const scroller = page.locator(".phone-content");
+  const backButton = page.getByRole("button", { name: "返回记录" });
+  await oldRecord.scrollIntoViewIfNeeded();
+  await oldRecord.click();
+  await expect(backButton).toBeInViewport();
+  expect(await scroller.evaluate(element => element.scrollTop)).toBe(0);
+  await backButton.click();
+  expect(await scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(oldRecord).toBeInViewport();
 });

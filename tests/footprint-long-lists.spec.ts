@@ -535,12 +535,16 @@ test.describe("足迹回顾", () => {
     const months = page.getByRole("region", { name: "最近十二个月到访" });
     await expect(months.getByRole("listitem")).toHaveCount(12);
     expect(await months.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-    const monthLabels = months.locator(".footprint-review-period");
+    const monthLabels = months.locator(".time-bar-period");
     const gaps = await monthLabels.evaluateAll(labels => {
       const bounds = labels.map(label => label.getBoundingClientRect());
       return bounds.slice(1).map((bound, index) => bound.left - bounds[index].right);
     });
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+    const trend = page.getByRole("region", { name: "评分趋势" });
+    await trend.getByText("查看每月数据").click();
+    await expect(trend.getByText("2026年9月", { exact: true }).locator("..")).toContainText("暂无记录");
+    await expect(trend.getByText("2026年10月", { exact: true }).locator("..")).toContainText("4.3 分");
     await page.screenshot({ path: test.info().outputPath("足迹回顾-窄屏.png"), scale: "css" });
   });
 });

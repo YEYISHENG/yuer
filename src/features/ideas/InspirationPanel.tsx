@@ -1,6 +1,6 @@
 import { type ProposalKind, type TodayInspiration } from "../../domain";
 import { type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
-import { Check, ClipboardList, Sparkles, X } from "lucide-react";
+import { Check, ClipboardList, Compass, X } from "lucide-react";
 import {
   InspirationSourceDetails,
   TodayInspirationControls,
@@ -38,7 +38,7 @@ export function TodayInspirationPanel({
     <section className="today-inspiration-panel" aria-label="今日灵感候选列表">
       <div className="section-heading section-heading-between">
         <div>
-          <Sparkles size={18} />
+          <Compass size={18} />
           <h2>今日灵感</h2>
         </div>
       </div>
@@ -79,7 +79,7 @@ export function TodayInspirationPanel({
           ))
         ) : (
           <div className="today-inspiration-empty">
-            <Sparkles size={17} />
+            <Compass size={17} />
             <span>找一个适合你们的周末点子。</span>
           </div>
         )}

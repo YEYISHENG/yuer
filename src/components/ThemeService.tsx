@@ -9,33 +9,28 @@ export type UiThemeDefinition = {
   id: UiThemeId;
   label: string;
   description: string;
-  swatches: readonly [string, string, string];
 };
 
 export const uiThemeCatalog: ReadonlyArray<UiThemeDefinition> = [
   {
     id: "warm",
     label: "暖米陶土",
-    description: "温润手账纸感与暖陶红点缀（默认）",
-    swatches: ["#fbf2e8", "#f3e7db", "#a94733"]
+    description: "温润手账纸感与暖陶红点缀（默认）"
   },
   {
     id: "sage",
     label: "鼠尾草茶",
-    description: "奶绿柔纸与沉静鼠尾草墨绿，清新克制",
-    swatches: ["#f3f8f4", "#e6f0e8", "#3d7362"]
+    description: "奶绿柔纸与沉静鼠尾草墨绿，清新克制"
   },
   {
     id: "sakura",
     label: "樱雾奶茶",
-    description: "淡杏樱花纸感与柔雾玫瑰，柔和浪漫",
-    swatches: ["#fdf4f2", "#f6e7e5", "#a34b60"]
+    description: "淡杏樱花纸感与柔雾玫瑰，柔和浪漫"
   },
   {
     id: "night",
     label: "海盐静夜",
-    description: "温润炭蓝暗底与暖琥珀点缀，夜间护眼",
-    swatches: ["#1b2028", "#262e39", "#d99268"]
+    description: "温润炭蓝暗底与暖琥珀点缀，夜间护眼"
   }
 ];
 
@@ -55,6 +50,8 @@ function applyThemeToDocument(theme: UiThemeId) {
   if (typeof document === "undefined") return;
   if (theme === "warm") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", theme);
+  const canvas = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+  if (canvas) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", canvas);
 }
 
 type ThemeContextValue = {
@@ -131,10 +128,8 @@ export function ThemeSettings() {
                         close();
                       }}
                     >
-                      <span className="style-swatch" aria-hidden="true">
-                        {item.swatches.map((color, index) => (
-                          <span key={index} style={{ background: color }} />
-                        ))}
+                      <span className="style-swatch" data-theme-swatch={item.id} aria-hidden="true">
+                        <span /><span /><span />
                       </span>
                       <span className="style-picker-copy">
                         <strong>{item.label}</strong>

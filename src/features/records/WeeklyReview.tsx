@@ -1,3 +1,5 @@
+import { TimeBars } from "../../ui/TimeBars";
+import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/calendar";
 import { type ReactNode } from "react";
 import {
   type V2ExplicitReminder,
@@ -274,5 +276,26 @@ function SummaryPreferenceControls({
         </button>
       </div>
     </div>
+  );
+}
+
+export function RecordWeekChart({ records }: { records: readonly { createdAt: string }[] }) {
+  const counts = new Map<string, number>();
+  for (const { createdAt } of records) {
+    const date = new Date(createdAt);
+    if (Number.isNaN(date.getTime())) continue;
+    const day = localDateKey(date);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  return (
+    <section className="record-week-chart" aria-label="本周共享记录">
+      <TimeBars bars={calendarWeek(new Date()).map(({ key, date, isToday, isFuture }) => {
+        const count = counts.get(key) ?? 0;
+        return {
+          key, label: weekday.format(date), current: isToday, count: isFuture ? undefined : count,
+          description: `${monthDay.format(date)}${isToday ? "，今天" : ""}，${isFuture ? "未到" : `${count} 条共享记录`}`
+        };
+      })} />
+    </section>
   );
 }

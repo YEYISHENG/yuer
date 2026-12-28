@@ -89,19 +89,21 @@ export default function SettingsDataTools({ data, comments, onChange, emailMode 
         </section>
       ) : null}
 
-      <ThemeSettings />
+      <div className="settings-list">
+        <ThemeSettings />
 
-      <MapSettings />
+        <MapSettings />
 
-      <section className="v2-space-panel settings-data-tools" aria-label="使用小贴士">
-        <button type="button" className="settings-entry-row" onClick={() => setTipsOpen(true)}>
-          <span className="settings-entry-copy">
-            <strong><CircleHelp size={15} />使用小贴士</strong>
-            <small>数据找回、双人同步、添加到桌面等 {usageTips.length} 条说明</small>
-          </span>
-          <ChevronRight size={17} aria-hidden="true" />
-        </button>
-      </section>
+        <section className="v2-space-panel settings-data-tools" aria-label="使用小贴士">
+          <button type="button" className="settings-entry-row" onClick={() => setTipsOpen(true)}>
+            <span className="settings-entry-copy">
+              <strong><CircleHelp size={15} />使用小贴士</strong>
+              <small>数据找回、双人同步、添加到桌面等 {usageTips.length} 条说明</small>
+            </span>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        </section>
+      </div>
 
       {tipsOpen ? (
         <AppModal

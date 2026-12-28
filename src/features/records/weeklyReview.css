@@ -1,0 +1,193 @@
+.summary-card {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.summary-title-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.summary-card h1,
+.summary-card h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-section-title);
+  font: var(--font-display-weight) 1.3rem/1.3 var(--font-display);
+}
+
+.summary-card p {
+  margin-bottom: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.rich-summary .ghost-button {
+  min-width: 120px;
+}
+
+.summary-block {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+}
+
+.summary-block h3 {
+  margin-bottom: var(--space-1);
+  color: var(--ink);
+  font-size: var(--font-label);
+}
+
+.summary-block ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.summary-scroll-list {
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.summary-scroll-list::-webkit-scrollbar {
+  display: none;
+}
+
+.summary-block li {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.summary-block li span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.summary-block .muted-line,
+.summary-time,
+.import-message {
+  color: var(--muted);
+}
+
+.summary-time {
+  margin: 0;
+  font-size: 12px;
+}
+
+.summary-notice {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.home-v2-summary {
+  display: grid;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+}
+
+.home-v2-reminders {
+  display: grid;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.home-v2-summary h3 {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-size: var(--font-body);
+}
+
+.home-v2-reminders h3 {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.home-v2-reminders p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.home-v2-summary-kicker {
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.home-v2-summary-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.home-v2-reminder-form,
+.home-v2-reminder-list {
+  display: grid;
+  gap: 8px;
+}
+
+.home-v2-reminder-form {
+  grid-template-columns: minmax(0, 1fr) 136px;
+}
+
+.home-v2-reminder-form textarea,
+.home-v2-reminder-form .select-label,
+.home-v2-reminder-form button {
+  grid-column: 1 / -1;
+}
+
+.home-v2-reminder-item {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.home-v2-reminder-item time,
+.home-v2-reminder-item small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.home-v2-reminder-item strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.home-v2-reminder-item button {
+  justify-self: start;
+}

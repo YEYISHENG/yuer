@@ -1,0 +1,119 @@
+:where(:root, [data-theme-swatch]) {
+  --paper: #f7f5f0;
+  --surface-rgb: 255 255 255;
+  --surface: rgb(var(--surface-rgb));
+  --field-fill: var(--surface);
+  --canvas: #f7f5f0;
+  --neutral-fill: #efede8;
+  --ink: #111111;
+  --muted: #64625d;
+  --line: #dad7d0;
+  --accent: #bd512e;
+  --accent-ink: #883c25;
+  --accent-soft: #f1e9e2;
+  --accent-line: #d8b4a4;
+  --danger-ink: #9b3d34;
+  --danger-soft: #fff2ef;
+  --danger-line: rgba(181, 88, 72, 0.24);
+  --on-accent: #fff;
+  --danger-solid: #a43e30;
+  --on-danger: #fffaf4;
+  --favorite-soft: #fff5d5;
+  --favorite-ink: #775800;
+  --favorite-line: #e0c56e;
+  --paper-gloss: rgba(255, 255, 255, 0.42);
+
+  --font-caption: 0.75rem;
+  --font-label: 0.8125rem;
+  --font-body: 0.875rem;
+  --font-card-title: 1rem;
+  --font-section-title: 1.125rem;
+  --font-page-title: 1.75rem;
+  --font-display: "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", SimSun, "New York", Georgia, serif;
+  --font-display-weight: 500;
+  --shadow-panel: 0 4px 16px rgb(0 0 0 / .06);
+  --shadow-dialog: 0 14px 42px rgb(0 0 0 / .18);
+  --control-height: 44px;
+  --action-fill: var(--ink);
+  --action-ink: var(--surface);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-panel: 18px;
+  --radius-dialog: 24px;
+  --radius-pill: 999px;
+}
+
+:root {
+  font-family:
+    "Noto Sans SC", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+:where(:root[data-theme="sage"], [data-theme-swatch="sage"]) {
+  --paper: #f5f7f3;
+  --surface-rgb: 253 254 252;
+  --canvas: #eef2eb;
+  --neutral-fill: #e7ede3;
+  --ink: #202a22;
+  --muted: #536258;
+  --line: #d6dfd4;
+  --accent: #3d7362;
+  --accent-ink: #2a5447;
+  --accent-soft: #dff0e8;
+  --accent-line: #b4d5c6;
+  --danger-ink: #9b3d34;
+  --danger-soft: #fff2ef;
+  --danger-line: rgba(181, 88, 72, 0.24);
+}
+
+:where(:root[data-theme="sakura"], [data-theme-swatch="sakura"]) {
+  --paper: #fbf6f5;
+  --surface-rgb: 255 252 251;
+  --canvas: #f4eceb;
+  --neutral-fill: #f3e8e6;
+  --ink: #302526;
+  --muted: #6b5359;
+  --line: #e5d6d5;
+  --accent: #a34b60;
+  --accent-ink: #8f3f51;
+  --accent-soft: #fae4e8;
+  --accent-line: #e8bec7;
+  --danger-ink: #9b3d34;
+  --danger-soft: #fff2ef;
+  --danger-line: rgba(181, 88, 72, 0.24);
+}
+
+:where(:root[data-theme="night"], [data-theme-swatch="night"]) {
+  color-scheme: dark;
+  --paper: #161513;
+  --surface-rgb: 33 31 28;
+  --field-fill: #2e2c29;
+  --canvas: #161513;
+  --neutral-fill: #342f29;
+  --ink: #f4f2ed;
+  --muted: #aaa49b;
+  --line: #4c4740;
+  --accent: #ed987c;
+  --accent-ink: #f0af99;
+  --accent-soft: rgba(217, 146, 104, 0.16);
+  --accent-line: rgba(217, 146, 104, 0.38);
+  --danger-ink: #f2a296;
+  --danger-soft: rgba(217, 102, 86, 0.16);
+  --danger-line: rgba(242, 162, 150, 0.34);
+  --on-accent: #171c23;
+  --danger-solid: #f2a296;
+  --on-danger: #171c23;
+  --favorite-soft: #403722;
+  --favorite-ink: #f7d78b;
+  --favorite-line: #776137;
+  --paper-gloss: rgba(255, 255, 255, 0.06);
+}

@@ -6,3 +6,5 @@
 - 实测 Nominatim 的北京大学结果将海淀区放在 city，直辖市信息来自四级行政区代码。搜店名时也可能出现行业无关的结果，见[检索测试](src/services/osmMapService.test.ts)。
 
 - 高德 Web 服务 v3 周边搜索实测，基础返回含 cityname 和 adname，未含 adcode。不能将缺少行政区代码直接判为外地。店名检索还会返回同址其他商户。
+
+- 四主题浏览器验收对实际绘制的页面背景叠加计算文字对比度，可以检查继承、透明背景和选中态。验收入口见[主题浏览器用例](tests/prototype.spec.ts)。

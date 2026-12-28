@@ -145,17 +145,13 @@ export function FeedSection({
                     )}
                     {record.mediaAssets.length > 0 && (
                       <div className="record-media-list" aria-label="V2 记录素材">
-                        {record.mediaAssets.map(asset => {
-                          const cover = asset === firstImage;
-                          const title = asset.title ?? asset.filename ?? asset.url;
-                          return (
-                            <V2MediaLink asset={asset} key={asset.id} stopPropagation>
-                              {href => cover && href ? (
-                                <img className="entry-cover" src={href} alt={title} loading="lazy" />
-                              ) : <><Link size={13} /><span>{mediaKindLabels[asset.kind]}</span>{title}</>}
-                            </V2MediaLink>
-                          );
-                        })}
+                        {record.mediaAssets.map(asset => (
+                          <V2MediaLink asset={asset} key={asset.id} stopPropagation showCover={asset === firstImage}>
+                            <Link size={13} />
+                            <span>{mediaKindLabels[asset.kind]}</span>
+                            {asset.title ?? asset.filename ?? asset.url}
+                          </V2MediaLink>
+                        ))}
                       </div>
                     )}
                   </MediaNearViewport>

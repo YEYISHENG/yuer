@@ -26,18 +26,26 @@ export function V2MediaList({
   );
 }
 
-export function V2MediaLink({ asset, children, stopPropagation }: { asset: V2MediaAsset; children: ReactNode | ((href: string | undefined) => ReactNode); stopPropagation?: boolean }) {
+export function V2MediaLink({ asset, children, stopPropagation, showCover }: {
+  asset: V2MediaAsset;
+  children: ReactNode;
+  stopPropagation?: boolean;
+  showCover?: boolean;
+}) {
   const href = useV2MediaHref(asset);
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      aria-disabled={href ? undefined : true}
-      onClick={stopPropagation ? (event) => event.stopPropagation() : undefined}
-    >
-      {typeof children === "function" ? children(href) : children}
-    </a>
+    <>
+      {showCover && href && <img className="entry-cover" src={href} alt="" loading="lazy" />}
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        aria-disabled={href ? undefined : true}
+        onClick={stopPropagation ? (event) => event.stopPropagation() : undefined}
+      >
+        {children}
+      </a>
+    </>
   );
 }
 

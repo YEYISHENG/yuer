@@ -340,10 +340,3 @@
   object-fit: cover;
   border-radius: var(--radius-control);
 }
-
-.record-media-list a:has(.entry-cover) {
-  flex: 0 0 100%;
-  padding: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-}

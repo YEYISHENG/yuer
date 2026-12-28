@@ -210,6 +210,8 @@ V3 足迹实时位置使用足迹位置快照。浏览器在用户明确开启�
 
 百度地图地点搜索需要浏览器端 AK 对应的应用启用 `JS地点检索`。输入部分地点名称会自动检索候选，搜索选中的地点默认保存为当前成员私密足迹；坐标系和候选面板行为见 [ADR-0041](./adr/0041-footprint-place-search.md)。
 
+足迹回顾图表的视觉参考见 [Porcelain Deck 数据图表规范](https://stringers.io/styles/cards/porcelain-deck.md#6-data-media--interactive-states)，交互样例见 [足迹浏览器测试](../tests/footprint-long-lists.spec.ts)。
+
 真实试用前也可以生成一份交付包：
 
 ```bash

@@ -6081,95 +6081,16 @@ button:disabled {
   flex: 1;
 }
 
-.footprint-wishlist-scope,
-.footprint-review-totals dt {
+.footprint-wishlist-scope {
   color: var(--muted);
   font-size: var(--font-caption);
 }
 
-.footprint-wishlist-actions,
-.footprint-review-place span {
+.footprint-wishlist-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-}
-
-.footprint-review-totals {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.footprint-review-totals > div {
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--paper);
-}
-
-.footprint-review-totals dd {
-  margin: 0;
-  color: var(--accent-ink);
-  font-size: var(--font-page-title);
-  font-weight: 700;
-}
-
-.footprint-review-chart {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 3px;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.footprint-review-chart li {
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  gap: 4px;
-  height: 76px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 10px;
-  text-align: center;
-}
-
-.footprint-review-chart li span {
-  align-content: start;
-  min-height: 2px;
-  border-radius: 4px 4px 0 0;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.footprint-review-chart li small {
-  font-size: inherit;
-  white-space: nowrap;
-}
-
-.footprint-review-rank {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.footprint-review-place > :is(.footprint-cover-image,.footprint-cover-placeholder) {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-}
-.footprint-review-place strong { margin-right: auto; overflow-wrap: anywhere; }
-.footprint-review-rank li,
-.footprint-review-place {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
 }
 
 @media (max-width: 360px) {

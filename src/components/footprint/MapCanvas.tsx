@@ -182,14 +182,13 @@ export function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
       )}
       <div className="footprint-map-places-accessible" aria-label="足迹地图地点标记">
         {savedPlaces.map(place => {
-          const source = place.id.startsWith("server:") ? "服务端" : "";
           const status = place.isLit ? "已点亮" : "待探索";
           return (
             <Fragment key={place.id}>
               {(place.isLit || place.isPlanned) && (
-                <button type="button" aria-label={source + status + "地图标记"}
+                <button type="button" aria-label={status + "地图标记"}
                   onClick={() => onSelectSavedPlace(place.litTargetId ?? place.id)}>
-                  {source}{status}：{place.name}
+                  {status}：{place.name}
                 </button>
               )}
               {place.isFavorite && (

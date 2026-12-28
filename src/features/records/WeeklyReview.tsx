@@ -46,10 +46,10 @@ export function HomeV2WeeklySummary({
   const memberName = (memberId: string) => members.find((member) => member.id === memberId)?.displayName ?? "成员";
 
   return (
-    <div className="home-v2-summary" aria-label="首页 V2 本周回看">
+    <div className="home-v2-summary" aria-label="本周回看">
       <div>
-        <p className="home-v2-summary-kicker">V2 账号会话 · {activeMember.displayName}</p>
-        <h3>真实双人空间的安静回看</h3>
+        <p className="home-v2-summary-kicker">{activeMember.displayName} 的回看</p>
+        <h3>我们的本周回看</h3>
       </div>
       <SummaryPreferenceControls
         preference={preference}
@@ -58,7 +58,7 @@ export function HomeV2WeeklySummary({
       />
       {summary ? (
         <>
-          <SummaryBlock title="V2 新增共享记录" empty="账号会话这周还没有新的共享记录。">
+          <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
             {summary.records.map((record) => (
               <li key={record.id}>
                 <strong>{memberName(record.authorId)}</strong>：{trimText(describeSharedRecord(record), 56)}
@@ -66,7 +66,7 @@ export function HomeV2WeeklySummary({
             ))}
           </SummaryBlock>
 
-          <SummaryBlock title="V2 新确认的共享卡片" empty="账号会话还没有新的共享卡片。">
+          <SummaryBlock title="新确认的共享卡片" empty="还没有新的共享卡片。">
             {summary.memories.map((memory) => (
               <li key={memory.id}>
                 {memory.title}
@@ -75,7 +75,7 @@ export function HomeV2WeeklySummary({
             ))}
           </SummaryBlock>
 
-          <SummaryBlock title="提案状态变化" empty="账号会话里的主线、支线、DLC 还很安静。">
+          <SummaryBlock title="提案状态变化" empty="主线、支线、DLC 这周都很安静。">
             {summary.changedProposals.map((proposal) => (
               <li key={proposal.id}>
                 {proposalLabels[proposal.kind as ProposalKind]}「{proposal.title}」{statusLabels[proposal.status]}
@@ -84,14 +84,14 @@ export function HomeV2WeeklySummary({
             ))}
           </SummaryBlock>
 
-          <SummaryBlock title="V2 可以继续聊的小话题" empty="没有新的小话题也没关系。">
+          <SummaryBlock title="可以继续聊的小话题" empty="没有新的小话题也没关系。">
             {summary.followUpTopics.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </SummaryBlock>
 
           {summary.partnerSignals.length ? (
-            <SummaryBlock title="V2 TA 最近提到的线索" empty="还没有捕捉到相关线索。">
+            <SummaryBlock title="TA 最近提到的线索" empty="还没有捕捉到相关线索。">
               {summary.partnerSignals.map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -99,12 +99,12 @@ export function HomeV2WeeklySummary({
           ) : null}
 
           <p className="summary-time">
-            V2 最近生成：{new Date(summary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
+            最近生成：{new Date(summary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
           </p>
         </>
       ) : (
         <p className="home-v2-summary-empty">
-          {isGenerating ? "正在轻轻整理账号会话。" : "账号会话摘要不会自动打扰对方，想回看时再生成。"}
+          {isGenerating ? "正在轻轻整理本周内容。" : "摘要不会自动打扰对方，想回看时再生成。"}
         </p>
       )}
     </div>
@@ -145,38 +145,38 @@ export function HomeV2ReminderPanel({
   const memoryById = new Map(memories.map((memory) => [memory.id, memory]));
 
   return (
-    <div className="home-v2-reminders" aria-label="首页 V2 安静提醒">
+    <div className="home-v2-reminders" aria-label="安静提醒">
       <div>
-        <p className="home-v2-summary-kicker">V2 账号会话 · {activeMember.displayName}</p>
+        <p className="home-v2-summary-kicker">{activeMember.displayName} 的提醒</p>
         <h3>只提醒自己的小回看</h3>
         <p>不推送给 TA，也不会变成红点或待办。</p>
       </div>
 
-      <div className="home-v2-reminder-form" aria-label="首页 V2 安静提醒表单">
+      <div className="home-v2-reminder-form" aria-label="安静提醒表单">
         <input
           value={reminderTitle}
           onChange={(event) => onReminderTitleChange(event.target.value)}
           placeholder="比如：周末看看照片"
-          aria-label="首页 V2 安静提醒标题"
+          aria-label="安静提醒标题"
         />
         <input
           value={reminderDate}
           onChange={(event) => onReminderDateChange(event.target.value)}
           type="date"
-          aria-label="首页 V2 安静提醒日期"
+          aria-label="安静提醒日期"
         />
         <textarea
           value={reminderNote}
           onChange={(event) => onReminderNoteChange(event.target.value)}
           placeholder="给自己留一句很短的说明，可选。"
-          aria-label="首页 V2 安静提醒说明"
+          aria-label="安静提醒说明"
         />
         <div className="select-label">
           <span>关联记忆，可选</span>
           <OptionPicker
             eyebrow="安静提醒"
             title="选择关联记忆"
-            ariaLabel="首页 V2 安静提醒关联记忆"
+            ariaLabel="安静提醒关联记忆"
             value={reminderSourceMemoryId}
             searchable={memories.length > 4}
             searchPlaceholder="搜索记忆标题或内容"

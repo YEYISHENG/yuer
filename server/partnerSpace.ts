@@ -2274,7 +2274,7 @@ export class InMemoryPartnerSpaceStore {
       space.members.some((member) => member.accountId === accountId)
     );
     if (alreadyBound) {
-      throw new PartnerSpaceError("ACCOUNT_ALREADY_BOUND", "这个账号已经绑定了一个 V2 伴侣空间。");
+      throw new PartnerSpaceError("ACCOUNT_ALREADY_BOUND", "这个账号已经绑定了一个伴侣空间。");
     }
   }
 
@@ -2723,7 +2723,7 @@ function buildWeeklyOrganizationSchedule(latestWeeklyJob?: V2OrganizationJob): V
     lastRunAt,
     nextRunAfter,
     canRunNow: now >= nextRunTime,
-    note: "MVP Beta 先按每周一次模拟整理节奏展示；当前仍由用户手动运行，不做红点或催办。"
+    note: "按每周一次节奏轻回看，当前由你主动触发，不做红点或催办。"
   };
 }
 

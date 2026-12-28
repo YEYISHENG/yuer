@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { resolveFootprintMapCenter, type FootprintMapCenter } from "./services/footprintMapProvider";
 import {
   actorLabels,
+  filterVisibleTags,
   proposalLabels,
   statusLabels,
   trimText,
@@ -208,7 +209,7 @@ const V2_MEDIA_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
 const defaultV3ServerInspirationNotice: V3ServerInspirationNotice = {
   state: "idle",
   message: "今日灵感还没有生成；它们只会进入候选列表。",
-  detail: "缺少真实 AI、地图或活动线索时，会用本地规则准备少量候选，不会自动创建正式提案或记忆。"
+  detail: "缺少真实 AI、地图或活动线索时，会用内置建议准备少量候选，不会自动创建正式提案或记忆。"
 };
 
 type ViewMode = "records" | "drafts" | "memories" | "footprints" | "settings";
@@ -438,7 +439,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [recordCommentDraft, setRecordCommentDraft] = useState("");
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
-  const [summaryNotice, setSummaryNotice] = useState("摘要会基于当前本地内容生成，不会推送给对方。");
+  const [summaryNotice, setSummaryNotice] = useState("摘要不会自动推送给对方，随时可以手动整理。");
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
   const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const [proposalKind, setProposalKind] = useState<ProposalKind>("side");
@@ -690,7 +691,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         id: v2Record.id,
         recordKey: `v2:${v2Record.id}`,
         authorId: v2Record.authorId,
-        authorLabel: v2MemberNames.get(v2Record.authorId) ?? "V2 成员",
+        authorLabel: v2MemberNames.get(v2Record.authorId) ?? "成员",
         authorSide: v2MemberSides.get(v2Record.authorId) ?? "invitee",
         content: describeSharedRecord(v2Record),
         visit: v2Record.visit,
@@ -867,7 +868,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
     if (!v2Space) return;
     const confirmed = window.confirm(
-      "退出本设备只会清除当前浏览器保存的 V2 会话索引，不会删除本地 API 中的伴侣空间、共享记录、共享卡片或双方私密内容。请确认已经保存当前视角恢复码或 V2 备份。继续吗？"
+      "退出后只会清除这台设备上的登录状态，不会删除伴侣空间、共享记录、共享卡片或双方私密内容。请确认已经保存恢复码或个人备份。继续吗？"
     );
     if (!confirmed) return;
     void sharing.stop();
@@ -886,7 +887,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2InviteCode("");
     setV2CreatorName("我");
     setV2SpaceName("我们的存档点");
-    setV2Error("已退出本设备的 V2 会话。服务端数据仍在，可以用本地恢复码或 V2 备份找回；这不是账号注销或退出伴侣空间。");
+    setV2Error("已在这台设备上退出。空间数据仍保留在云端，可以用恢复码或个人备份找回；这不是注销账号或退出伴侣空间。");
     setV2ContentError(null);
   }
 
@@ -907,7 +908,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2IgnoredSuggestions([]);
     } catch (caught) {
       if (sessionToken === v2SessionTokenRef.current) {
-        setV2ContentError(caught instanceof Error ? caught.message : "读取 V2 内容失败。");
+        setV2ContentError(caught instanceof Error ? caught.message : "读取内容失败。");
       }
     } finally {
       if (sessionToken === v2SessionTokenRef.current) setV2ContentStatus("idle");
@@ -992,7 +993,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     try {
       setV2WeeklySummary(await getV2WeeklySummary(v2Space.id, v2ActiveSessionToken));
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "生成 V2 本周摘要失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "生成本周摘要失败。");
     } finally {
       setV2SummaryStatus("idle");
     }
@@ -1012,13 +1013,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2Content((current) => (current ? { ...current, summaryPreference } : current));
       setSummaryNotice(
         summaryPreference.paused
-          ? "已把 V2 摘要先放安静；之后仍可以手动生成。"
+          ? "已把摘要先放安静；之后仍可以手动生成。"
           : summaryPreference.cadence === "manual"
-            ? "V2 摘要已改为只在你主动点击时生成。"
-            : "V2 摘要已回到每周轻回看节奏。"
+            ? "摘要已改为只在你主动点击时生成。"
+            : "摘要已回到每周轻回看节奏。"
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "更新 V2 摘要偏好失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "更新摘要偏好失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1028,7 +1029,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember || !v2MemoryTitle.trim() || !v2MemoryContent.trim()) return;
     if (
       v2MemoryVisibility === "shared" &&
-      !window.confirm("保存为 V2 共享卡片后，TA 也可以看到。继续吗？")
+      !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")
     ) {
       return;
     }
@@ -1041,7 +1042,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         visibility: v2MemoryVisibility,
         title: v2MemoryTitle.trim(),
         content: v2MemoryContent.trim(),
-        tags: [v2MemoryVisibility === "private" ? "V2 私密" : "V2 共享"],
+        tags: [],
         sheetId: v2MemorySheetId || undefined,
       }, v2ActiveSessionToken);
       setV2MemoryTitle("");
@@ -1051,7 +1052,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setMemoryFormOpen(false);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存 V2 记忆卡片失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "保存记忆卡片失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1065,7 +1066,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     if (
       selectedPrivateMemories.length &&
-      !window.confirm("发布后，勾选的 V2 私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
+      !window.confirm("发布后，勾选的私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
     ) {
       return;
     }
@@ -1082,7 +1083,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setSelectedRecordId(null);
       setRecordCommentDraft("");
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "发布 V2 共享记录失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "发布共享记录失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1115,7 +1116,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setEditingV2DraftContent("");
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存 V2 草稿修改失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "保存草稿修改失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1123,7 +1124,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDiscardV2Draft(draft: V2Draft) {
     if (!v2Space || !v2ActiveMember) return;
-    if (!window.confirm("这条 V2 私密草稿会被丢弃，不会通知 TA。继续吗？")) return;
+    if (!window.confirm("这条私密草稿会被丢弃，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1149,7 +1150,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           : current
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "丢弃 V2 草稿失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "丢弃草稿失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1194,7 +1195,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       handleCancelEditV2Memory();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存 V2 记忆卡片失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "保存记忆卡片失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1202,7 +1203,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDeleteV2PrivateMemory(memory: V2MemoryCard) {
     if (!v2Space || !v2ActiveMember) return;
-    if (!window.confirm("这张 V2 私密卡片会被删除，不会通知 TA。继续吗？")) return;
+    if (!window.confirm("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1220,7 +1221,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "删除 V2 私密卡片失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "删除私密卡片失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1266,7 +1267,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "更新 V2 共享卡片删除请求失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "更新共享卡片删除请求失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1288,7 +1289,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "关闭 V2 共享卡片告知失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "关闭共享卡片告知失败。");
     }
   }
 
@@ -1305,7 +1306,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2AuthorizedPrivateMemoryIds(new Set());
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "运行 V2 每周整理失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "运行每周整理失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1329,7 +1330,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2ReminderSourceMemoryId("");
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "创建 V2 安静提醒失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "创建安静提醒失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1352,7 +1353,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "关闭 V2 安静提醒失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "关闭安静提醒失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1388,7 +1389,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }, v2ActiveSessionToken);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "更新 V2 整理建议失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "更新整理建议失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1403,7 +1404,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await ignoreV2Suggestion(v2Space.id, suggestionId, v2ActiveSessionToken);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "忽略 V2 整理建议失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "忽略整理建议失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1425,7 +1426,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       );
       setV2IgnoredSuggestionsOpen(true);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "读取已忽略 V2 整理建议失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "读取已忽略整理建议失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1441,7 +1442,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2IgnoredSuggestions((current) => current.filter((suggestion) => suggestion.id !== suggestionId));
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "恢复 V2 整理建议失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "恢复整理建议失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1449,7 +1450,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleSaveV2Suggestion(suggestionId: string, visibility: V2MemoryVisibility) {
     if (!v2Space || !v2ActiveMember) return;
-    if (visibility === "shared" && !window.confirm("保存为 V2 共享卡片后，TA 也可以看到。继续吗？")) {
+    if (visibility === "shared" && !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")) {
       return;
     }
 
@@ -1460,7 +1461,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await saveV2SuggestionAsMemory(v2Space.id, suggestionId, visibility, v2ActiveSessionToken);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存 V2 整理建议失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "保存整理建议失败。");
     } finally {
       setV2SuggestionAction(null);
     }
@@ -1500,7 +1501,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setProposalFormOpen(false);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "创建 V2 提案失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "创建提案失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1558,11 +1559,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
       setSummaryNotice(
         result.footprintArea
-          ? `已接下「${acceptOptions.title}」，并在服务端足迹里生成待探索区域。`
-          : `已接下「${acceptOptions.title}」，它已进入服务端提案列表。`
+          ? `已接下「${acceptOptions.title}」，并在足迹里生成待探索区域。`
+          : `已接下「${acceptOptions.title}」，它已进入提案列表。`
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "接下 V3 今日灵感失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "接下今日灵感失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1576,9 +1577,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     try {
       await dismissV3TodayInspiration(v2Space.id, inspirationId, v2ActiveSessionToken);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setSummaryNotice("已从服务端候选列表轻轻划掉这条今日灵感。");
+      setSummaryNotice("已从候选列表轻轻划掉这条今日灵感。");
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "划掉 V3 今日灵感失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "划掉今日灵感失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1591,7 +1592,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember) return;
     if (
       draft.memoryVisibility === "shared" &&
-      !window.confirm("存为服务端共享记忆后，TA 也可以看到标题、内容和归类。继续吗？")
+      !window.confirm("存为共享记忆后，TA 也可以看到标题、内容和归类。继续吗？")
     ) {
       return;
     }
@@ -1615,10 +1616,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setSelectedMemoryId(null);
       setViewMode("memories");
       setSummaryNotice(
-        `已把「${memoryOptions.title}」存入服务端${memoryOptions.visibility === "shared" ? "共享" : "私密"}记忆。`
+        `已把「${memoryOptions.title}」存入${memoryOptions.visibility === "shared" ? "共享" : "私密"}记忆。`
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "存入 V3 今日灵感失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "存入今日灵感失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1637,9 +1638,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         v2ActiveSessionToken
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setSummaryNotice(`已把「${area.name}」点亮为服务端共同足迹区域，并自动生成一条共享回看记录。`);
+      setSummaryNotice(`已把「${area.name}」点亮为共同足迹区域，并自动生成一条共享回看记录。`);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "点亮服务端足迹区域失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "点亮足迹区域失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -1675,7 +1676,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setSelectedV2MemoryId(result.memory.id);
       setSelectedMemoryId(null);
       setViewMode("memories");
-      setSummaryNotice(`已把服务端足迹「${area.name}」沉淀为记忆卡片。`);
+      setSummaryNotice(`已把足迹「${area.name}」沉淀为记忆卡片。`);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "存入记忆失败。");
     } finally {
@@ -1708,11 +1709,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setViewMode("drafts");
       setSummaryNotice(
         result.existing
-          ? `「${result.inspiration.title}」已在服务端今日灵感候选列表里。`
-          : `已从服务端足迹「${area.name}」生成今日灵感候选。`
+          ? `「${result.inspiration.title}」已在今日灵感候选列表里。`
+          : `已从足迹「${area.name}」生成今日灵感候选。`
       );
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "从服务端足迹生成今日灵感失败。";
+      const message = caught instanceof Error ? caught.message : "从足迹生成今日灵感失败。";
       setV3ServerInspirationNotice({
         state: "error",
         message: "足迹暂时没有生成新的候选；已有内容不会改变。",
@@ -2046,16 +2047,16 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleShareV3PrivateFootprintArea(area: V3FootprintArea) {
     if (!v2Space || !v2ActiveMember || area.visibility !== "private") return;
-    if (!window.confirm("转为服务端共享足迹后，TA 也可以看到区域名称、时间和备注。继续吗？")) return;
+    if (!window.confirm("转为共享足迹后，TA 也可以看到区域名称、时间和备注。继续吗？")) return;
     setV2ContentStatus("footprint");
     setV2ContentError(null);
 
     try {
       await shareV3PrivateFootprintArea(v2Space.id, area.id, v2ActiveSessionToken);
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setSummaryNotice(`已把服务端私密足迹「${area.name}」转为双方可见。`);
+      setSummaryNotice(`已把私密足迹「${area.name}」转为双方可见。`);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "服务端私密足迹转共享失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "私密足迹转共享失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -2063,7 +2064,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDeleteV3PrivateFootprintArea(area: V3FootprintArea) {
     if (!v2Space || !v2ActiveMember || area.visibility !== "private") return;
-    if (!window.confirm("删除服务端私密足迹只会移除当前成员自己的私密标记。继续吗？")) return;
+    if (!window.confirm("删除私密足迹只会移除当前成员自己的私密标记。继续吗？")) return;
     setV2ContentStatus("footprint");
     setV2ContentError(null);
 
@@ -2073,9 +2074,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         await deleteV2MediaAsset(v2Space.id, area.coverMediaAssetId, v2ActiveSessionToken).catch(() => undefined);
       }
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setSummaryNotice(`已删除服务端私密足迹「${area.name}」。`);
+      setSummaryNotice(`已删除私密足迹「${area.name}」。`);
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "删除服务端私密足迹失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "删除私密足迹失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -2094,7 +2095,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
     if (
       action === "approve" &&
-      !window.confirm("同意后这个服务端共享足迹区域会从双方视角移除。继续吗？")
+      !window.confirm("同意后这个共享足迹区域会从双方视角移除。继续吗？")
     ) {
       return;
     }
@@ -2116,12 +2117,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setSummaryNotice(
         result.footprintArea
           ? action === "withdraw"
-            ? `已撤回服务端足迹「${area.name}」的删除请求。`
-            : `已为服务端足迹「${area.name}」发起删除确认。`
-          : `已删除服务端共享足迹「${area.name}」。`
+            ? `已撤回足迹「${area.name}」的删除请求。`
+            : `已为足迹「${area.name}」发起删除确认。`
+          : `已删除共享足迹「${area.name}」。`
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "更新服务端足迹删除确认失败。");
+      setV2ContentError(caught instanceof Error ? caught.message : "更新足迹删除确认失败。");
     } finally {
       setV2ContentStatus("idle");
     }
@@ -2411,7 +2412,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         return;
       }
       seeds = localSuggestions;
-      setTodayInspirationStatus("联网暂不可用，已用本地规则准备周末建议。");
+      setTodayInspirationStatus("联网暂不可用，已用内置建议准备周末建议。");
     }
 
     setSpaceData((current) => {
@@ -2701,7 +2702,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       if (!window.confirm(`${requesterLabel} 已发起删除这张共享卡片。你同意后，它会从共享记忆中移除。`)) {
         return;
       }
-    } else if (!window.confirm("确认删除这张私密卡片吗？这个动作只会影响当前本地原型数据。")) {
+    } else if (!window.confirm("确认删除这张私密卡片吗？删除后无法恢复。")) {
       return;
     }
 
@@ -2868,7 +2869,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function exportMyVisibleV2Data(withPhotos = false) {
     if (!v2Space || !v2ActiveMember || !v2ActiveSessionToken) {
-      setV2StoreMessage("请先进入一个 V2 伴侣空间，再导出我的 V2 数据。");
+      setV2StoreMessage("请先进入伴侣空间，再导出我的数据。");
       return;
     }
     setIsV2StoreBusy(true);
@@ -2888,7 +2889,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         setV2StoreMessage("已导出当前账号可见的数据。");
       }
     } catch (caught) {
-      setV2StoreMessage(caught instanceof Error ? caught.message : "导出我的 V2 数据失败。");
+      setV2StoreMessage(caught instanceof Error ? caught.message : "导出我的数据失败。");
     } finally {
       setIsV2StoreBusy(false);
     }
@@ -2987,7 +2988,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 disabled={confirmedCandidateIds.has(candidate.id)}
               />
               <div className="tag-row">
-                {candidate.tags.map((tag) => (
+                {filterVisibleTags(candidate.tags).map((tag) => (
                   <span key={tag}>{tag}</span>
                 ))}
               </div>

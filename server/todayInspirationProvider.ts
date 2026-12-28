@@ -60,8 +60,8 @@ export function resolveTodayInspirationProvider(context: TodayInspirationProvide
       engine: context.rawOutput ? "aiFallback" : "localRule",
       status: "fallback",
       message: context.rawOutput
-        ? "外部 provider 输出不可用，已使用本地规则生成今日灵感。"
-        : "未接入真实 AI、地图、天气或活动 provider，已使用本地规则生成今日灵感。"
+        ? "联网灵感暂时不可用，已为你准备内置周末建议。"
+        : "尚未配置联网灵感服务，已为你准备内置周末建议。"
     }
   };
 }

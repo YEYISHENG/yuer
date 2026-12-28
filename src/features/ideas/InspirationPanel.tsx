@@ -5,7 +5,7 @@ import {
   InspirationSourceDetails,
   TodayInspirationControls,
 } from "../../components/TodayInspirationControls";
-import { proposalLabels, type V3ServerInspirationNotice } from "../shared/presentation";
+import { filterVisibleTags, proposalLabels, type V3ServerInspirationNotice } from "../shared/presentation";
 import {
   type V2MemoryVisibility,
   type V2ProposalKind,
@@ -75,7 +75,7 @@ export function TodayInspirationPanel({
                   <InspirationSourceDetails inspiration={inspiration} scope="local" />
                   <small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
                   <div className="tag-row">
-                    {inspiration.tags.map((tag) => (
+                    {filterVisibleTags(inspiration.tags).map((tag) => (
                       <span key={tag}>{tag}</span>
                     ))}
                   </div>
@@ -154,7 +154,7 @@ export function ServerInspirationPreview({
   return (
     <section
       className={`ideas-inspiration-panel server-inspiration-preview ${collapsed ? "collapsed" : "expanded"}`}
-      aria-label="服务端今日灵感候选入口"
+      aria-label="今日灵感候选列表"
     >
       <div className="section-heading section-heading-between sticky-section-heading">
         <button
@@ -178,7 +178,7 @@ export function ServerInspirationPreview({
             onGenerate={onGenerate} onRevokeLocation={onRevokeLocation}
           />
           {notice.state === "fallback" || notice.state === "error" ? (
-            <div className="today-inspiration-status" role="status" aria-label="想法页服务端今日灵感生成状态">
+            <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">
               <span>{notice.message}</span>
               {notice.detail ? <small>{notice.detail}</small> : null}
             </div>
@@ -228,7 +228,7 @@ export function ServerInspirationPreview({
 
       {activeDialog?.mode === "proposal" && dialogInspiration && dialogDraft ? (
         <AppModal
-          label={`想法页服务端候选确认：${dialogInspiration.title}`}
+          label={`今日灵感确认：${dialogInspiration.title}`}
           eyebrow="接下今日灵感"
           title="确认后转为正式提案"
           className="proposal-modal"
@@ -236,7 +236,7 @@ export function ServerInspirationPreview({
         >
           {(close) => (
             <div className="proposal-form modal-proposal-form">
-              <div className="kind-selector" role="group" aria-label="想法页服务端提案分类">
+              <div className="kind-selector" role="group" aria-label="今日灵感提案分类">
                 {(["main", "side", "dlc"] as V2ProposalKind[]).map((kind) => (
                   <button
                     key={kind}
@@ -255,7 +255,7 @@ export function ServerInspirationPreview({
                   const value = event.currentTarget.value;
                   updateDraft(dialogInspiration, (current) => ({ ...current, proposalTitle: value }));
                 }}
-                aria-label="想法页服务端提案标题"
+                aria-label="今日灵感提案标题"
                 disabled={isBusy}
               />
               <textarea
@@ -264,7 +264,7 @@ export function ServerInspirationPreview({
                   const value = event.currentTarget.value;
                   updateDraft(dialogInspiration, (current) => ({ ...current, proposalNote: value }));
                 }}
-                aria-label="想法页服务端提案说明"
+                aria-label="今日灵感提案说明"
                 disabled={isBusy}
               />
               <footer className="modal-footer">
@@ -288,7 +288,7 @@ export function ServerInspirationPreview({
 
       {activeDialog?.mode === "memory" && dialogInspiration && dialogDraft ? (
         <AppModal
-          label={`想法页服务端记忆确认：${dialogInspiration.title}`}
+          label={`今日灵感记忆确认：${dialogInspiration.title}`}
           eyebrow="今日灵感"
           title="存入记忆卡片"
           className="memory-modal"
@@ -302,7 +302,7 @@ export function ServerInspirationPreview({
                   const value = event.currentTarget.value;
                   updateDraft(dialogInspiration, (current) => ({ ...current, memoryTitle: value }));
                 }}
-                aria-label="想法页服务端记忆标题"
+                aria-label="今日灵感记忆标题"
                 disabled={isBusy}
               />
               <textarea
@@ -311,10 +311,10 @@ export function ServerInspirationPreview({
                   const value = event.currentTarget.value;
                   updateDraft(dialogInspiration, (current) => ({ ...current, memoryContent: value }));
                 }}
-                aria-label="想法页服务端记忆内容"
+                aria-label="今日灵感记忆内容"
                 disabled={isBusy}
               />
-              <div className="kind-selector compact-kind-selector" aria-label="想法页服务端记忆可见性">
+              <div className="kind-selector compact-kind-selector" aria-label="今日灵感记忆可见性">
                 {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
                   <button
                     className={dialogDraft.memoryVisibility === visibility ? "active" : ""}
@@ -328,7 +328,7 @@ export function ServerInspirationPreview({
                 ))}
               </div>
               <SheetCategoryPicker
-                label="想法页服务端记忆归类"
+                label="今日灵感记忆归类"
                 value={dialogDraft.memorySheetId}
                 onChange={(value) => updateDraft(dialogInspiration, (current) => ({ ...current, memorySheetId: value }))}
                 disabled={isBusy}

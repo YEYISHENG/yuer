@@ -344,11 +344,11 @@ test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排�
 test("双人空间共同足迹与私密地点各自收起并隔离可见性", async ({ page, browser }) => {
   await page.goto("/");
   await openPrototypeTab(page, "设置");
-  await page.getByLabel("V2 我的称呼").fill("小周");
-  await page.getByLabel("V2 空间名称").fill("长列表隔离验证");
+  await page.getByLabel("我的称呼").fill("小周");
+  await page.getByLabel("空间名称").fill("长列表隔离验证");
   await page.getByRole("button", { name: "创建双人空间" }).click();
   await page.getByRole("button", { name: "生成邀请" }).click();
-  const inviteCode = await page.getByLabel("V2 邀请码展示").locator("strong").innerText();
+  const inviteCode = await page.getByLabel("邀请码展示").locator("strong").innerText();
   expect(inviteCode).toBeTruthy();
 
   const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session") || "{}"));
@@ -413,10 +413,10 @@ test("双人空间共同足迹与私密地点各自收起并隔离可见性", as
   const partner = await partnerContext.newPage();
   await partner.goto("/");
   await openPrototypeTab(partner, "设置");
-  await partner.getByLabel("V2 我的称呼").fill("小陈");
+  await partner.getByLabel("我的称呼").fill("小陈");
   await partner.getByLabel("邀请码输入").fill(inviteCode);
   await partner.getByRole("button", { name: "用邀请码加入" }).click();
-  await expect(partner.getByLabel("V2 真实双人入口")).toContainText("长列表隔离验证");
+  await expect(partner.getByLabel("双人空间")).toContainText("长列表隔离验证");
   await openPrototypeTab(partner, "足迹");
   await expect(partner.getByLabel("共同足迹").locator(".area-card")).toHaveCount(4);
   await expect(partner.getByLabel("私密地点")).toHaveCount(0);

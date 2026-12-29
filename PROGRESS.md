@@ -49,3 +49,7 @@
 - 2026-12-29 07:11:12 EST [PR #32](https://github.com/YEYISHENG/yuer/pull/32) 已合并至 03a8709，云函数第 14 版生效，[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52517569059)成功。服务端 149 项、浏览器 77 项及邮箱专项通过。双会话离线重连在本机验收，线上核实登录页与资源，未访问真实空间。
 
 - 2026-12-29 08:39:06 EST 四项重构完成待提交：记录列表与详情共用同一份记录数据；归档按时间和编号游标翻页，页尾记录被改动后仍可继续；足迹文案与操作跟随正在编辑的地点；整理建议箱独立管理授权、确认、忽略与恢复，归类可清空（PATCH 接受 `sheetId: null`）。服务端 150 项、浏览器 78 项通过，另有 1 项失败已修复并单独复测通过。
+
+- 2026-12-29 09:02:43 EST [PR #33](https://github.com/YEYISHENG/yuer/pull/33) 已合并至 61647f1，云函数 yuer 已部署，[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52536589085)成功。无数据库迁移；未访问真实空间。
+
+- 2026-12-29 10:25 EST 在 `fix/unread-indicator-style` 按 [DESIGN.md](DESIGN.md)（Porcelain Deck）与五套主题磨砂体系重构未读留言视觉标识：彻底移除硬编码 `--notification-red: #cf2742`，在[主题变量](src/ui/theme.css)新增五套主题语义令牌（`--unread-badge-*`、`--unread-dot*`）；底栏「想法」改为柔和毛玻璃数字微胶囊（保留条数与读屏提示），记录卡片留言气泡改为主题磨砂高亮与内联 6px 主题微光珠点。完成五套主题截图视觉自检与对比度回归（五主题均 ≥ 4.5:1），并补齐 [DESIGN.md](DESIGN.md) 与 [KNOWLEDGE.md](KNOWLEDGE.md)。

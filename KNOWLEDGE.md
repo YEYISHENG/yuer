@@ -35,3 +35,6 @@
 - 全站二次确认统一走[全局确认弹窗](src/components/confirmDialog.tsx)，在 `ThemeProvider` 内挂载 `ConfirmDialogHost`，浏览器测试复用[弹窗与选择器助手](tests/helpers/uiPickers.ts)。
 
 - 双人测试空间实测两条不同记录收到新留言后，筛选能找到首批之外的记录，阅读其中一条并刷新后另一条仍保留提醒。验证入口见[长期浏览与留言验收](docs/ui-audit.md#长期浏览与留言验收)。
+- 共享记录归档分页游标使用 `(createdAt, id)` 组合定位（见[浏览契约](shared/recordBrowsing.ts)），即使页尾记录被编辑或删除仍可稳定向后翻页；整理建议清空归类时前端须显式传 `sheetId: null`，否则 `undefined` 经 JSON 序列化丢失会导致服务端保留旧分类。
+- 本机部署云函数时，固定版本 `npx supabase` 在 linux-x64 上可能缺少匹配二进制包，应改用 `npx -y supabase@latest functions deploy yuer --use-api --remote=<ref>`。
+- 悬浮磨砂底栏和卡片上的未读提示不能写死全局纯红或叠加实心 `--paper` 描边（在透明毛玻璃底栏上会露出硬暗圈且破坏玫瑰夜雾等主题氛围）；统一通过[主题变量](src/ui/theme.css)的 `--unread-badge-*` 与 `--unread-dot*` 令牌随五套主题切换，文字对比度由[主题与业务流程用例](tests/prototype.spec.ts)在五套主题下实测校验 ≥ 4.5:1。

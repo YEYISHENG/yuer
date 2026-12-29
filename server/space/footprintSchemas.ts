@@ -95,12 +95,16 @@ export const footprintVisitFieldsSchema = z.object({
   outingName: z.string().trim().min(1).max(60).optional()
 });
 
-export const updateFootprintVisitSchema = footprintVisitFieldsSchema.extend({
+const footprintVisitWriteSchema = footprintVisitFieldsSchema.extend({
   content: z.string().trim().max(2000).default(""),
   mediaAssetIds: z.array(z.string().trim().min(1)).max(footprintVisitPhotoLimit).default([])
 });
 
-export const createFootprintVisitSchema = updateFootprintVisitSchema.extend({
+export const updateFootprintVisitSchema = footprintVisitWriteSchema.extend({
+  expectedRevision: z.int().nonnegative()
+});
+
+export const createFootprintVisitSchema = footprintVisitWriteSchema.extend({
   id: z.uuid(),
   destination: z.union([
     z.object({ areaId: z.string().trim().min(1) }),

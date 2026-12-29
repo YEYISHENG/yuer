@@ -173,7 +173,7 @@ export function FootprintView({
   sharing: ReturnType<typeof useFootprintSharing>;
   onSaveSearchedFootprintPlace: (place: FootprintPlace) => Promise<void>;
   onRecordVisit: (destination: V3FootprintVisitDestination, draft: FootprintVisitDraft, photos: File[]) => Promise<string | undefined>;
-  onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]) => Promise<void>;
+  onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number) => Promise<void>;
   onDeleteVisit: (recordId: string) => Promise<void>;
   visitPhotoMaxBytes: number;
   onUpdateFavorite: (place: FootprintFavoritePlace, action: FootprintWishlistPriority | "remove" | "togglePrivate") => Promise<void>;
@@ -365,6 +365,7 @@ export function FootprintView({
     (a, b) => a.localeCompare(b, "zh-CN")
   );
   const selectedVisit = visitEntries.find((entry) => entry.id === selectedVisitId);
+  const canEditVisit = !useLocalVisits || selectedVisit?.canDelete;
   const selectedVisitPlace = selectedVisit?.visit.footprintAreaId
     ? visitAreas.find((area) => area.id === selectedVisit.visit.footprintAreaId)
     : undefined;
@@ -666,10 +667,10 @@ export function FootprintView({
             changeFootprintTab("map");
             mapView.expand((useLocalVisits ? "local:" : "server:") + selectedVisitPlace.id);
           } : undefined}
-          onEdit={() => setEditingVisitId(selectedVisit.id)}
+          onEdit={canEditVisit ? () => setEditingVisitId(selectedVisit.id) : undefined}
           onDelete={() => onDeleteVisit(selectedVisit.id)}
         />
-        {editingVisitId === selectedVisit.id && selectedVisit.canDelete ? (
+        {editingVisitId === selectedVisit.id && canEditVisit ? (
           <FootprintVisitComposer
             key={selectedVisit.id}
             placeName={selectedVisit.visit.placeName}
@@ -677,6 +678,7 @@ export function FootprintView({
             shared={!useLocalVisits}
             maxPhotoBytes={visitPhotoMaxBytes}
             existing={selectedVisit}
+            memberId={serverActiveMemberId}
             outings={outings}
             mediaAssets={serverMediaAssets}
             onSave={onUpdateVisit}

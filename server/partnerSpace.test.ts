@@ -4288,7 +4288,7 @@ describe("partner space v2 api", () => {
     assert.ok(store.listContent(spaceId, ownerId).records.some((record) => record.visit?.visitedOn === "2026-08-02"));
   });
 
-  it("到访支持完整字段，且只有记录人可以编辑同一条到访", async () => {
+  it("双方共同编辑到访，保留原作者、照片归属与版本，拒绝过期覆盖", async () => {
     const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
     const area = store.createFootprintArea({
       spaceId, memberId: ownerId, visibility: "shared", confirmShared: true, name: "安静书店",
@@ -4297,17 +4297,17 @@ describe("partner space v2 api", () => {
     const path = `/api/v2/spaces/${spaceId}/footprint-visits`;
     const id = crypto.randomUUID();
     const photos = [];
-    for (const filename of ["keep.png", "remove.png", "add.png"]) {
+    for (const filename of ["keep.png", "remove.png", "add.png", "partner.png"]) {
       const upload = await post<{ mediaAsset: { id: string; filename: string } }>(
         `/api/v2/spaces/${spaceId}/media-assets/upload`, {
           kind: "image", filename, mimeType: "image/png",
           dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII="
-        }, ownerId
+        }, filename === "partner.png" ? partnerId : ownerId
       );
       assert.equal(upload.status, 201);
       photos.push(upload.body.mediaAsset);
     }
-    const [kept, removed, added] = photos;
+    const [kept, removed, added, partnerPhoto] = photos;
     const fields = {
       visitedOn: "2026-08-02", visitedTime: "15:30", category: "购物", subcategory: "书店",
       tags: ["约会", "安静"], shopUrl: "https://example.test/bookshop", revisit: "yes",
@@ -4324,12 +4324,19 @@ describe("partner space v2 api", () => {
       ...fields, visitedTime: "16:00", tags: ["逛书店"], content: "改正了实际到访时间。",
       shopUrl: undefined, mediaAssetIds: [kept.id, added.id]
     };
-    const patch = (memberId: string) => request<{ record: { id: string; visit: typeof fields; content: string } }>(`${path}/${id}`, {
+    const patch = (memberId: string, expectedRevision: number, mediaAssetIds = update.mediaAssetIds) => request<{ record: { id: string; authorId: string; visit: { revision: number; visitedTime: string; tags: string[]; shopUrl?: string }; content: string } }>(`${path}/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json", ...memberSession(memberId) },
-      body: JSON.stringify(update)
+      body: JSON.stringify({ ...update, expectedRevision, mediaAssetIds })
     });
-    assert.equal((await patch(partnerId)).status, 403);
-    const edited = await patch(ownerId);
+    const both = [...fields.mediaAssetIds, partnerPhoto.id];
+    assert.equal((await patch(partnerId, 0, [kept.id])).status, 403);
+    const contribution = await patch(partnerId, 0, both);
+    assert.equal(contribution.status, 200);
+    assert.equal(contribution.body.record.authorId, ownerId);
+    assert.equal(contribution.body.record.visit.revision, 1);
+    assert.equal((await patch(ownerId, 0, both)).status, 409);
+    assert.equal((await patch(ownerId, 1)).status, 403);
+    const edited = await patch(ownerId, 1, [...update.mediaAssetIds, partnerPhoto.id]);
     assert.equal(edited.status, 200);
     assert.equal(edited.body.record.id, id);
     assert.equal(edited.body.record.visit.visitedTime, "16:00");
@@ -4337,12 +4344,15 @@ describe("partner space v2 api", () => {
     assert.equal(edited.body.record.visit.shopUrl, undefined);
     const shared = store.listContent(spaceId, partnerId);
     assert.equal(shared.records[0].content, "改正了实际到访时间。");
-    assert.deepEqual(shared.records[0].mediaAssetIds, [kept.id, added.id]);
+    assert.deepEqual(shared.records[0].mediaAssetIds, [kept.id, added.id, partnerPhoto.id]);
     assert.equal(existsSync(join(mediaDirectory, kept.filename)), true);
     assert.equal(existsSync(join(mediaDirectory, removed.filename)), false);
     assert.equal(existsSync(join(mediaDirectory, added.filename)), true);
     const backup = store.exportBackup();
     assert.ok(store.restoreBackup({ ...backup, confirmReplace: true }).ok);
+    assert.equal((await patch(partnerId, 1)).status, 409);
+    assert.equal((await patch(partnerId, 2)).status, 200);
+    assert.equal(existsSync(join(mediaDirectory, partnerPhoto.filename)), false);
   });
 
   it("只有作者能删除到访，并清理专属照片和关联", async () => {

@@ -126,3 +126,48 @@ test("空间提交遇到冲突时复用同一次灵感结果，不重复请求�
   assert.equal(conflict,false);
   assert.equal(calls,1);
 });
+
+test("双人同时编辑同一次到访，云端重试不会覆盖另一方刚保存的内容", async () => {
+  const owner = crypto.randomUUID();
+  const partner = crypto.randomUUID();
+  let state: CloudState = { revision: 0, snapshot: null };
+  let interleave: (() => Promise<void>) | undefined;
+  const handle = cloudHandler({
+    files: { read: assert.fail, write: assert.fail, remove: assert.fail },
+    authenticate: async token => token,
+    load: async () => structuredClone(state),
+    async commit(_, revision, snapshot) {
+      const concurrent = interleave;
+      interleave = undefined;
+      await concurrent?.();
+      if (revision !== state.revision) return false;
+      state = { revision: revision + 1, snapshot };
+      return true;
+    }
+  });
+  const call = (user: string, path: string, data?: object, method = data ? "POST" : "GET") =>
+    handle(new Request("https://example.org/yuer/api/v2/" + path, {
+      method, headers: { Authorization: "Bearer " + user }, body: data && JSON.stringify(data)
+    }));
+  await call(owner, "accounts", { displayName: "甲" });
+  const { space } = await (await call(owner, "spaces", {})).json() as { space: { id: string } };
+  const { invitation } = await (await call(owner, "invitations", { spaceId: space.id })).json() as { invitation: { code: string } };
+  await call(partner, "accounts", { displayName: "乙" });
+  assert.equal((await call(partner, "invitations/accept", { code: invitation.code })).status, 200);
+  const path = "spaces/" + space.id + "/footprint-visits";
+  const id = crypto.randomUUID();
+  const visitedOn = "2026-12-25";
+  assert.equal((await call(partner, path, {
+    visitedOn, id, content: "晚餐", confirmShared: true,
+    destination: { place: { name: "小店", placeId: "shop", center: { lat: 30, lng: 120 } } }
+  })).status, 201);
+  const edit = (user: string, content: string) =>
+    call(user, path + "/" + id, { visitedOn, content, expectedRevision: 0 }, "PATCH");
+  interleave = async () => { assert.equal((await edit(owner, "推荐牛肉")).status, 200); };
+  assert.equal((await edit(partner, "更新人均")).status, 409);
+  const { content } = await (await call(partner, "spaces/" + space.id + "/content")).json() as {
+    content: { records: { content: string; visit: { revision: number } }[] };
+  };
+  assert.equal(content.records[0].content, "推荐牛肉");
+  assert.equal(content.records[0].visit.revision, 1);
+});

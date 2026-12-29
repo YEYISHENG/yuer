@@ -1,4 +1,4 @@
-import { useRecordSync } from "./features/records/useRecordSync";
+import { useSpaceSync } from "./services/useSpaceSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
 import { resolveFootprintMapCenter, type FootprintMapCenter } from "./services/footprintMapProvider";
@@ -458,6 +458,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const recordFeedScroll = useRef<{ view: ViewMode; top: number } | undefined>(undefined);
   const [visibleDiaryDays, setVisibleDiaryDays] = useState(14);
   const [v2ContentStatus, setV2ContentStatus] = useState<V2ContentStatus>("idle");
+  const [spaceReadFailed, setSpaceReadFailed] = useState(false);
   const [v2ContentError, setV2ContentError] = useState<string | null>(null);
   const [v3ServerInspirationNotice, setV3ServerInspirationNotice] =
     useState<V3ServerInspirationNotice>(defaultV3ServerInspirationNotice);
@@ -577,10 +578,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   });
 
   const activeSpaceId = v2Space?.id;
-  const recordsStale = useRecordSync(
-    v2Content && v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed"
-      && (viewMode === "records" || viewMode === "drafts") ? viewMode : null,
-    activeSpaceId, v2ActiveSessionToken, setV2Content
+  const syncReady = v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
+  const readingFeed = viewMode === "records" || viewMode === "drafts";
+  useSpaceSync(
+    !syncReady ? null : spaceReadFailed ? "recover" : v2Content && readingFeed ? viewMode : null,
+    activeSpaceId, v2ActiveSessionToken, setV2Content, setSpaceReadFailed
   );
   useEffect(() => {
     if (viewMode !== "footprints" || !activeSpaceId || !v2ActiveSessionToken || v2Status !== "idle") return;
@@ -716,6 +718,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   function setV2SessionToken(token: string | undefined) {
+    if (v2SessionTokenRef.current !== token) {
+      setV2Content(null);
+      setSpaceReadFailed(false);
+    }
     v2SessionTokenRef.current = token;
     setV2ActiveSessionToken(token);
   }
@@ -913,7 +919,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   ) {
     if (!spaceId || !sessionToken || sessionToken !== v2SessionTokenRef.current) return;
     setV2ContentStatus("loading");
-    setV2ContentError(null);
+    setSpaceReadFailed(false);
 
     try {
       const content = await getSpaceContent(spaceId, sessionToken);
@@ -922,10 +928,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2WeeklySummary(null);
       setV2IgnoredSuggestionsOpen(false);
       setV2IgnoredSuggestions([]);
-    } catch (caught) {
-      if (sessionToken === v2SessionTokenRef.current) {
-        setV2ContentError(caught instanceof Error ? caught.message : "读取内容失败。");
-      }
+    } catch {
+      if (sessionToken === v2SessionTokenRef.current) setSpaceReadFailed(true);
     } finally {
       if (sessionToken === v2SessionTokenRef.current) setV2ContentStatus("idle");
     }
@@ -1799,14 +1803,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function handleUpdateFootprintVisit(
-    { id, content, ...details }: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]
+    { id, content, ...details }: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number
   ): Promise<void> {
     if (v2Space && v2ActiveSessionToken) {
       const { id: spaceId } = v2Space;
       const token = v2ActiveSessionToken;
       await saveWithUploadedFootprintPhotos(spaceId, token, photos, (newPhotoIds) =>
         updateV3FootprintVisit(spaceId, id, {
-          ...details, content, mediaAssetIds: [...retainedPhotoIds, ...newPhotoIds]
+          ...details, content, expectedRevision, mediaAssetIds: [...retainedPhotoIds, ...newPhotoIds]
         }, token)
       );
       await refreshV2Content(spaceId, token);
@@ -3305,8 +3309,21 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     <main className="app-shell">
       <section className="phone-frame">
         <div className="phone-content" ref={phoneContentRef}>
-        {recordsStale && <p role="status">暂时无法同步，正在显示上次的记录。</p>}
+        {spaceReadFailed && v2ActiveMember && (
+          <div className="space-read-notice" role="alert">
+            <span>{v2Content ? "暂时无法同步，正在显示上次的内容。" : "暂时无法加载空间，请检查网络后重试。"}</span>
+            <button className="ghost-button" type="button" onClick={() => void refreshV2Content()}
+              disabled={v2ContentStatus !== "idle"}>重新加载</button>
+          </div>
+        )}
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
+        {viewMode !== "settings" && !v2Content && (v2CurrentMember || v2Status === "recovering") ? (
+          <section className="space-loading" aria-busy={!spaceReadFailed}>
+            {!spaceReadFailed && <p role="status">正在加载我们的空间…</p>}
+            <div aria-hidden="true" />
+            <div aria-hidden="true" />
+          </section>
+        ) : (
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && (
           <SettingsView
@@ -3710,6 +3727,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         ) : null}
 
         </div>
+        )}
         </div>
 
         {proposalCreationDialog}

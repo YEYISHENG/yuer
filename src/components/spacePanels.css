@@ -849,3 +849,25 @@
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
+
+.space-read-notice,
+.space-loading {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  color: var(--muted);
+  font-size: var(--font-body);
+}
+
+.space-read-notice {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  background: var(--panel-fill);
+  border-radius: var(--radius-card);
+}
+
+.space-loading > div {
+  height: 112px;
+  background: var(--panel-fill);
+  border-radius: var(--radius-panel);
+}

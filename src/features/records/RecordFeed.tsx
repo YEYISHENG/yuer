@@ -117,7 +117,7 @@ export function FeedSection({
                     </div>
                   ) : null}
                   <span
-                    className={`record-comment-badge${(record.comments.length) > 0 ? " has-comments" : ""}`}
+                    className={`record-comment-badge${(record.comments.length) > 0 ? " has-comments" : ""}${unread.has(record.id) ? " has-unread" : ""}`}
                     aria-label={`留言 ${record.comments.length} 条`}
                   >
                     {unread.has(record.id) && <i className="comment-unread" aria-label="有未读留言" />}

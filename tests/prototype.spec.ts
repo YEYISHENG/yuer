@@ -1566,10 +1566,68 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     const updatedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
     await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
+    await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-unread/);
     await expect(page.locator(".nav-unread")).toHaveText("1");
     await expect(updatedCard.locator(".comment-unread")).toBeVisible();
     await expect(partner.locator(".nav-unread")).toHaveCount(0);
     await expect(page.locator(".diary-cover svg")).toHaveCount(0);
+    const themeSnapshots = await page.evaluate(() => {
+      function rgba(value: string) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext("2d")!;
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      }
+      function blend(front: number[], back: number[]) {
+        const a = front[3] / 255;
+        return front.slice(0, 3).map((channel, i) => channel * a + back[i] * (1 - a)).concat(255);
+      }
+      function background(node: Element): number[] {
+        const parent = node.parentElement ? background(node.parentElement) : [255, 255, 255, 255];
+        return blend(rgba(getComputedStyle(node).backgroundColor), parent);
+      }
+      function luminance(rgb: number[]) {
+        return rgb.slice(0, 3).reduce((sum, c, i) => {
+          const v = c / 255;
+          return sum + (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
+        }, 0);
+      }
+      const prevTheme = document.documentElement.getAttribute("data-theme");
+      const out: { theme: string; navBg: string; navRatio: number; commentRatio: number; dotBg: string }[] = [];
+      for (const theme of ["warm", "sage", "sakura", "night", "rose"]) {
+        if (theme === "warm") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", theme);
+        const nav = document.querySelector(".nav-unread")!;
+        const comment = document.querySelector(".record-comment-badge.has-unread")!;
+        const dot = document.querySelector(".comment-unread")!;
+        const navBg = background(nav);
+        const navFg = blend(rgba(getComputedStyle(nav).color), navBg);
+        const navPair = [luminance(navBg), luminance(navFg)].sort((a, b) => a - b);
+        const commentBg = background(comment);
+        const commentFg = blend(rgba(getComputedStyle(comment).color), commentBg);
+        const commentPair = [luminance(commentBg), luminance(commentFg)].sort((a, b) => a - b);
+        out.push({
+          theme,
+          navBg: getComputedStyle(nav).backgroundColor,
+          navRatio: (navPair[1] + 0.05) / (navPair[0] + 0.05),
+          commentRatio: (commentPair[1] + 0.05) / (commentPair[0] + 0.05),
+          dotBg: getComputedStyle(dot).backgroundColor
+        });
+      }
+      if (prevTheme) document.documentElement.setAttribute("data-theme", prevTheme);
+      else document.documentElement.removeAttribute("data-theme");
+      return out;
+    });
+    expect(new Set(themeSnapshots.map(item => item.navBg)).size).toBe(5);
+    expect(new Set(themeSnapshots.map(item => item.dotBg)).size).toBe(5);
+    for (const item of themeSnapshots) {
+      expect(item.navBg, item.theme).not.toBe("rgb(207, 39, 66)");
+      expect(item.dotBg, item.theme).not.toBe("rgb(207, 39, 66)");
+      expect(item.navRatio, `${item.theme} 底栏未读微胶囊对比度`).toBeGreaterThanOrEqual(4.5);
+      expect(item.commentRatio, `${item.theme} 卡片未读气泡对比度`).toBeGreaterThanOrEqual(4.5);
+    }
     await updatedCard.click();
     await expect(page.getByLabel("共享记录留言")).toContainText("周六见");
     await expect(page.getByText("以下是新留言")).toBeVisible();

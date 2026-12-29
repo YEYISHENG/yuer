@@ -168,15 +168,13 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
-  MapPin,
-  PenLine,
   Plus,
   Save,
-  Settings,
   Swords,
   Trash2,
   X,
 } from "lucide-react";
+import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalCard, ProposalEmptyCard, V2MainProposalCard } from "./features/ideas/ProposalCards";
 import { OnboardingExample } from "./components/OnboardingExample";
@@ -974,9 +972,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     prevViewModeRef.current = viewMode;
   }, [viewMode]);
 
+  const [navIconPulse, setNavIconPulse] = useState<{ tab: ViewMode; nonce: number } | null>(null);
+
   function openView(nextViewMode: ViewMode) {
     recordFeedScroll.current = undefined;
     setViewMode(nextViewMode);
+    setNavIconPulse((current) => ({ tab: nextViewMode, nonce: (current?.nonce ?? 0) + 1 }));
     setIdeasMode("feed");
     setSelectedRecordId(null);
     setRecordCommentDraft("");
@@ -3740,23 +3741,23 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             variant="dock"
           />
           <button aria-current={viewMode === "records" ? "page" : undefined} type="button" onClick={() => openView("records")}>
-            <Archive size={16} />
+            <NavTabIcon tab="records" pulseNonce={navIconPulse?.tab === "records" ? navIconPulse.nonce : 0} />
             记录
           </button>
           <button aria-current={viewMode === "drafts" ? "page" : undefined} type="button" onClick={() => openView("drafts")}>
-            <PenLine size={16} />
+            <NavTabIcon tab="drafts" pulseNonce={navIconPulse?.tab === "drafts" ? navIconPulse.nonce : 0} />
             想法
           </button>
           <button aria-current={viewMode === "memories" ? "page" : undefined} type="button" onClick={() => openView("memories")}>
-            <ClipboardList size={16} />
+            <NavTabIcon tab="memories" pulseNonce={navIconPulse?.tab === "memories" ? navIconPulse.nonce : 0} />
             记忆
           </button>
           <button aria-current={viewMode === "footprints" ? "page" : undefined} type="button" onClick={() => openView("footprints")}>
-            <MapPin size={16} />
+            <NavTabIcon tab="footprints" pulseNonce={navIconPulse?.tab === "footprints" ? navIconPulse.nonce : 0} />
             足迹
           </button>
           <button aria-current={viewMode === "settings" ? "page" : undefined} type="button" onClick={() => openView("settings")}>
-            <Settings size={16} />
+            <NavTabIcon tab="settings" pulseNonce={navIconPulse?.tab === "settings" ? navIconPulse.nonce : 0} />
             设置
           </button>
         </nav>}

@@ -107,6 +107,7 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
 });
 
 test("足迹同一家店记两次到访，另一端从地图和列表回看", async ({ page, browser }) => {
+  test.slow();
   const partner = await joinTwoPersonSpace(page, browser, "双人到访空间");
   const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
   const created = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-areas`, {

@@ -1147,6 +1147,15 @@ describe("partner space v2 api", () => {
     assert.equal(updated.body.suggestion.content, "编辑后的内容");
     assert.deepEqual(updated.body.suggestion.tags, ["偏好"]);
     assert.equal(updated.body.suggestion.sheetId, "preferences");
+    const cleared = await request<{ suggestion: { title: string; sheetId?: string } }>(
+      `/api/v2/spaces/${spaceId}/suggestions/${created.body.suggestion.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+        body: JSON.stringify({ sheetId: null })
+      });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.suggestion.sheetId, undefined);
+    assert.equal(cleared.body.suggestion.title, "编辑后的标题");
 
     const ignored = await post<{ suggestion: { id: string; status: string } }>(
       `/api/v2/spaces/${spaceId}/suggestions/${created.body.suggestion.id}/ignore`,
@@ -4812,5 +4821,21 @@ it("记录归档在空列表和千条同日记录中按游标完整读取，末�
     const after = await recordVersions(records);
     assert.equal(before.filter((v,i) => v !== after[i]).length, 1);
     assert.deepEqual(recordPage(records, [], "末页目标").ids, [records[count - 1].id]);
+  }
+});
+
+it("归档页尾被编辑或移除后仍按时间和编号继续翻页", async () => {
+  const { recordPage } = await import("../shared/recordBrowsing.js");
+  const rows = Array.from({ length: 23 }, (_, i) => ({
+    id: String(i).padStart(2, "0"), authorId: "甲", spaceId: "测试", content: "散步",
+    createdAt: i === 22 ? "2026-12-01T00:00:00Z" : "2026-12-02T00:00:00Z",
+    memoryCardIds: [], mediaAssetIds: []
+  })).reverse();
+  const first = recordPage(rows, [], "散步");
+  assert.equal(first.ids.at(-1), "19");
+  for (const remaining of [rows.filter(r => r.id !== "19"), rows.map(r => r.id === "19" ? { ...r, content: "下雨" } : r)]) {
+    const next = recordPage(remaining, [], "散步", first.next);
+    assert.deepEqual(next.ids, ["20", "21", "22"]);
+    assert.equal(next.next, undefined);
   }
 });

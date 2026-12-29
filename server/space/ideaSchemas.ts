@@ -20,7 +20,7 @@ export const updateSuggestionSchema = z.object({
   title: z.string().trim().min(1, "请输入建议标题。").max(80, "标题先控制在 80 个字符以内。").optional(),
   content: z.string().trim().min(1, "请输入建议内容。").max(1200, "建议内容先控制在 1200 个字符以内。").optional(),
   tags: z.array(z.string().trim().min(1).max(20)).max(8).optional(),
-  sheetId: z.enum(v2SheetIdValues).optional()
+  sheetId: z.enum(v2SheetIdValues).nullable().optional()
 });
 
 export const saveSuggestionSchema = z.object({

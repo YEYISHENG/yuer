@@ -63,3 +63,25 @@ test("足迹聚合在百度地图放大后拆分，底图点击也能选择同�
   await list.getByRole("button", { name: /一楼书店/ }).click();
   await expect(page.getByRole("dialog", { name: "一楼书店" })).toBeVisible();
 });
+
+test("同址地点从地图打开时关联记录和删除操作跟随编辑地点", async ({ page }) => {
+  await page.addInitScript(() => {
+    const footprintAreas = ["一楼书店", "二楼茶室"].map((name, i) => ({
+      id: String(i), name, category: "其他", note: "", createdBy: "me", visibility: "shared",
+      source: "manual", litAt: "2026-12-19T10:00:00Z", relatedRecordId: "r" + i,
+      deleteRequestedBy: i ? "partner" : undefined, center: { lat: 30.2715, lng: 120.18, coordinateSystem: "wgs84" }
+    }));
+    const records = footprintAreas.map(area => ({ id: area.relatedRecordId, content: area.name + "游记",
+      author: "me", createdAt: area.litAt, mediaAssetIds: [], memoryCardIds: [] }));
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({ footprintAreas, records }));
+  });
+  await page.goto("/");
+  await openPrototypeTab(page, "足迹");
+  await page.getByLabel("足迹纪念地图").locator(".footprint-marker").click();
+  await page.getByRole("dialog", { name: "附近的地点" }).getByRole("button", { name: /二楼茶室/ }).click();
+  const editor = page.getByRole("dialog", { name: "二楼茶室" });
+  await expect(editor.getByLabel("足迹关联内容")).toContainText("二楼茶室游记");
+  await expect(editor.getByRole("button", { name: "同意删除" })).toBeVisible();
+  await editor.getByRole("button", { name: "查看关联记录" }).click();
+  await expect(page.getByLabel("共享记录详情")).toContainText("二楼茶室游记");
+});

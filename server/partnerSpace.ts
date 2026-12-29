@@ -1032,7 +1032,7 @@ export class InMemoryPartnerSpaceStore {
     title?: string;
     content?: string;
     tags?: string[];
-    sheetId?: V2SheetId;
+    sheetId?: V2SheetId | null;
   }): V2OrganizationSuggestion {
     this.requireMember(options.spaceId, options.memberId);
     const suggestion = this.requireOwnPendingSuggestion(options.spaceId, options.memberId, options.suggestionId);
@@ -1040,7 +1040,7 @@ export class InMemoryPartnerSpaceStore {
     if (options.title !== undefined) suggestion.title = options.title;
     if (options.content !== undefined) suggestion.content = options.content;
     if (options.tags !== undefined) suggestion.tags = options.tags.length ? [...new Set(options.tags)] : ["整理建议"];
-    if (options.sheetId !== undefined) suggestion.sheetId = options.sheetId;
+    if (options.sheetId !== undefined) suggestion.sheetId = options.sheetId ?? undefined;
     suggestion.updatedAt = new Date().toISOString();
 
     this.afterMutation();

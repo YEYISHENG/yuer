@@ -1,3 +1,4 @@
+import { SuggestionInbox } from "./features/memories/SuggestionInbox";
 import { OptionPicker } from "./components/OptionPicker";
 import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
@@ -12,11 +13,8 @@ import {
   filterVisibleTags,
   proposalLabels,
   statusLabels,
-  trimText,
-  type AiQuestionContextSummary,
   type ApiHealth,
   type V2ContentStatus,
-  type V2SuggestionAction,
   type V3ServerInspirationNotice,
 } from "./features/shared/presentation";
 import {
@@ -32,7 +30,6 @@ import {
   type SharedRecord,
   type SheetId,
   type SpaceData,
-  type SuggestionSource,
   type TodayInspiration,
 } from "./domain";
 import {
@@ -44,7 +41,6 @@ import {
   createV2Account,
   createV2Proposal,
   createV2Reminder,
-  createV2Suggestion,
   createV3FootprintArea,
   deleteV2Draft,
   deleteV2MediaAsset,
@@ -62,31 +58,23 @@ import {
   getSpaceContent,
   getV2Session,
   getV2WeeklySummary,
-  ignoreV2Suggestion,
   lightV3PlannedFootprintArea,
-  listV2Suggestions,
   postRecordComment,
   publishV2Draft,
   readFileAsBase64,
   recordV3FootprintVisit,
   removeV3FootprintFavorite,
-  restoreV2Suggestion,
-  runV2WeeklyOrganizationJob,
-  saveV2SuggestionAsMemory,
   saveV3FootprintAreaAsMemory,
   saveV3FootprintFavorite,
   saveV3TodayInspirationAsMemory,
   shareV3PrivateFootprintArea,
   type V2Draft,
-  type V2MediaAsset,
   type V2Member,
   type V2MemoryCard,
   type V2MemoryVisibility,
-  type V2OrganizationSuggestion,
   type V2PartnerSpace,
   type V2ProposalKind,
   type V2SharedRecord,
-  type V2SheetId,
   type V2SpaceContent,
   type V2SummaryCadence,
   type V2WeeklySummary,
@@ -97,7 +85,6 @@ import {
   updateV2MemoryCard,
   updateV2ProposalStatus,
   updateV2SharedMemoryDeleteRequest,
-  updateV2Suggestion,
   updateV2SummaryPreference,
   updateV3FootprintAreaCover,
   updateV3FootprintAreaVisitNote,
@@ -106,11 +93,7 @@ import {
   uploadV2MediaAsset,
 } from "./services/partnerSpaceClient";
 import {
-  askAi,
   organizeMemory,
-  type AiAnswer,
-  type AiAnswerSuggestion,
-  type AiQuestionContextItem,
 } from "./services/aiClient";
 import {
   createDraft,
@@ -118,9 +101,7 @@ import {
   createManualMemoryCard,
   createMemoryCard,
   createMemoryCardFromInspiration,
-  createMemoryCardFromSuggestion,
   createProposal,
-  createSuggestion,
   createTodayInspiration,
   loadSpaceData,
   publishDraft,
@@ -145,7 +126,8 @@ import { useSpaceComposer } from "./services/useSpaceComposer";
 import { useOnboardingExamples } from "./services/useOnboardingExamples";
 import { useFootprintSharing } from "./services/useFootprintSharing";
 import { prepareAvatarUpload } from "./services/avatarUpload";
-import { FeedSection, RecordDetailView, type FeedItem } from "./features/records/RecordFeed";
+import { buildRecordFeed } from "./features/records/recordFeedModel";
+import { FeedSection, RecordDetailView } from "./features/records/RecordFeed";
 import { describeSharedRecord, describeSharedRecordForInspiration } from "../shared/footprintVisit";
 import { apiFetch, emailAuth } from "./services/emailAuth";
 import {
@@ -175,7 +157,6 @@ import {
   Save,
   Send,
   Trash2,
-  X,
 } from "lucide-react";
 import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
@@ -191,10 +172,6 @@ import { MemorySection } from "./features/memories/MemorySection";
 import { saveJournal, type JournalWrite } from "./features/memories/journalWrite";
 import { SheetBoard } from "./features/memories/SheetBoard";
 import { FootprintView } from "./features/footprints/FootprintView";
-
-
-
-
 
 const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lat: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LAT,
@@ -221,15 +198,6 @@ function readViewModeFromHash(fallback: ViewMode): ViewMode {
 }
 
 type IdeasMode = "feed" | "compose";
-
-type SuggestionSeed = {
-  owner: Actor;
-  source: SuggestionSource;
-  title: string;
-  content: string;
-  tags: string[];
-  sheetId?: SheetId;
-};
 
 type V2SummaryStatus = "idle" | "generating";
 
@@ -312,77 +280,6 @@ function dedupeCandidates(candidates: CandidateMemory[]) {
   });
 }
 
-function dedupeSuggestionSeeds(suggestions: SuggestionSeed[]) {
-  const seen = new Set<string>();
-  return suggestions.filter((suggestion) => {
-    const fingerprint = `${suggestion.title.trim().toLowerCase()}::${suggestion.content.trim().toLowerCase()}`;
-    if (seen.has(fingerprint)) return false;
-    seen.add(fingerprint);
-    return true;
-  });
-}
-
-function createWeeklySuggestionSeeds(data: SpaceData, owner: Actor) {
-  const sharedRecords = data.records.slice(0, 2).map((record) => ({
-    owner,
-    source: "weekly" as const,
-    title: `${actorLabels[record.author]}留下的一条记录`,
-    content: trimText(record.content, 72),
-    tags: ["本周整理", "共享记录"],
-    sheetId: /咖啡|想去|周末|下次|计划|旅行|约/.test(record.content) ? ("plans" as SheetId) : undefined
-  }));
-
-  const sharedMemories = data.memories
-    .filter((memory) => memory.visibility === "shared")
-    .slice(0, 2)
-    .map((memory) => ({
-      owner,
-      source: "weekly" as const,
-      title: memory.title,
-      content: trimText(memory.content, 72),
-      tags: ["本周整理", ...memory.tags.slice(0, 2)],
-      sheetId: memory.sheetId
-    }));
-
-  return dedupeSuggestionSeeds([...sharedMemories, ...sharedRecords]).slice(0, 3);
-}
-
-function looksLikeRelationshipJudgment(question: string) {
-  return /(谁对谁错|对不对|爱不爱|是不是不在乎|该不该|应该怎么回|怎么拿捏|操控|分手|真实想法|责任|关系好坏|关系健康|评分)/.test(
-    question
-  );
-}
-
-function buildAiQuestionContext(data: SpaceData, actor: Actor): AiQuestionContextItem[] {
-  const sharedRecordContext = data.records.slice(0, 6).map((record) => ({
-    type: "sharedRecord" as const,
-    title: `${actorLabels[record.author]}的共享记录`,
-    content: record.content,
-    tags: ["共享记录"]
-  }));
-
-  const memoryContext = data.memories
-    .filter((memory) => memory.visibility === "shared" || memory.owner === actor)
-    .slice(0, 12)
-    .map((memory) => ({
-      type: memory.visibility === "shared" ? ("sharedMemory" as const) : ("privateMemory" as const),
-      title: memory.title,
-      content: memory.content,
-      tags: memory.tags
-    }));
-
-  return [...memoryContext, ...sharedRecordContext].slice(0, 18);
-}
-
-function summarizeAiQuestionContext(context: AiQuestionContextItem[]): AiQuestionContextSummary {
-  return {
-    total: context.length,
-    sharedRecords: context.filter((item) => item.type === "sharedRecord").length,
-    sharedMemories: context.filter((item) => item.type === "sharedMemory").length,
-    privateMemories: context.filter((item) => item.type === "privateMemory").length
-  };
-}
-
 export default function App({ emailUserId }: { emailUserId?: string }) {
   const commentsKey = emailUserId ? `${RECORD_COMMENTS_STORAGE_KEY}:${emailUserId}` : RECORD_COMMENTS_STORAGE_KEY;
   const [recordComments, setRecordComments] = useState<RecordComment[]>(() => loadRecordComments(commentsKey));
@@ -417,16 +314,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [memoryFormContent, setMemoryFormContent] = useState("");
   const [memoryFormSheetId, setMemoryFormSheetId] = useState<SheetId | "">("");
   const [memoryFormInspirationId, setMemoryFormInspirationId] = useState<string | null>(null);
-  const [suggestionInboxOpen, setSuggestionInboxOpen] = useState(false);
   const [todayInspirationStatus, setTodayInspirationStatus] = useState("");
   const [footprintMapCenter, setFootprintMapCenter] = useState<FootprintMapCenter>(configuredFootprintMapCenter);
   const [selfFootprintCatVariant, setSelfFootprintCatVariant] = useState<FootprintCatVariant>("calico");
 
-  const [aiQuestion, setAiQuestion] = useState("");
-  const [aiAnswer, setAiAnswer] = useState<AiAnswer | null>(null);
-  const [aiQuestionContextSummary, setAiQuestionContextSummary] = useState<AiQuestionContextSummary | null>(null);
-  const [isAskingAi, setIsAskingAi] = useState(false);
-  const [aiQuestionError, setAiQuestionError] = useState<string | null>(null);
   const [highlightRecordId, setHighlightRecordId] = useState<string | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [recordCommentDraft, setRecordCommentDraft] = useState("");
@@ -462,10 +353,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [editingV2DraftId, setEditingV2DraftId] = useState<string | null>(null);
   const [editingV2DraftContent, setEditingV2DraftContent] = useState("");
   const [previewV2DraftId, setPreviewV2DraftId] = useState<string | null>(null);
-  const [v2AuthorizedPrivateMemoryIds, setV2AuthorizedPrivateMemoryIds] = useState<Set<string>>(new Set());
-  const [v2SuggestionAction, setV2SuggestionAction] = useState<V2SuggestionAction | null>(null);
-  const [v2IgnoredSuggestionsOpen, setV2IgnoredSuggestionsOpen] = useState(false);
-  const [v2IgnoredSuggestions, setV2IgnoredSuggestions] = useState<V2OrganizationSuggestion[]>([]);
   const [v2ReminderTitle, setV2ReminderTitle] = useState("");
   const [v2ReminderNote, setV2ReminderNote] = useState("");
   const [v2ReminderDate, setV2ReminderDate] = useState("");
@@ -523,15 +410,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [selectedMemoryId, visibleMemories]
   );
 
-
-  const visibleSuggestions = useMemo(
-    () =>
-      spaceData.suggestions
-        .filter((suggestion) => suggestion.owner === activeActor && suggestion.status === "pending")
-        .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()),
-    [activeActor, spaceData.suggestions]
-  );
-
   const visibleInspirations = useMemo(
     () =>
       spaceData.inspirations
@@ -540,7 +418,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         .slice(0, 5),
     [activeActor, spaceData.inspirations]
   );
-
 
   const visibleFootprintAreas = useMemo(
     () => spaceData.footprintAreas.filter((area) => area.visibility === "shared" || area.createdBy === activeActor)
@@ -568,7 +445,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         : spaceData.footprintAreas.some((area) => area.source !== "proposal") || spaceData.records.some((record) => record.visit)
     }
   );
-
 
   const sharing = useFootprintSharing(v2Space?.id, v2ActiveSessionToken, (snapshot) => {
     setFootprintMapCenter(resolveFootprintMapCenter({ ...snapshot, locatedAt: snapshot.timestamp, zoom: 15, source: "foreground" }));
@@ -621,17 +497,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     () => (v2Content?.memories ?? []).filter((memory) => memory.visibility === "private"),
     [v2Content]
   );
-  const v2AuthorizedPrivateMemoryIdsForCurrentView = useMemo(() => {
-    const visiblePrivateMemoryIds = new Set(v2VisiblePrivateMemories.map((memory) => memory.id));
-    return Array.from(v2AuthorizedPrivateMemoryIds).filter((memoryId) => visiblePrivateMemoryIds.has(memoryId));
-  }, [v2AuthorizedPrivateMemoryIds, v2VisiblePrivateMemories]);
   const v2VisibleSharedMemories = useMemo(
     () => (v2Content?.memories ?? []).filter((memory) => memory.visibility === "shared"),
     [v2Content]
   );
-  const v2PendingSuggestions = useMemo(() => v2Content?.suggestions ?? [], [v2Content]);
-  const v2OrganizationJobs = useMemo(() => v2Content?.organizationJobs ?? [], [v2Content]);
-  const v2WeeklyOrganizationSchedule = v2Content?.weeklyOrganizationSchedule ?? null;
   const v2SummaryPreference = v2Content?.summaryPreference ?? null;
   const v2Proposals = useMemo(() => v2Content?.proposals ?? [], [v2Content]);
   const v2CandidateInspirations = useMemo(
@@ -659,54 +528,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [publishMemoryIds, visibleMemories, v2Space, v2VisiblePrivateMemories, spaceComposer.draft]
   );
 
-  const v2MemberNames = useMemo(() => new Map(v2Members.map((member) => [member.id, member.displayName])), [v2Members]);
-  const v2MemberSides = useMemo(
-    () => new Map(v2Members.map((member) => [member.id, member.role === "owner" ? "inviter" : "invitee"] as const)),
-    [v2Members]
-  );
-  const v2MediaById = useMemo(
-    () => new Map(v2VisibleMediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset])),
-    [v2VisibleMediaAssets]
-  );
-  const selectedRecordDetail = useMemo<FeedItem | null>(() => {
-    const v2Record = (v2Content?.records ?? []).find((record) => `v2:${record.id}` === selectedRecordId);
-    if (v2Record) {
-      return {
-        source: "v2",
-        id: v2Record.id,
-        recordKey: `v2:${v2Record.id}`,
-        authorId: v2Record.authorId,
-        authorLabel: v2MemberNames.get(v2Record.authorId) ?? "成员",
-        authorSide: v2MemberSides.get(v2Record.authorId) ?? "invitee",
-        content: describeSharedRecord(v2Record),
-        visit: v2Record.visit,
-        comments: v2Record.comments ?? [],
-        createdAt: v2Record.createdAt,
-        memoryCount: v2Record.memoryCardIds.length,
-        mediaAssets: v2Record.mediaAssetIds
-          .map((mediaAssetId) => v2MediaById.get(mediaAssetId))
-          .filter((mediaAsset): mediaAsset is V2MediaAsset => Boolean(mediaAsset))
-      };
-    }
-
-    const localRecord = spaceData.records.find((record) => `local:${record.id}` === selectedRecordId);
-    if (!localRecord) return null;
-
-    return {
-      source: "local",
-      id: localRecord.id,
-      recordKey: `local:${localRecord.id}`,
-      authorId: localRecord.author,
-      authorLabel: actorLabels[localRecord.author],
-      authorSide: localRecord.author === "me" ? "inviter" : "invitee",
-      content: describeSharedRecord(localRecord),
-      visit: localRecord.visit,
-      localPhotoIds: localRecord.mediaAssetIds,
-      createdAt: localRecord.createdAt,
-      memoryCount: localRecord.memoryCardIds.length,
-      mediaAssets: []
-    };
-  }, [selectedRecordId, spaceData.records, v2Content?.records, v2MediaById, v2MemberNames, v2MemberSides]);
+  const diaryRecords = v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records;
+  const feed = useMemo(() => buildRecordFeed(diaryRecords, v2Members, v2VisibleMediaAssets, recordComments),
+    [diaryRecords, v2Members, v2VisibleMediaAssets, recordComments]);
+  const selectedRecordDetail = selectedRecordId ? feed.byKey.get(selectedRecordId) : undefined;
 
   async function refreshApiHealth() {
     try {
@@ -906,8 +731,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2Content(null);
     setV2ContentStatus("idle");
     setV2WeeklySummary(null);
-    setV2IgnoredSuggestions([]);
-    setV2IgnoredSuggestionsOpen(false);
     setV2InviteCode("");
     setV2Error(null);
     setV2ContentError(null);
@@ -927,8 +750,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       if (sessionToken !== v2SessionTokenRef.current) return;
       setV2Content(content);
       setV2WeeklySummary(null);
-      setV2IgnoredSuggestionsOpen(false);
-      setV2IgnoredSuggestions([]);
     } catch {
       if (sessionToken === v2SessionTokenRef.current) setSpaceReadFailed(true);
     } finally {
@@ -1301,25 +1122,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleRunV2WeeklyOrganizationJob(batchMode: "normal" | "more" = "normal") {
-    if (!v2Space || !v2ActiveMember) return;
-    setV2SuggestionAction(batchMode === "more" ? "runningWeeklyMore" : "runningWeeklyJob");
-    setV2ContentError(null);
-
-    try {
-      await runV2WeeklyOrganizationJob(v2Space.id, {
-        authorizedPrivateMemoryIds: v2AuthorizedPrivateMemoryIdsForCurrentView,
-        batchMode
-      }, v2ActiveSessionToken);
-      setV2AuthorizedPrivateMemoryIds(new Set());
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "运行每周整理失败。");
-    } finally {
-      setV2SuggestionAction(null);
-    }
-  }
-
   async function handleCreateV2Reminder(): Promise<boolean> {
     if (!v2Space || !v2ActiveMember || !v2ReminderTitle.trim() || !v2ReminderDate) return false;
     setV2ContentStatus("saving");
@@ -1363,114 +1165,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2ContentError(caught instanceof Error ? caught.message : "关闭安静提醒失败。");
     } finally {
       setV2ContentStatus("idle");
-    }
-  }
-
-  function handleToggleV2PrivateMemoryAuthorization(memoryId: string) {
-    setV2AuthorizedPrivateMemoryIds((current) => {
-      const next = new Set(current);
-      if (next.has(memoryId)) {
-        next.delete(memoryId);
-      } else {
-        next.add(memoryId);
-      }
-      return next;
-    });
-  }
-
-  async function handleUpdateV2Suggestion(
-    suggestion: V2OrganizationSuggestion,
-    field: "title" | "content" | "sheetId",
-    value: string
-  ) {
-    if (!v2Space || !v2ActiveMember) return;
-    setV2SuggestionAction("editingSuggestion");
-    setV2ContentError(null);
-
-    try {
-      await updateV2Suggestion(v2Space.id, suggestion.id, {
-        title: field === "title" ? value.trim() : suggestion.title,
-        content: field === "content" ? value.trim() : suggestion.content,
-        tags: suggestion.tags,
-        sheetId: field === "sheetId" ? ((value || undefined) as V2SheetId | undefined) : suggestion.sheetId
-      }, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "更新整理建议失败。");
-    } finally {
-      setV2SuggestionAction(null);
-    }
-  }
-
-  async function handleIgnoreV2Suggestion(suggestionId: string) {
-    if (!v2Space || !v2ActiveMember) return;
-    setV2SuggestionAction("ignoringSuggestion");
-    setV2ContentError(null);
-
-    try {
-      await ignoreV2Suggestion(v2Space.id, suggestionId, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "忽略整理建议失败。");
-    } finally {
-      setV2SuggestionAction(null);
-    }
-  }
-
-  async function handleToggleV2IgnoredSuggestions() {
-    if (!v2Space || !v2ActiveMember) return;
-    if (v2IgnoredSuggestionsOpen) {
-      setV2IgnoredSuggestionsOpen(false);
-      return;
-    }
-
-    setV2SuggestionAction("loadingIgnoredSuggestions");
-    setV2ContentError(null);
-
-    try {
-      setV2IgnoredSuggestions(
-        await listV2Suggestions(v2Space.id, "ignored", v2ActiveSessionToken)
-      );
-      setV2IgnoredSuggestionsOpen(true);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "读取已忽略整理建议失败。");
-    } finally {
-      setV2SuggestionAction(null);
-    }
-  }
-
-  async function handleRestoreV2Suggestion(suggestionId: string) {
-    if (!v2Space || !v2ActiveMember) return;
-    setV2SuggestionAction("restoringSuggestion");
-    setV2ContentError(null);
-
-    try {
-      await restoreV2Suggestion(v2Space.id, suggestionId, v2ActiveSessionToken);
-      setV2IgnoredSuggestions((current) => current.filter((suggestion) => suggestion.id !== suggestionId));
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "恢复整理建议失败。");
-    } finally {
-      setV2SuggestionAction(null);
-    }
-  }
-
-  async function handleSaveV2Suggestion(suggestionId: string, visibility: V2MemoryVisibility) {
-    if (!v2Space || !v2ActiveMember) return;
-    if (visibility === "shared" && !await confirmAction("保存为共享卡片后，TA 也可以看到。继续吗？")) {
-      return;
-    }
-
-    setV2SuggestionAction("savingSuggestion");
-    setV2ContentError(null);
-
-    try {
-      await saveV2SuggestionAsMemory(v2Space.id, suggestionId, visibility, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "保存整理建议失败。");
-    } finally {
-      setV2SuggestionAction(null);
     }
   }
 
@@ -2366,19 +2060,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setMemoryFormOpen(false);
   }
 
-  function generateWeeklySuggestions() {
-    const seeds = createWeeklySuggestionSeeds(spaceData, activeActor);
-    if (!seeds.length) {
-      setSummaryNotice("当前共享内容还不多，整理建议箱先保持安静。");
-      return;
-    }
-
-    const suggestions = seeds.map((seed) => createSuggestion(seed));
-    setSpaceData((current) => ({ ...current, suggestions: [...suggestions, ...current.suggestions] }));
-    setSuggestionInboxOpen(true);
-    setSummaryNotice(`已为${actorLabels[activeActor]}生成 ${suggestions.length} 条整理建议。`);
-  }
-
   async function generateTodayInspirations(options: InspirationGenerationOptions) {
     const context: InspirationSharedContext = {
       sharedRecords: spaceData.records.slice(0, 5).map((record) => ({ content: describeSharedRecordForInspiration(record).slice(0, 160) })),
@@ -2564,97 +2245,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setSelectedMemoryId(memory.id);
     setSelectedV2MemoryId(null);
     setViewMode("memories");
-  }
-
-  async function askOrganizationQuestion() {
-    if (!aiQuestion.trim()) return;
-    setIsAskingAi(true);
-    setAiQuestionError(null);
-    setAiAnswer(null);
-    setAiQuestionContextSummary(null);
-
-    try {
-      const context = v2ActiveMember ? [
-        ...(v2Content?.memories ?? []).filter(item => item.visibility === "shared").slice(0, 12).map(item => ({
-          type: "sharedMemory" as const, title: item.title.slice(0, 80), content: item.content.slice(0, 600),
-          tags: item.tags.slice(0, 6).map(tag => tag.slice(0, 20))
-        })),
-        ...(v2Content?.records ?? []).slice(0, 6).map(item => ({
-          type: "sharedRecord" as const, content: describeSharedRecord(item).slice(0, 600)
-        }))
-      ] : buildAiQuestionContext(spaceData, activeActor);
-      const answer = await askAi(aiQuestion.trim(), context, emailUserId);
-      setAiAnswer(answer);
-      setAiQuestionContextSummary(summarizeAiQuestionContext(context));
-    } catch (caught) {
-      setAiQuestionError(caught instanceof Error ? caught.message : "AI 暂时没有回答。");
-    } finally {
-      setIsAskingAi(false);
-    }
-  }
-
-  async function convertAiAnswerToSuggestion(suggestion: AiAnswerSuggestion) {
-    const input = {
-      source: "aiQuestion" as const,
-      title: suggestion.title,
-      content: suggestion.content,
-      tags: suggestion.tags.length ? suggestion.tags : ["问 AI"],
-      sheetId: suggestion.sheetId
-    };
-    if (v2Space) {
-      setIsAskingAi(true);
-      try {
-        const saved = await createV2Suggestion(v2Space.id, input, v2ActiveSessionToken);
-        setV2Content(current => current && { ...current, suggestions: [saved, ...current.suggestions] });
-      } catch {
-        setAiQuestionError("建议保存失败，请重试。");
-        return;
-      } finally {
-        setIsAskingAi(false);
-      }
-    } else {
-      const nextSuggestion = createSuggestion({ ...input, owner: activeActor });
-      setSpaceData((current) => ({ ...current, suggestions: [nextSuggestion, ...current.suggestions] }));
-    }
-    setAiAnswer((current) => (current ? { ...current, suggestion: undefined } : current));
-  }
-
-  function updateSuggestion(suggestionId: string, field: "title" | "content" | "sheetId", value: string) {
-    setSpaceData((current) => ({
-      ...current,
-      suggestions: current.suggestions.map((suggestion) => {
-        if (suggestion.id !== suggestionId) return suggestion;
-        if (field === "sheetId") {
-          return { ...suggestion, sheetId: (value || undefined) as SheetId | undefined, updatedAt: new Date().toISOString() };
-        }
-        return { ...suggestion, [field]: value, updatedAt: new Date().toISOString() };
-      })
-    }));
-  }
-
-  async function saveSuggestionAsMemory(suggestionId: string, visibility: MemoryVisibility) {
-    const suggestion = spaceData.suggestions.find((item) => item.id === suggestionId);
-    if (!suggestion) return;
-    if (visibility === "shared" && !await confirmAction("保存为共享卡片后，TA 也可以看到。继续吗？")) return;
-
-    const memory = createMemoryCardFromSuggestion(suggestion, visibility);
-    setSpaceData((current) => ({
-      ...current,
-      suggestions: current.suggestions.filter((item) => item.id !== suggestionId),
-      memories: [memory, ...current.memories]
-    }));
-    setSelectedMemoryId(memory.id);
-  }
-
-  function ignoreSuggestion(suggestionId: string) {
-    setSpaceData((current) => ({
-      ...current,
-      suggestions: current.suggestions.map((suggestion) =>
-        suggestion.id === suggestionId
-          ? { ...suggestion, status: "ignored", updatedAt: new Date().toISOString() }
-          : suggestion
-      )
-    }));
   }
 
   function dismissSharedCardNotice(memoryId: string) {
@@ -3172,10 +2762,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       unread={unread.get(selectedRecordDetail.id) ?? []}
       onRead={ids => acknowledge(selectedRecordDetail.id, ids)}
       record={selectedRecordDetail}
-      v2Members={v2Members}
-      v2MediaAssets={v2VisibleMediaAssets}
+      feed={feed}
       backLabel={viewMode === "records" ? "返回记录" : "返回想法"}
-      comments={selectedRecordDetail.comments ?? recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
       commentDraft={recordCommentDraft}
       activeCommenterLabel={selectedRecordDetail.source === "v2" && v2ActiveMember ? v2ActiveMember.displayName : actorLabels[activeActor]}
       onCommentDraftChange={setRecordCommentDraft}
@@ -3186,17 +2774,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }}
     />
   ) : null;
-  const diaryRecords = v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records;
   const archive = useRecordArchive(activeSpaceId, v2ActiveSessionToken, v2Content?.records, archiveMonth ? null : archiveQuery);
   const months = [...new Set(diaryRecords.map(record => localDateKey(new Date(record.createdAt)).slice(0, 7)))].sort().reverse();
   const diaryProps = {
     unread,
-    records: v2ActiveMember ? [] : spaceData.records,
-    localComments: recordComments,
-    v2Records: v2Content?.records ?? [],
-    v2Members,
-    v2MemberSides,
-    v2MediaAssets: v2VisibleMediaAssets,
+    feed,
     highlightRecordId,
     onOpenRecord: (key: string) => {
       recordFeedScroll.current = { view: viewMode, top: phoneContentRef.current?.scrollTop ?? 0 };
@@ -3287,8 +2869,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
               </div>
             )}
-            <FeedSection {...diaryProps} v2Records={archive?.records ?? diaryProps.v2Records}
-              hideHeading journal={{ archive: archiveQuery !== null, query: archive ? "" : archiveQuery ?? "", month: archiveMonth }}
+            <FeedSection {...diaryProps} archiveIds={archive?.ids}
+              hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "", month: archiveMonth }}
               page={archive ? undefined : { limit: visibleRecordCount, onMore: () => setVisibleRecordCount(count => count + recordPageSize) }}
               loading={archive?.busy} />
             {archive?.next && <button className="ghost-button collection-more" disabled={archive.busy} onClick={archive.more}>
@@ -3462,6 +3044,25 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           <>
             <MemorySection
               showExample={onboardingExamples.memories}
+              organize={v2ActiveMember ? (
+                v2Space && v2ActiveSessionToken && v2Content && <SuggestionInbox
+                  key={v2ActiveMember.id}
+                  emailUserId={emailUserId}
+                  workspace={{
+                    kind: "space", id: v2Space.id, token: v2ActiveSessionToken, member: v2ActiveMember,
+                    content: v2Content, health: apiHealth, refresh: () => refreshV2Content(v2Space.id, v2ActiveSessionToken)
+                  }}
+                />
+              ) : (
+                <SuggestionInbox
+                  key={activeActor}
+                  emailUserId={emailUserId}
+                  workspace={{
+                    kind: "local", actor: activeActor, data: spaceData, update: setSpaceData,
+                    select: setSelectedMemoryId, notify: setSummaryNotice
+                  }}
+                />
+              )}
               memories={v2ActiveMember ? [] : visibleMemories}
               selectedMemory={v2ActiveMember ? null : selectedMemory}
               v2Memories={v2Content?.memories ?? []}
@@ -3484,15 +3085,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               v2SharedCardNotices={v2Content?.sharedCardNotices ?? []}
               v2ActiveMember={v2ActiveMember}
               v2ContentStatus={v2ContentStatus}
-              v2Suggestions={v2PendingSuggestions}
-              v2IgnoredSuggestions={v2IgnoredSuggestions}
-              v2IgnoredSuggestionsOpen={v2IgnoredSuggestionsOpen}
-              v2SuggestionAction={v2SuggestionAction}
-              v2OrganizationJobs={v2OrganizationJobs}
-              v2WeeklyOrganizationSchedule={v2WeeklyOrganizationSchedule}
-              apiHealth={apiHealth}
-              apiHealthError={apiHealth ? null : "API 暂时不可用。"}
-              v2AuthorizedPrivateMemoryIds={v2AuthorizedPrivateMemoryIdsForCurrentView}
               activeActor={activeActor}
               formOpen={memoryFormOpen}
               formVisibility={memoryFormVisibility}
@@ -3510,29 +3102,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               onFormContentChange={setMemoryFormContent}
               onFormSheetChange={setMemoryFormSheetId}
               onCreateMemory={addManualMemoryCard}
-              suggestionInboxOpen={suggestionInboxOpen}
-              onToggleInbox={() => setSuggestionInboxOpen(open => !open)}
-              suggestions={visibleSuggestions}
-              aiQuestion={aiQuestion}
-              aiAnswer={aiAnswer}
-              aiQuestionContextSummary={aiQuestionContextSummary}
-              aiQuestionError={aiQuestionError}
-              aiQuestionHasBoundaryHint={looksLikeRelationshipJudgment(aiQuestion)}
-              isAskingAi={isAskingAi}
-              onGenerateWeeklySuggestions={generateWeeklySuggestions}
-              onAiQuestionChange={setAiQuestion}
-              onAskAi={() => void askOrganizationQuestion()}
-              onConvertAiAnswerToSuggestion={convertAiAnswerToSuggestion}
-              onUpdateSuggestion={updateSuggestion}
-              onSaveSuggestion={saveSuggestionAsMemory}
-              onIgnoreSuggestion={ignoreSuggestion}
-              onRunV2WeeklyOrganizationJob={(batchMode) => void handleRunV2WeeklyOrganizationJob(batchMode)}
-              onToggleV2PrivateMemoryAuthorization={handleToggleV2PrivateMemoryAuthorization}
-              onUpdateV2Suggestion={(suggestion, field, value) => void handleUpdateV2Suggestion(suggestion, field, value)}
-              onSaveV2Suggestion={(suggestionId, visibility) => void handleSaveV2Suggestion(suggestionId, visibility)}
-              onIgnoreV2Suggestion={(suggestionId) => void handleIgnoreV2Suggestion(suggestionId)}
-              onToggleV2IgnoredSuggestions={() => void handleToggleV2IgnoredSuggestions()}
-              onRestoreV2Suggestion={(suggestionId) => void handleRestoreV2Suggestion(suggestionId)}
               onDismissSharedNotice={dismissSharedCardNotice}
               onSelectMemory={(memoryId) => {
                 setSelectedMemoryId(memoryId);

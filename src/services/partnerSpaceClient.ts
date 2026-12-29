@@ -668,7 +668,7 @@ export async function updateV2Suggestion(
     title?: string;
     content?: string;
     tags?: string[];
-    sheetId?: V2SheetId;
+    sheetId?: V2SheetId | null;
   },
   sessionToken?: string
 ): Promise<V2OrganizationSuggestion> {
@@ -1271,7 +1271,7 @@ export async function syncRecords(spaceId: string, token: string, records: V2Sha
   });
 }
 
-export function searchRecords(spaceId: string, token: string, query: string, cursor: string | undefined, signal: AbortSignal) {
+export function searchRecords(spaceId: string, token: string, query: string, cursor: RecordPage["next"], signal: AbortSignal) {
   return requestJson<RecordPage>(`/api/v2/spaces/${spaceId}/records/page`, {
     method: "POST", headers: authHeaders(token), signal, body: JSON.stringify({ query, cursor })
   });

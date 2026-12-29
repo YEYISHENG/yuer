@@ -85,7 +85,6 @@ export type AiQuestionContextSummary = {
 export type V2ContentStatus = "idle" | "loading" | "saving" | "publishing" | "proposal" | "media" | "inspiration" | "footprint";
 
 export type V2SuggestionAction =
-  | "creatingSuggestion"
   | "editingSuggestion"
   | "ignoringSuggestion"
   | "loadingIgnoredSuggestions"

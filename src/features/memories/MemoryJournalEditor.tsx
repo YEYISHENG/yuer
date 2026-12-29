@@ -13,6 +13,7 @@ import { categoryOf, journalCategories, journalLabels, progressInfo, type Journa
 import { WorkCover, WorkPicker } from "./WorkPicker";
 import { type JournalWrite } from "./journalWrite";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
+import { preparePhotoFiles } from "../../services/photoUpload";
 
 const photoLimit = 8;
 const photoMaxBytes = 2 * 1024 * 1024;
@@ -69,6 +70,7 @@ export function MemoryJournalEditor({
   const [review, setReview] = useState<MemoryReview>(card?.reviews?.[memberId] ?? { text: "" });
   const [assetIds, setAssetIds] = useState(card?.mediaAssetIds ?? []);
   const [files, setFiles] = useState<File[]>([]);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -137,8 +139,8 @@ export function MemoryJournalEditor({
           取消
         </button>
         <h2>{card ? `编辑${category === "other" ? "记忆" : journalLabels[category]}` : "新建记忆"}</h2>
-        <button type="submit" className="primary-button journal-save-btn" disabled={busy || saving || !canSave}>
-          {saving ? "保存中…" : "保存"}
+        <button type="submit" className="primary-button journal-save-btn" disabled={busy || saving || processingPhotos || !canSave}>
+          {saving ? "保存中…" : processingPhotos ? "处理照片…" : "保存"}
         </button>
       </header>
 
@@ -163,7 +165,7 @@ export function MemoryJournalEditor({
           </button>
         </div>
 
-        {(!card || !card.journal?.work) && (
+        {(!card || categoryOf(card) === "other") && (
           <div className="journal-filter" role="group" aria-label="记忆分类">
             {journalCategories
               .filter((item) => !card || item !== "media")
@@ -404,22 +406,29 @@ export function MemoryJournalEditor({
                 {fileSlots > 0 && (
                   <label className="journal-upload">
                     <ImagePlus size={18} />
-                    传照片
+                    {processingPhotos ? "处理中" : "传照片"}
                     <input
                       aria-label="传照片"
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      accept="image/*"
                       multiple
-                      onChange={(event) => {
+                      disabled={saving || processingPhotos}
+                      onChange={async (event) => {
                         const selected = Array.from(event.target.files ?? []);
-                        const allowed = selected.filter(
-                          (file) => file.size <= photoMaxBytes && /^image\/(jpeg|png|webp|gif)$/.test(file.type)
-                        );
-                        setFeedback(
-                          selected.length !== allowed.length ? "照片需为 JPG、PNG、WebP 或 GIF，每张不超过 2 MB。" : ""
-                        );
-                        setFiles((old) => [...old, ...allowed.slice(0, fileSlots)]);
                         event.target.value = "";
+                        if (!selected.length) return;
+                        setProcessingPhotos(true);
+                        setFeedback("");
+                        try {
+                          const { files: ready, error } = await preparePhotoFiles(selected, {
+                            maxCount: fileSlots,
+                            maxBytes: photoMaxBytes
+                          });
+                          if (ready.length) setFiles((old) => [...old, ...ready]);
+                          if (error) setFeedback(error);
+                        } finally {
+                          setProcessingPhotos(false);
+                        }
                       }}
                     />
                   </label>

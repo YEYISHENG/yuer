@@ -5,6 +5,7 @@ import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
 import type { FootprintPlace } from "../../services/baiduMapSdk";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 import { loadLocalFootprintCover } from "../../services/localFootprintMedia";
+import { preparePhotoFile } from "../../services/photoUpload";
 import { AppModal } from "../AppModal";
 
 export function FootprintCoverImage({
@@ -233,7 +234,8 @@ export function FootprintAreaEditorDialog({
     setIsSaving(true);
     setError(null);
     try {
-      await onSave(note, file, removeCover);
+      const prepared = file ? await preparePhotoFile(file) : null;
+      await onSave(note, prepared, removeCover);
       close();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "保存地点纪念失败。");

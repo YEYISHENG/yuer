@@ -88,15 +88,15 @@
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 11px;
+  font-size: var(--font-caption);
   font-style: normal;
   font-weight: var(--weight-strong);
 }
 
 .record-card p {
   margin-bottom: var(--space-2);
-  line-height: 1.75;
-  font-size: 1rem;
+  line-height: 1.7;
+  font-size: var(--font-body);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -139,7 +139,7 @@
   border-radius: 999px;
   color: var(--accent-ink);
   background: var(--neutral-fill);
-  font-size: 13px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
 }
 
@@ -208,8 +208,8 @@
 .record-detail-content {
   margin: 0;
   color: var(--ink);
-  font-size: 15px;
-  line-height: 1.85;
+  font-size: var(--font-card-title);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -227,7 +227,7 @@
   border-radius: 14px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.55;
 }
 
@@ -265,7 +265,7 @@
 .record-detail-media-frame figcaption {
   padding: 8px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
@@ -280,7 +280,7 @@
   align-items: center;
   gap: 7px;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
@@ -296,7 +296,7 @@
 
 .record-comments .section-heading > span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-strong);
 }
 
@@ -318,7 +318,7 @@
 
 .comment-item strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-label);
 }
 
 .comment-author {
@@ -330,14 +330,14 @@
 .comment-item time {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-strong);
 }
 
 .comment-item p {
   margin: 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -351,7 +351,7 @@
   display: grid;
   gap: 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
 }
 
@@ -365,7 +365,7 @@
   margin: 0 0 6px;
   padding-block: 10px;
   border-bottom: 1px solid var(--line);
-  font: var(--font-display-weight) 1.125rem/1.4 var(--font-display);
+  font: var(--font-display-weight) var(--font-section-title)/1.4 var(--font-display);
 }
 
 .diary-page .feed-section { margin-top: 0; }

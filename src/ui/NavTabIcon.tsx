@@ -8,7 +8,7 @@ const ANIMATION_DURATION_MS: Record<NavTabId, number> = {
   drafts: 880,
   memories: 860,
   footprints: 860,
-  settings: 560
+  settings: 960
 };
 
 /**

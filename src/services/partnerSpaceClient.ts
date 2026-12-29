@@ -1,3 +1,4 @@
+import { recordVersions, type RecordDelta, type RecordPage } from "../../shared/recordBrowsing";
 import type { CatalogWork, MemoryJournal, MemoryReview, WorkKind } from "../../shared/memoryJournal";
 import { apiFetch } from "./emailAuth";
 import type { MemberSettings, ImportSummary, InspirationGenerationOptions, InspirationSeed, InspirationSharedContext, V2ProposalTerminalStatus } from "../../shared/partnerSpaceContracts";
@@ -1256,4 +1257,22 @@ export async function importPersonalData(spaceId: string, token: string, exporte
     await Promise.allSettled(Object.entries(uploads).filter(([id]) => !attached.has(id))
       .map(([, asset]) => deleteV2MediaAsset(spaceId, asset, token)));
   }
+}
+
+export function markCommentsRead(spaceId: string, recordId: string, ids: string[], token: string) {
+  return requestJson<{ ok: true }>(`/api/v2/spaces/${spaceId}/records/${encodeURIComponent(recordId)}/read`, {
+    method: "POST", headers: authHeaders(token), body: JSON.stringify({ ids })
+  });
+}
+
+export async function syncRecords(spaceId: string, token: string, records: V2SharedRecord[], signal: AbortSignal) {
+  return requestJson<RecordDelta>(`/api/v2/spaces/${spaceId}/records/sync`, {
+    method: "POST", headers: authHeaders(token), signal, body: JSON.stringify({ versions: await recordVersions(records) })
+  });
+}
+
+export function searchRecords(spaceId: string, token: string, query: string, cursor: string | undefined, signal: AbortSignal) {
+  return requestJson<RecordPage>(`/api/v2/spaces/${spaceId}/records/page`, {
+    method: "POST", headers: authHeaders(token), signal, body: JSON.stringify({ query, cursor })
+  });
 }

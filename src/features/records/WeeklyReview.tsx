@@ -1,3 +1,4 @@
+import { Collection, useBatch } from "../../ui/Collection";
 import { TimeBars } from "../../ui/TimeBars";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/calendar";
@@ -22,12 +23,14 @@ import { Bookmark, Calendar, Check, Plus, Save } from "lucide-react";
 
 function SummaryBlock({ title, children }: { title: string; children: ReactNode[] }) {
   const [expanded, setExpanded] = useState(false);
+  const batch = useBatch(children.length, String(expanded));
   if (!children.length) return null;
   const previewCount = 3;
   return (
     <div className="summary-block">
       <h3>{title}</h3>
-      <ul>{expanded ? children : children.slice(0, previewCount)}</ul>
+      <ul>{children.slice(0, expanded ? batch.limit : previewCount)}</ul>
+      {expanded && batch.more}
       {children.length > previewCount && (
         <button type="button" className="summary-expand" aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}>
@@ -186,7 +189,7 @@ export function HomeV2ReminderPanel({
 
       <div className="home-v2-reminder-list">
         {reminders.length ? (
-          reminders.map((reminder) => {
+          <Collection items={[...reminders].sort((a,b) => a.remindAt.localeCompare(b.remindAt))} initial={3} step={12}>{(reminder) => {
             const sourceMemory = reminder.sourceMemoryId ? memoryById.get(reminder.sourceMemoryId) : null;
             return (
               <article className="home-v2-reminder-item" key={reminder.id}>
@@ -217,7 +220,7 @@ export function HomeV2ReminderPanel({
                 </button>
               </article>
             );
-          })
+          }}</Collection>
         ) : (
           <p className="reminder-empty-line">还没有待办提醒。</p>
         )}

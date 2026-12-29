@@ -1,3 +1,5 @@
+import { Collection } from "../../ui/Collection";
+import { useState } from "react";
 import { AppModal } from "../AppModal";
 import type { FootprintCoordinateSystem } from "../../services/footprintMapProvider";
 
@@ -117,9 +119,11 @@ export function PlaceMarkerList({ places, onSelect, onClose }: {
   onSelect: (id: string) => void;
   onClose: () => void;
 }) {
+  const [query, setQuery] = useState("");
   return (
     <AppModal label="附近的地点" title="附近的地点" className="footprint-place-list" onClose={onClose}>
-      {places.map(place => (
+      {places.length > 12 && <input type="search" value={query} aria-label="搜索地点" placeholder="搜索地点" onChange={e => setQuery(e.target.value)} />}
+      <Collection items={places.filter(p => p.name.includes(query.trim()))} scope={query}>{place => (
         <button key={place.id} type="button" className="ghost-button" onClick={() => {
           onClose();
           onSelect(markerTarget(place));
@@ -127,7 +131,7 @@ export function PlaceMarkerList({ places, onSelect, onClose }: {
           {place.name}
           <small>{placeStatus(place)}</small>
         </button>
-      ))}
+      )}</Collection>
     </AppModal>
   );
 }

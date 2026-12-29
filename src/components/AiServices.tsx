@@ -1,3 +1,4 @@
+import { Collection } from "../ui/Collection";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Eye, EyeOff, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
@@ -29,6 +30,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
   const [editor, setEditor] = useState<Editor>();
   const [routingOpen, setRoutingOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [modelQuery, setModelQuery] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,6 +49,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
   function openEditor(value?: Editor) {
     setEditor(value);
     setModels([]);
+    setModelQuery("");
     setRevealed(false);
     setModalError("");
     setModalNotice("");
@@ -108,7 +111,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
           {!settings.profiles.length ? (
             <p>还没有配置模型。基础记录可正常使用，灵感和周回顾使用内置建议。</p>
           ) : null}
-          {settings.profiles.map(profile => {
+          <Collection items={settings.profiles} initial={5}>{profile => {
             const active = profile.id === settings.defaultId;
             return (
               <div key={profile.id} className={active ? "ai-profile selected" : "ai-profile"}>
@@ -137,7 +140,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
                 </button>
               </div>
             );
-          })}
+          }}</Collection>
           {settings.defaultId ? (
             <button
               type="button"
@@ -244,7 +247,8 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
               </div>
               {models.length > 0 ? (
                 <div className="ai-presets ai-model-list" aria-label="可用模型">
-                  {models.map(model => (
+                  {models.length > 12 && <input type="search" aria-label="搜索模型" placeholder="搜索模型" value={modelQuery} onChange={e => setModelQuery(e.target.value)} />}
+                  <Collection items={models.filter(m => m.toLowerCase().includes(modelQuery.trim().toLowerCase()))} scope={modelQuery}>{model => (
                     <button
                       type="button"
                       key={model}
@@ -253,7 +257,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
                     >
                       {model}
                     </button>
-                  ))}
+                  )}</Collection>
                 </div>
               ) : null}
               {editor.id ? <small>更换地址或协议需重填密钥，关联功能将改用这套配置的新模型。</small> : null}

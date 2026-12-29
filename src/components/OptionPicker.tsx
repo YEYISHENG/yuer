@@ -1,3 +1,4 @@
+import { Collection } from "../ui/Collection";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AppModal } from "./AppModal";
@@ -90,7 +91,7 @@ export function OptionPicker<T extends string>({
 
               <div className="option-picker-list" role="listbox" aria-label={title}>
                 {filtered.length ? (
-                  filtered.map((item) => {
+                  <Collection items={filtered} scope={query} initial={20}>{(item) => {
                     const selected = item.value === value;
                     return (
                       <button
@@ -114,7 +115,7 @@ export function OptionPicker<T extends string>({
                         </span>
                       </button>
                     );
-                  })
+                  }}</Collection>
                 ) : (
                   <p className="option-picker-empty">没有匹配的选项。</p>
                 )}

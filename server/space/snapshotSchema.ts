@@ -91,6 +91,7 @@ const memoryCardSchema = z.object({
 
 const sharedRecordSchema = z.object({
   comments: z.array(z.object({
+    unreadBy: z.array(z.string()).optional(),
     id: z.string(), recordId: z.string(), authorId: z.string(), authorLabel: z.string(),
     content: z.string().trim().min(1).max(2000), createdAt: z.string()
   })).optional(),

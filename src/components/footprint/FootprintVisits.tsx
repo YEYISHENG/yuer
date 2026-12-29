@@ -1,3 +1,4 @@
+import { useBatch } from "../../ui/Collection";
 import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -9,7 +10,7 @@ import {
   type V3FootprintVisit
 } from "../../../shared/partnerSpaceContracts";
 import {
-  footprintCategoryLevels, formatFootprintVisitDay, resolveFootprintVisitCategory, reviewFootprintVisits, visitGroupOptions, visitSortOptions,
+  compareVisitsByRecent, footprintCategoryLevels, formatFootprintVisitDay, resolveFootprintVisitCategory, reviewFootprintVisits, visitGroupOptions, visitSortOptions,
   type FootprintVisitGrouping, type FootprintVisitPlace, type FootprintVisitSorting
 } from "../../services/footprintVisitReview";
 import {
@@ -347,7 +348,9 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
 }) {
   const grouping = controls?.grouping ?? "day";
   const sorting = controls?.sorting ?? "recent";
-  const review = reviewFootprintVisits(entries, places, grouping, sorting);
+  const batch = useBatch(entries.length, places[0]?.id, 3, 6);
+  const history = collapsible ? entries : [...entries].sort(compareVisitsByRecent).slice(0, batch.limit);
+  const review = reviewFootprintVisits(history, places, grouping, sorting);
   const placesById = new Map(places.map((place) => [place.id, place]));
 
   return (
@@ -461,6 +464,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
           </section>
         );
       })}
+      {!collapsible && batch.more}
     </section>
   );
 }

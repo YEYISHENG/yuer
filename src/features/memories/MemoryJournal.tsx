@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   Check,
-  ChevronDown,
   ChevronRight,
   Lock,
   MapPin,
@@ -13,6 +12,8 @@ import {
   Users,
   X
 } from "lucide-react";
+import { OptionPicker } from "../../components/OptionPicker";
+import { FilterRow, useBatch } from "../../ui/Collection";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { anniversaryClock, localDate, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
 import type {
@@ -137,7 +138,17 @@ export function MemoryJournal({
   const [search, setSearch] = useState<string | null>(null);
   const [scope, setScope] = useState<V2MemoryVisibility>("shared");
   const [filter, setFilter] = useState<JournalFilter>("all");
-  const [expanded, setExpanded] = useState<Set<JournalFilter>>(new Set());
+  const [mode, setMode] = useState("all");
+  const [sort, setSort] = useState("updated");
+  const [tag, setTag] = useState("全部标签");
+  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 380px)").matches);
+  const overviewTop = useRef(0);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 380px)");
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [kind, setKind] = useState<WorkKind | "all">("all");
   const [creating, setCreating] = useState(false);
   const [closePolicy, setClosePolicy] = useState<ClosePolicy>("allow");
@@ -157,6 +168,28 @@ export function MemoryJournal({
     [title, content, journal?.place, journal?.work?.title, journal?.areaId && places.get(journal.areaId)]
       .some(value => value?.toLowerCase().includes(query))
   ) : scoped;
+  const full = filter !== "all";
+  const tags = [...new Set(shown.filter(c => categoryOf(c) === "preferences").flatMap(c => c.tags))];
+  const selected = full ? shown.filter(card => {
+    if (categoryOf(card) !== filter) return false;
+    if (filter === "media") return (kind === "all" || card.journal?.work?.kind === kind) &&
+      (mode === "all" || (card.journal?.status ?? "doing") === mode);
+    if (filter === "plans") return mode === "all" || Boolean(card.journal?.done) === (mode === "done");
+    if (filter === "preferences") return (mode === "all" || card.ownerId === mode) &&
+      (tag === "全部标签" || card.tags.includes(tag));
+    return true;
+  }) : shown;
+  const batch = useBatch(selected.length, JSON.stringify([scope, filter, query, kind, mode, sort, tag]), filter === "insideJokes" ? 15 : 12);
+  function browse(value: JournalFilter) {
+    const scroller = listRef.current?.closest(".phone-content");
+    if (scroller && !full) overviewTop.current = scroller.scrollTop;
+    setFilter(value);
+    setKind("all");
+    setMode("all");
+    setSort("updated");
+    setTag("全部标签");
+    requestAnimationFrame(() => { if (scroller) scroller.scrollTop = value === "all" ? overviewTop.current : 0; });
+  }
   const filters: JournalFilter[] = ["all", ...journalCategories];
   if (scoped.some((card) => categoryOf(card) === "other")) filters.push("other");
 
@@ -187,9 +220,7 @@ export function MemoryJournal({
     setEditing(false);
     if (wasCreating) {
       const savedCategory = categoryOf(card);
-      if (filter !== "all") setFilter(savedCategory);
-      setKind("all");
-      setExpanded((current) => new Set(current).add(savedCategory));
+      if (full) browse(savedCategory);
       close();
       window.clearTimeout(timer.current);
       setStamp(journalLabels[savedCategory]);
@@ -203,9 +234,7 @@ export function MemoryJournal({
   function switchScope(value: V2MemoryVisibility) {
     setSearch(null);
     setScope(value);
-    setKind("all");
-    setExpanded(new Set());
-    if (filter === "other") setFilter("all");
+    browse(filter === "other" ? "all" : filter);
   }
 
   const scopePill = useGlidingPill<HTMLDivElement>({
@@ -220,9 +249,15 @@ export function MemoryJournal({
   }
 
   function renderGroup(category: JournalFilter) {
-    const group = shown.filter((card) => categoryOf(card) === category);
-    if (!group.length) return null;
-    const openAll = Boolean(query) || filter === category || expanded.has(category);
+    const group = selected.filter((card) => categoryOf(card) === category);
+    if (!group.length && (!full || !shown.some(card => categoryOf(card) === category))) return null;
+    const limit = category === "media" ? narrow ? 3 : 4 : category === "plans" ? 3 : 2;
+    const hideCompleted = category === "plans" && !query && group.some(card => card.journal?.done);
+    const more = !full && (group.length > limit || hideCompleted) && (
+      <button type="button" className="journal-expand" aria-label={`全部${journalLabels[category]} ${group.length}`} onClick={() => browse(category)}>
+        全部 {group.length}<ChevronRight size={14} />
+      </button>
+    );
 
     if (category === "anniversaries") {
       group.sort((a, b) => {
@@ -241,7 +276,7 @@ export function MemoryJournal({
         (card) => calendarClock(card)?.mode === "countdown"
       );
       const compact = ongoing && soon ? [ongoing, soon] : group.slice(0, 2);
-      const items = openAll ? group : compact;
+      const items = full ? group.slice(0, batch.limit) : compact;
       const strip = (
         <div key={category} className={`journal-calendars ${items.length === 1 ? "is-single" : ""}`} aria-label="纪念日">
           {items.map((card) => {
@@ -272,62 +307,57 @@ export function MemoryJournal({
           </section>
         );
       }
-      return strip;
+      return <div key={category} className="calendar-preview">{strip}{more}</div>;
     }
 
     const isMedia = category === "media";
     const isPlan = category === "plans";
-    const limit = isMedia ? 4 : 2;
+
 
     if (isPlan) {
       group.sort(
         (a, b) =>
           Number(!!a.journal?.done) - Number(!!b.journal?.done) ||
-          Number(planUpcoming(b)) - Number(planUpcoming(a)) ||
+          (a.journal?.done && b.journal?.done ? b.updatedAt.localeCompare(a.updatedAt) : 0) ||
           (a.journal?.date ?? "9999").localeCompare(b.journal?.date ?? "9999")
       );
     }
-    if (isMedia) {
+    if (isMedia && !full) {
       const ranks = { doing: 0, done: 1, wish: 2 };
       group.sort(
         (a, b) =>
           ranks[a.journal?.status ?? "doing"] - ranks[b.journal?.status ?? "doing"] ||
-          (b.journal?.date || b.createdAt).localeCompare(a.journal?.date || a.createdAt)
+          b.updatedAt.localeCompare(a.updatedAt)
       );
     }
-    const entries = openAll
-      ? group.filter((card) => !isMedia || kind === "all" || card.journal?.work?.kind === kind)
-      : group.slice(0, limit);
+    if (isMedia && full) {
+      const score = (card: V2MemoryCard) => card.reviews?.[activeMember.id]?.score ?? 0;
+      group.sort((a, b) => sort === "name" ? a.title.localeCompare(b.title, "zh-CN")
+        : sort === "score" ? score(b) - score(a)
+        : sort === "created" ? b.createdAt.localeCompare(a.createdAt) : b.updatedAt.localeCompare(a.updatedAt));
+    }
+    const entries = full ? group.slice(0, batch.limit) : (hideCompleted ? group.filter(card => !card.journal?.done) : group).slice(0, limit);
+    const planGroup = (card: V2MemoryCard) => card.journal?.done ? "已完成 · " + card.updatedAt.slice(0, 7)
+      : !card.journal?.date ? "未安排日期" : card.journal.date < localDate() ? "已过期" : planUpcoming(card) ? "即将到来" : "以后";
 
     return (
       <section className="journal-group" data-category={category} key={category}>
         <header className="journal-group-heading">
           <h2>{journalLabels[category]}</h2>
           <small>{journalDescriptions[category]}</small>
-          {!query && filter === "all" && (isMedia ? group.length > 1 : group.length > limit) && (
-            <button
-              type="button"
-              className="journal-expand"
-              aria-label={`${openAll ? "收起" : "展开"}${journalLabels[category]}`}
-              aria-expanded={openAll}
-              onClick={() => {
-                setExpanded((current) => {
-                  const next = new Set(current);
-                  if (next.has(category)) next.delete(category);
-                  else next.add(category);
-                  return next;
-                });
-                if (isMedia) setKind("all");
-              }}
-            >
-              {openAll ? "收起" : "展开"}
-              <ChevronDown size={12} />
-            </button>
-          )}
+          {more}
+          {full && <small>{group.length} 条</small>}
         </header>
+        {full && isPlan && <FilterRow label="计划状态" options={{ all: "全部", pending: "待完成", done: "已完成" }} value={mode} change={setMode} />}
+        {full && category === "preferences" && <>
+          {scope === "shared" && <FilterRow label="按记录人筛选" options={{ all: "全部", ...Object.fromEntries(members.map(m => [m.id, m.displayName + "记录"])) }} value={mode} change={setMode} />}
+          {tags.length > 0 && <OptionPicker title="按标签筛选" value={tag} onChange={setTag} options={["全部标签", ...tags].map(label => ({label, value: label}))} />}
+        </>}
+        {full && category === "insideJokes" && group.length > 1 && <button type="button" className="ghost-button"
+          onClick={event => open(group[Math.floor(Math.random() * group.length)], event.currentTarget)}>随机回看</button>}
         {isMedia ? (
           <>
-            {openAll && (
+            {full && (
               <div className="journal-filter" aria-label="票夹类别">
                 {(["all", ...Object.keys(workLabels)] as (WorkKind | "all")[]).map((value) => (
                   <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>
@@ -336,8 +366,14 @@ export function MemoryJournal({
                 ))}
               </div>
             )}
+            {full && <>
+              <FilterRow label="作品状态" value={mode} change={setMode} options={kind === "all"
+                ? { all: "全部状态", wish: "想体验", doing: "进行中", done: "已完成" }
+                : { all: "全部状态", ...workStatusLabels(kind) }} />
+              <FilterRow label="作品排序" value={sort} change={setSort} options={{updated:"最近更新", created:"最近添加", score:"我的评分", name:"名称"}} />
+            </>}
             {entries.length > 0 ? (
-              <div className="journal-posters">
+              <div className="journal-posters" data-library={full}>
                 {entries.map((card) => {
                   const work = card.journal?.work;
                   return (
@@ -350,6 +386,7 @@ export function MemoryJournal({
                       >
                         <WorkCover work={work} asset={media.get(card.journal?.posterId ?? "")} />
                         <span>{work.title}</span>
+                        {full && <small>{card.reviews?.[activeMember.id]?.score ? "★ " + card.reviews[activeMember.id].score : workStatusLabels(work.kind)[card.journal?.status ?? "doing"]}</small>}
                       </button>
                     )
                   );
@@ -361,10 +398,13 @@ export function MemoryJournal({
           </>
         ) : (
           <div className="journal-rows">
-            {entries.map((card) => {
+            {!entries.length && <p className="journal-empty">{full ? "没有匹配的内容" : "计划都完成了"}</p>}
+            {entries.map((card, index) => {
               const hasDistinctTitle = !isPlan && Boolean(card.content) && card.title !== card.content;
               return (
-                <div className="journal-row" key={card.id} data-done={!!card.journal?.done}>
+                <Fragment key={card.id}>
+                {full && isPlan && (!index || planGroup(entries[index - 1]) !== planGroup(card)) && <small className="journal-plan-heading">{planGroup(card)}</small>}
+                <div className="journal-row" data-done={!!card.journal?.done}>
                   {isPlan && (
                     <button
                       type="button"
@@ -418,6 +458,7 @@ export function MemoryJournal({
                     <ChevronRight size={14} className="journal-row-chevron" />
                   </button>
                 </div>
+                </Fragment>
               );
             })}
           </div>
@@ -489,10 +530,7 @@ export function MemoryJournal({
               type="button"
               key={value}
               aria-pressed={filter === value}
-              onClick={() => {
-                setFilter(value);
-                setKind("all");
-              }}
+              onClick={() => browse(value)}
             >
               {value === "insideJokes" ? "梗" : journalLabels[value]}
             </button>
@@ -517,7 +555,7 @@ export function MemoryJournal({
           <p className="journal-empty">{query ? "当前范围内没有匹配的记忆。" :
             filter === "all" ? "有些小事，值得被好好记住。" : `这里还没有${journalLabels[filter]}。`}</p>
         ) : (
-          activeGroups
+          <>{activeGroups}{full && batch.more}</>
         )}
         {!active && (error || workspace.error) && (
           <p className="journal-error" role="alert">

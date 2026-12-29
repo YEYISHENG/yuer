@@ -172,6 +172,7 @@ export type V3CreateFootprintVisit = V3FootprintVisitWrite & {
 };
 
 export type RecordComment = {
+  unreadBy?: string[];
   id: string;
   recordId: string;
   authorId: string;

@@ -1,3 +1,5 @@
+import { Collection } from "../../ui/Collection";
+import { useState } from "react";
 import { type Draft } from "../../domain";
 import { type V2Draft, type V2MediaAsset, type V2Member } from "../../services/partnerSpaceClient";
 import { BookOpen } from "lucide-react";
@@ -41,6 +43,9 @@ export function DraftBox({
   onPreviewV2Draft?: (draft: V2Draft) => void;
   onPublishV2Draft?: (draft: V2Draft) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const matches = (draft: Draft | V2Draft) => draft.content.toLowerCase().includes(query.trim().toLowerCase());
+  const recent = (a: Draft | V2Draft, b: Draft | V2Draft) => b.updatedAt.localeCompare(a.updatedAt);
   const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
   const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
 
@@ -52,8 +57,9 @@ export function DraftBox({
         <BookOpen size={18} />
         <h2>草稿箱</h2>
       </div>
+      {drafts.length + v2Drafts.length > 12 && <input type="search" placeholder="搜索草稿" aria-label="搜索草稿" value={query} onChange={e => setQuery(e.target.value)} />}
       <div className="draft-list">
-        {drafts.map((draft) => (
+        <Collection items={drafts.filter(matches).sort(recent)} scope={query}>{(draft) => (
           <article className="draft-item" key={draft.id}>
             <div>
               <strong>{actorLabels[draft.author]}的草稿</strong>
@@ -68,8 +74,8 @@ export function DraftBox({
               </button>
             </div>
           </article>
-        ))}
-        {v2Drafts.map((draft) => (
+        )}</Collection>
+        <Collection items={v2Drafts.filter(matches).sort(recent)} scope={query}>{(draft) => (
           <article className="draft-item v2-draft-item" key={draft.id}>
             <div className="v2-draft-main">
               <strong>{v2MemberNames.get(draft.authorId) ?? "我"}的草稿</strong>
@@ -117,7 +123,7 @@ export function DraftBox({
               </div>
             )}
           </article>
-        ))}
+        )}</Collection>
       </div>
     </section>
   );

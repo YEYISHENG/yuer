@@ -1,3 +1,8 @@
+import { OptionPicker } from "./components/OptionPicker";
+import { localDateKey } from "./services/calendar";
+import { useRecordArchive } from "./services/useRecordArchive";
+import { recordPageSize } from "../shared/recordBrowsing";
+import { useCommentUnread } from "./services/useCommentUnread";
 import { useSpaceSync } from "./services/useSpaceSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
@@ -19,7 +24,6 @@ import {
   type CandidateMemory,
   type Draft,
   type FootprintArea,
-  type GameProposal,
   type MemoryCard,
   type MemoryVisibility,
   type ProposalKind,
@@ -74,7 +78,6 @@ import {
   saveV3TodayInspirationAsMemory,
   shareV3PrivateFootprintArea,
   type V2Draft,
-  type V2GameProposal,
   type V2MediaAsset,
   type V2Member,
   type V2MemoryCard,
@@ -166,20 +169,17 @@ import {
   Bot,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   ClipboardList,
   Plus,
   Save,
   Send,
-  Swords,
   Trash2,
   X,
 } from "lucide-react";
 import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
-import { ProposalCard, ProposalEmptyCard, V2MainProposalCard } from "./features/ideas/ProposalCards";
-import { OnboardingExample } from "./components/OnboardingExample";
+import { ProposalSection, type MainProposalDetail } from "./features/ideas/ProposalSection";
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
@@ -221,10 +221,6 @@ function readViewModeFromHash(fallback: ViewMode): ViewMode {
 }
 
 type IdeasMode = "feed" | "compose";
-
-type MainProposalDetail =
-  | { source: "local"; proposal: GameProposal }
-  | { source: "v2"; proposal: V2GameProposal };
 
 type SuggestionSeed = {
   owner: Actor;
@@ -437,7 +433,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
   const [summaryNotice, setSummaryNotice] = useState("");
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
-  const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const [proposalKind, setProposalKind] = useState<ProposalKind>("side");
   const [proposalTitle, setProposalTitle] = useState("");
   const [proposalNote, setProposalNote] = useState("");
@@ -457,7 +452,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const v2SessionTokenRef = useRef<string | undefined>(undefined);
   const phoneContentRef = useRef<HTMLDivElement>(null);
   const recordFeedScroll = useRef<{ view: ViewMode; top: number } | undefined>(undefined);
-  const [visibleDiaryDays, setVisibleDiaryDays] = useState(14);
+  const [visibleRecordCount, setVisibleRecordCount] = useState(recordPageSize);
+  const [archiveMonth, setArchiveMonth] = useState("");
   const [v2ContentStatus, setV2ContentStatus] = useState<V2ContentStatus>("idle");
   const [spaceReadFailed, setSpaceReadFailed] = useState(false);
   const [v2ContentError, setV2ContentError] = useState<string | null>(null);
@@ -579,11 +575,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   });
 
   const activeSpaceId = v2Space?.id;
+  const { unread, total, acknowledge } = useCommentUnread(activeSpaceId, v2ActiveMember?.id, v2ActiveSessionToken, v2Content, setV2Content);
+  const beforeUnread = useRef(0);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  useEffect(() => { setUnreadOnly(false); }, [activeSpaceId, viewMode]);
   const syncReady = v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
   const readingFeed = viewMode === "records" || viewMode === "drafts";
   useSpaceSync(
-    !syncReady ? null : spaceReadFailed ? "recover" : v2Content && readingFeed ? viewMode : null,
-    activeSpaceId, v2ActiveSessionToken, setV2Content, setSpaceReadFailed
+    !syncReady ? null : spaceReadFailed ? "recover" : v2Content ? readingFeed ? viewMode : "background" : null,
+    activeSpaceId, v2ActiveSessionToken, setV2Content, v2Content?.records, setSpaceReadFailed
   );
   useEffect(() => {
     if (viewMode !== "footprints" || !activeSpaceId || !v2ActiveSessionToken || v2Status !== "idle") return;
@@ -988,6 +988,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [navIconPulse, setNavIconPulse] = useState<{ tab: ViewMode; nonce: number } | null>(null);
 
   function openView(nextViewMode: ViewMode) {
+    if (phoneContentRef.current) phoneContentRef.current.scrollTop = 0;
+    setVisibleRecordCount(recordPageSize);
     recordFeedScroll.current = undefined;
     setArchiveQuery(null);
     setViewMode(nextViewMode);
@@ -2983,104 +2985,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </section>
   );
 
-  const proposalCards = [
-    ...(v2ActiveMember ? [] : spaceData.proposals).map((proposal) => ({
-      status: proposal.status,
-      isRemoving: removingProposalIds.has(proposal.id),
-      card: <ProposalCard
-        key={proposal.id} proposal={proposal} isRemoving={removingProposalIds.has(proposal.id)}
-        variant={proposal.status === "completed" ? "history" : "card"}
-        onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "local", proposal }); }}
-      />
-    })),
-    ...v2Proposals.map((proposal) => ({
-      status: proposal.status,
-      isRemoving: removingV2ProposalIds.has(proposal.id),
-      card: <V2MainProposalCard
-        key={proposal.id} proposal={proposal} members={v2Members} isRemoving={removingV2ProposalIds.has(proposal.id)}
-        variant={proposal.status === "completed" ? "history" : "card"}
-        onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "v2", proposal }); }}
-      />
-    }))
-  ];
-  const activeProposalCards = proposalCards.filter(({ status, isRemoving }) => status === "active" || isRemoving);
-  const completedProposalCards = proposalCards.filter(({ status }) => status === "completed");
-
-  const proposalSection = (
-    <section className={`proposal-section ideas-proposal-panel ${ideasProposalCollapsed ? "collapsed" : "expanded"}`} aria-label="游戏化提案">
-      <div className="section-heading section-heading-between sticky-section-heading">
-        <button
-          className="fold-heading-button"
-          type="button"
-          aria-expanded={!ideasProposalCollapsed}
-          onClick={() => setIdeasProposalCollapsed((collapsed) => !collapsed)}
-        >
-          <Swords size={18} />
-          <h2>主线 / 支线 / DLC</h2>
-          {ideasProposalCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
-        </button>
-        {!ideasProposalCollapsed ? (
-          <button
-            className="secondary-button compact-action-btn"
-            type="button"
-            onClick={() => setProposalFormOpen(true)}
-          >
-            <Plus size={15} />
-            创建提案
-          </button>
-        ) : null}
-      </div>
-
-      {!ideasProposalCollapsed ? (
-        <>
-          {onboardingExamples.proposals ? <OnboardingExample kind="proposal" /> : (
-            <div className="proposal-strip pending-proposals">
-              {activeProposalCards.length ? activeProposalCards.map(({ card }) => card) : (
-                <ProposalEmptyCard
-                  title="还没有新的冒险纸条"
-                  description="可以先放一个很小的想法：想去的地方、想讲的故事，或者以后再补完的番外。"
-                />
-              )}
-            </div>
-          )}
-          {completedProposalCards.length ? (
-            <button
-              type="button"
-              className="settings-entry-row proposal-history-entry"
-              onClick={() => setProposalHistoryOpen(true)}
-            >
-              <span className="settings-entry-copy">
-                <strong>已完成提案</strong>
-                <small>共 {completedProposalCards.length} 条已完成的记录，点击回看</small>
-              </span>
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
-          ) : null}
-          {proposalHistoryOpen ? (
-            <AppModal
-              label="已完成提案弹窗"
-              eyebrow="主线 / 支线 / DLC"
-              title="已完成提案"
-              className="proposal-modal"
-              onClose={() => setProposalHistoryOpen(false)}
-            >
-              {(close) => (
-                <div className="proposal-history-modal-body">
-                  <div className="proposal-history-list">
-                    {completedProposalCards.map(({ card }) => card)}
-                  </div>
-                  <footer className="modal-footer">
-                    <button type="button" className="ghost-button" onClick={close}>返回</button>
-                  </footer>
-                </div>
-              )}
-            </AppModal>
-          ) : null}
-        </>
-      ) : null}
-    </section>
-  );
-
   const selectedProposalMeta = selectedProposalDetail
     ? selectedProposalDetail.source === "local"
       ? {
@@ -3264,6 +3168,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   const recordDetail = selectedRecordDetail ? (
     <RecordDetailView
+      key={selectedRecordDetail.recordKey}
+      unread={unread.get(selectedRecordDetail.id) ?? []}
+      onRead={ids => acknowledge(selectedRecordDetail.id, ids)}
       record={selectedRecordDetail}
       v2Members={v2Members}
       v2MediaAssets={v2VisibleMediaAssets}
@@ -3280,7 +3187,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     />
   ) : null;
   const diaryRecords = v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records;
+  const archive = useRecordArchive(activeSpaceId, v2ActiveSessionToken, v2Content?.records, archiveMonth ? null : archiveQuery);
+  const months = [...new Set(diaryRecords.map(record => localDateKey(new Date(record.createdAt)).slice(0, 7)))].sort().reverse();
   const diaryProps = {
+    unread,
     records: v2ActiveMember ? [] : spaceData.records,
     localComments: recordComments,
     v2Records: v2Content?.records ?? [],
@@ -3362,18 +3272,27 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <div className="action-row">
                 <button type="button" className="ghost-button" aria-label={archiveQuery === null ? "全部记录" : "返回首页"}
                   aria-description={`共 ${diaryRecords.length} 条共享记录`}
-                  onClick={() => setArchiveQuery(archiveQuery === null ? "" : null)}>
+                  onClick={() => { setArchiveMonth(""); setVisibleRecordCount(recordPageSize); setArchiveQuery(archiveQuery === null ? "" : null); }}>
                   {archiveQuery === null ? <>全部记录 <span aria-hidden="true">{diaryRecords.length}</span></> : "返回首页"}
                 </button>
                 <button type="button" className="primary-button" onClick={openComposer}><Plus size={16} aria-hidden="true" />写记录</button>
               </div>
             </header>
             {archiveQuery !== null && (
-              <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
-                onChange={event => setArchiveQuery(event.target.value)} />
+              <div className="archive-tools">
+                <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
+                  onChange={event => { setVisibleRecordCount(recordPageSize); setArchiveQuery(event.target.value); }} />
+                {months.length > 1 && <OptionPicker compact title="按月份查找" value={archiveMonth}
+                  options={[{value:"",label:"所有月份"}, ...months.map(value => ({value,label:value}))]}
+                  onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
+              </div>
             )}
-            <FeedSection {...diaryProps} hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "" }}
-              page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays(days => days + 14) }} />
+            <FeedSection {...diaryProps} v2Records={archive?.records ?? diaryProps.v2Records}
+              hideHeading journal={{ archive: archiveQuery !== null, query: archive ? "" : archiveQuery ?? "", month: archiveMonth }}
+              page={archive ? undefined : { limit: visibleRecordCount, onMore: () => setVisibleRecordCount(count => count + recordPageSize) }}
+              loading={archive?.busy} />
+            {archive?.next && <button className="ghost-button collection-more" disabled={archive.busy} onClick={archive.more}>
+              查看更多记录 · 共 {archive.total} 条</button>}
             {archiveQuery === null && <>
               <details className="journal-week">
                 <summary>本周回顾</summary>
@@ -3454,7 +3373,18 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             <section className="ideas-feed-view" aria-label="想法">
               <h1 className="page-heading">想法</h1>
               <div className={`ideas-sticky-stack ${!ideasInspirationCollapsed ? "flow-stack" : ""}`}>
-                {proposalSection}
+                <ProposalSection
+                  localProposals={v2ActiveMember ? [] : spaceData.proposals}
+                  v2Proposals={v2Proposals}
+                  v2Members={v2Members}
+                  removingProposalIds={removingProposalIds}
+                  removingV2ProposalIds={removingV2ProposalIds}
+                  showExample={onboardingExamples.proposals}
+                  ideasProposalCollapsed={ideasProposalCollapsed}
+                  onToggle={() => setIdeasProposalCollapsed(value => !value)}
+                  onCreate={() => setProposalFormOpen(true)}
+                  setSelectedProposalDetail={setSelectedProposalDetail}
+                />
                 {v2Space && v2ActiveMember ? (
                   <ServerInspirationPreview
                     inspirations={v2CandidateInspirations}
@@ -3495,6 +3425,16 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                       <h2>最近共享记录</h2>
                       {ideasRecordsCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
                     </button>
+                    {(total > 0 || unreadOnly) && <button type="button" className="unread-filter" aria-pressed={unreadOnly}
+                      onClick={() => {
+                        const scroller = phoneContentRef.current;
+                        if (scroller && !unreadOnly) beforeUnread.current = scroller.scrollTop;
+                        setIdeasRecordsCollapsed(false);
+                        setUnreadOnly(!unreadOnly);
+                        requestAnimationFrame(() => { if (scroller) scroller.scrollTop = unreadOnly ? beforeUnread.current : 0; });
+                      }}>
+                      {unreadOnly ? "全部记录" : total + " 条未读留言"}
+                    </button>}
                     {!ideasRecordsCollapsed ? (
                       <button className="icon-button new-idea-button" type="button" onClick={openComposer} aria-label="新建想法">
                         <Plus size={19} />
@@ -3507,9 +3447,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 {!ideasRecordsCollapsed ? (
                   <FeedSection
                     {...diaryProps}
+                    unreadOnly={unreadOnly}
                     showExample={onboardingExamples.records}
                     hideHeading
-                    page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays((days) => days + 14) }}
+                    page={{ limit: visibleRecordCount, onMore: () => setVisibleRecordCount(count => count + recordPageSize) }}
                   />
                 ) : null}
               </section>
@@ -3742,8 +3683,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             <NavTabIcon tab="records" pulseNonce={navIconPulse?.tab === "records" ? navIconPulse.nonce : 0} />
             记录
           </button>
-          <button aria-current={viewMode === "drafts" ? "page" : undefined} type="button" onClick={() => openView("drafts")}>
+          <button aria-description={total ? `${total} 条未读留言` : undefined} aria-current={viewMode === "drafts" ? "page" : undefined} type="button" onClick={() => openView("drafts")}>
             <NavTabIcon tab="drafts" pulseNonce={navIconPulse?.tab === "drafts" ? navIconPulse.nonce : 0} />
+            {total > 0 && <span className="nav-unread" aria-hidden="true">{total > 99 ? "99+" : total}</span>}
             想法
           </button>
           <button aria-current={viewMode === "memories" ? "page" : undefined} type="button" onClick={() => openView("memories")}>

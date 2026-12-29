@@ -1,3 +1,4 @@
+import { Collection } from "../../ui/Collection";
 import { Bookmark, MapPin, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FootprintFavoritePlace, FootprintWishlistPriority } from "../../../shared/partnerSpaceContracts";
@@ -70,7 +71,7 @@ export function FootprintWishlist({
         <button type="button" aria-pressed={priority === "must"} onClick={() => setPriority("must")}>必去</button>
       </div>
       <div key={priority} className="subview-stage" data-transition={transitionDir}>
-      {visible.length ? visible.map((place) => (
+      {visible.length ? <Collection items={visible} scope={priority} initial={4} step={12}>{(place) => (
         <article className="footprint-visit-card" key={place.id}>
           <h3>{place.name}</h3>
           <p className="footprint-visit-card-meta">
@@ -87,7 +88,7 @@ export function FootprintWishlist({
               onClick={() => void update(place, "remove")}><Trash2 size={15} />移出清单</button>
           </div>
         </article>
-      )) : <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>}
+      )}</Collection> : <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>}
       </div>
       <button className="ghost-button" type="button" onClick={onSelectOnMap}><MapPin size={15} />去地图找地点</button>
       {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}

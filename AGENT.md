@@ -7,3 +7,4 @@
 - 维护 [KNOWLEDGE.md](KNOWLEDGE.md) 与 [PROGRESS.md](PROGRESS.md)，不记录密钥、登录链接、邀请码或用户的真实位置。
 
 - 获授权的发布按 [协作规则](AGENTS.md) 完成审查和检查后直接上线，线上验收作为交付入口。
+- 记录归档和前台增量同步共享[浏览契约](shared/recordBrowsing.ts)。首次空间加载与云端事务仍使用空间快照，性能验收应区分首次加载、轮询响应和页面渲染。

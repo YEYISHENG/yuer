@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpen, Clapperboard, Music2 } from "lucide-react";
 import { workLabels, type CatalogWork, type WorkKind } from "../../../shared/memoryJournal";
 import { searchMemoryWorks, type V2MediaAsset } from "../../services/partnerSpaceClient";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 
 export function WorkCover({ work, asset }: { work: CatalogWork; asset?: V2MediaAsset }) {
-  const local = useV2MediaHref(asset);
+  const cover = useRef<HTMLSpanElement>(null);
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    if (!cover.current || !asset || nearby) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setNearby(true);
+    }, { rootMargin: "300px" });
+    observer.observe(cover.current);
+    return () => observer.disconnect();
+  }, [asset, nearby]);
+  const local = useV2MediaHref(nearby ? asset : undefined);
   const src = local || work.poster;
   const [failed, setFailed] = useState<string>();
   const Icon = work.kind === "book" ? BookOpen : work.kind === "music" ? Music2 : Clapperboard;
   return (
-    <span className="journal-cover" data-work-kind={work.kind}>
+    <span ref={cover} className="journal-cover" data-work-kind={work.kind}>
       {src && src !== failed ? (
         <img alt="" src={src} referrerPolicy="no-referrer" loading="lazy" onError={() => setFailed(src)} />
       ) : (

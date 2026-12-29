@@ -1,3 +1,4 @@
+import { Collection } from "../../ui/Collection";
 import {
   type Actor,
   type MemoryCard,
@@ -418,7 +419,7 @@ export function MemorySection({
                           {v2PrivateMemories.length ? (
                             <div className="v2-private-authorization compact" aria-label="一次性私密整理授权">
                               <span>可选授权</span>
-                              {v2PrivateMemories.map((memory) => (
+                              <Collection items={v2PrivateMemories}>{(memory) => (
                                 <label key={memory.id}>
                                   <input
                                     type="checkbox"
@@ -428,7 +429,7 @@ export function MemorySection({
                                   />
                                   <span>{memory.title}</span>
                                 </label>
-                              ))}
+                              )}</Collection>
                             </div>
                           ) : null}
                         </div>
@@ -445,7 +446,7 @@ export function MemorySection({
                       </div>
                       {v2Suggestions.length ? (
                         <div className="suggestion-list">
-                          {v2Suggestions.map((suggestion) => (
+                          <Collection items={v2Suggestions}>{(suggestion) => (
                             <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`整理建议：${suggestion.title}`}>
                               <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
                               <input
@@ -496,7 +497,7 @@ export function MemorySection({
                                 </button>
                               </div>
                             </article>
-                          ))}
+                          )}</Collection>
                         </div>
                       ) : null}
                       <div className="ignored-suggestion-pocket" aria-label="已忽略建议">
@@ -516,7 +517,7 @@ export function MemorySection({
                         {v2IgnoredSuggestionsOpen ? (
                           <div className="ignored-suggestion-list">
                             {v2IgnoredSuggestions.length ? (
-                              v2IgnoredSuggestions.map((suggestion) => (
+                              <Collection items={v2IgnoredSuggestions}>{(suggestion) => (
                                 <article
                                   className="suggestion-card ignored-suggestion-card"
                                   key={suggestion.id}
@@ -535,7 +536,7 @@ export function MemorySection({
                                     放回建议箱
                                   </button>
                                 </article>
-                              ))
+                              )}</Collection>
                             ) : (
                               <div className="empty-suggestion compact">没有已忽略建议。</div>
                             )}
@@ -547,7 +548,7 @@ export function MemorySection({
 
                   {!hasV2MemoryContext && suggestions.length ? (
                     <div className="suggestion-list">
-                      {suggestions.map((suggestion) => (
+                      <Collection items={suggestions}>{(suggestion) => (
                         <article className="suggestion-card" key={suggestion.id}>
                           <span className="source-pill">{suggestionSourceLabels[suggestion.source]}</span>
                           <input
@@ -585,7 +586,7 @@ export function MemorySection({
                             </button>
                           </div>
                         </article>
-                      ))}
+                      )}</Collection>
                     </div>
                   ) : null}
 

@@ -1,3 +1,4 @@
+import { Collection } from "../../ui/Collection";
 import { useId, useState } from "react";
 import { ChevronRight, Star } from "lucide-react";
 import { summarizeFootprintVisits, type FootprintVisitPlace } from "../../services/footprintVisitReview";
@@ -56,13 +57,13 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
               {activeDay && (
                 <div className="footprint-review-day">
                   <h4>{monthDay.format(activeDay.date)}的到访</h4>
-                  {activeDay.entries.map(entry => (
+                  <Collection items={activeDay.entries} scope={activeDay.key} initial={6}>{entry => (
                     <button className="footprint-review-place" key={entry.id} type="button" onClick={() => onOpenVisit(entry.id)}>
                       <strong>{entry.visit.placeName}</strong>
                       {entry.visit.visitedTime && <time>{entry.visit.visitedTime}</time>}
                       <ChevronRight size={16} aria-hidden="true" />
                     </button>
-                  ))}
+                  )}</Collection>
                 </div>
               )}
             </div>
@@ -128,20 +129,20 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             <section className="footprint-review-sheet" key={label}>
               <h3>{label}</h3>
               <ol className="footprint-review-rank">
-                {rows.map(row => <li key={row.label}><span>{row.label}</span><small>{row.count} 次</small></li>)}
+                <Collection items={rows} initial={5}>{row => <li key={row.label}><span>{row.label}</span><small>{row.count} 次</small></li>}</Collection>
               </ol>
             </section>
           ))}
           {!!summary.bestRated.length && (
             <section className="footprint-review-sheet" aria-label="高分地点">
               <h3>高分地点</h3>
-              {summary.bestRated.map(entry => (
+              <Collection items={summary.bestRated} initial={5}>{entry => (
                 <button className="footprint-review-place" key={entry.id} type="button" onClick={() => onOpenVisit(entry.id)}>
                   <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
                   <strong>{entry.visit.placeName}</strong><span><Star size={13} aria-hidden="true" />{entry.visit.rating} 分</span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
-              ))}
+              )}</Collection>
             </section>
           )}
         </>

@@ -417,3 +417,4 @@
   --today-fill: rgb(240 155 176 / 0.14);
   --today-border: rgb(240 155 176 / 0.3);
 }
+:root { --notification-red: #cf2742; }

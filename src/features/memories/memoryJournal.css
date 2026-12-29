@@ -604,6 +604,9 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-expand {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 32px;
   position: relative;
   padding: 2px 0 2px 6px;
   margin-left: auto;
@@ -624,14 +627,6 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   content: "";
   position: absolute;
   inset: -6px -4px;
-}
-
-.journal-expand svg {
-  transition: transform 0.2s ease;
-}
-
-.journal-expand[aria-expanded="true"] svg {
-  transform: rotate(180deg);
 }
 
 /* 列表行（计划、偏好、我们的梗） */
@@ -821,7 +816,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   box-shadow: 0 6px 14px rgb(var(--shadow-rgb) / 0.14);
 }
 
-.journal-posters > button > span:last-child {
+.journal-posters > button > span:nth-child(2) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1810,3 +1805,22 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-work-title { color: inherit; text-decoration: none; }
 .journal-work-title:hover { text-decoration: underline; }
+
+.calendar-preview { display: grid; }
+.journal-plan-heading { color: var(--accent-ink); margin-top: var(--space-3); }
+.journal-posters[data-library=true] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 600px) {
+  .journal-posters[data-library=true] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.journal-posters small { color: var(--muted); font-size: var(--font-caption); }
+/* 缺少海报时直接用书名排版，避免封面内外重复。 */
+.journal-posters .journal-cover:has(> span) + span { display: none; }
+.journal-posters .journal-cover:has(> span) {
+  background-color: color-mix(in srgb, var(--accent) 8%, var(--well));
+}
+.journal-posters .journal-cover > span {
+  gap: var(--space-3);
+  padding: var(--space-2);
+  font: var(--font-display-weight) var(--font-label)/1.5 var(--font-display);
+}
+.journal-posters .journal-cover svg { color: var(--accent-ink); }

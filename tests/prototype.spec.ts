@@ -1566,8 +1566,14 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     const updatedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
     await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
+    await expect(page.locator(".nav-unread")).toHaveText("1");
+    await expect(updatedCard.locator(".comment-unread")).toBeVisible();
+    await expect(partner.locator(".nav-unread")).toHaveCount(0);
+    await expect(page.locator(".diary-cover svg")).toHaveCount(0);
     await updatedCard.click();
     await expect(page.getByLabel("共享记录留言")).toContainText("周六见");
+    await expect(page.getByText("以下是新留言")).toBeVisible();
+    await expect(page.locator(".nav-unread")).toHaveCount(0);
   } finally {
     await partner.context().close();
   }
@@ -1986,10 +1992,10 @@ test("记录首页按日期回看，完整共享记录分批查看并恢复滚�
       { id: "a", author: "me", createdAt: "2026-12-25T12:00:00Z", content: "给旧书包了书皮" },
       { id: "b", author: "partner", createdAt: "2026-12-25T13:00:00Z", content: "一起喝了热茶" },
       { id: "c", author: "partner", createdAt: "2026-12-24T12:00:00Z", content: "发现一家小店" },
-      ...Array.from({ length: 14 }, (_, index) => ({
+      ...Array.from({ length: 24 }, (_, index) => ({
         id: `old-${index}`, author: "me",
         createdAt: new Date(Date.UTC(2026, 10, 20 - index)).toISOString(),
-        content: index === 13 ? `旧日记录 13 ${"沿河的路很长，经过了三座桥。".repeat(60)}` : `旧日记录 ${index}`
+        content: index === 23 ? `旧日记录 23 ${"沿河的路很长，经过了三座桥。".repeat(60)}` : `旧日记录 ${index}`
       }))
     ].map(record => ({ ...record, memoryCardIds: [], mediaAssetIds: [] }));
     localStorage.setItem("shared-memory-space:v1", JSON.stringify({ records }));
@@ -2012,9 +2018,9 @@ test("记录首页按日期回看，完整共享记录分批查看并恢复滚�
   await expect(page.getByLabel("共享记录详情")).toContainText("一起喝了热茶");
   await page.getByRole("button", { name: "返回记录" }).click();
   await expect(friday).toBeVisible();
-  await expect(diary.getByRole("button", { name: /旧日记录 13/ })).toHaveCount(0);
+  await expect(diary.getByRole("button", { name: /旧日记录 23/ })).toHaveCount(0);
   await diary.getByRole("button", { name: "查看更多记录" }).click();
-  const oldRecord = diary.getByRole("button", { name: /旧日记录 13/ });
+  const oldRecord = diary.getByRole("button", { name: /旧日记录 23/ });
   const scroller = page.locator(".phone-content");
   const backButton = page.getByRole("button", { name: "返回记录" });
   await oldRecord.scrollIntoViewIfNeeded();
@@ -2241,4 +2247,57 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
   } finally {
     await partner.context().close();
   }
+});
+
+test("记忆总览保持紧凑，分类分批浏览并能搜索末页", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "长列表验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    for (let i = 0; i < 15; i++) {
+      const result = await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
+        headers: { Authorization: "Bearer " + token },
+        data: { visibility: "shared", sheetId: "preferences", title: "口味 " + i, content: "想吃 " + i }
+      });
+      expect(result.ok()).toBeTruthy();
+    }
+    await page.reload();
+    await openAppTab(page, "记忆");
+    const rows = page.locator('[data-category="preferences"] .journal-row');
+    await expect(rows).toHaveCount(2);
+    await page.getByRole("button", { name: "全部偏好 15" }).click();
+    await expect(rows).toHaveCount(12);
+    await page.getByRole("button", { name: /加载更多.*3 条/ }).click();
+    await expect(rows).toHaveCount(15);
+    await page.getByRole("button", { name: "搜索记忆" }).click();
+    await page.getByRole("searchbox").fill("想吃 0");
+    await expect(rows).toHaveCount(1);
+  } finally { await partner.context().close(); }
+});
+
+test("书影音总览在窄屏只占一排，作品库按状态过滤并分批展示", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "作品库验收");
+  try {
+    const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    for (let i = 0; i < 13; i++) {
+      const title = "冬日来信 " + i;
+      const result = await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
+        headers: { Authorization: "Bearer " + token },
+        data: { visibility: "shared", title, content: "", journal: {
+          work: { kind: "book", title, links: [] }, status: i ? "doing" : "done" } }
+      });
+      expect(result.ok()).toBeTruthy();
+    }
+    await page.setViewportSize({width: 360, height: 740});
+    await page.reload();
+    await openAppTab(page, "记忆");
+    const posters = page.locator(".journal-posters button");
+    await expect(posters).toHaveCount(3);
+    await page.getByRole("button", {name:"全部书影音 13"}).click();
+    await expect(posters).toHaveCount(12);
+    await page.getByRole("button", {name:/加载更多.*1 条/}).click();
+    await expect(posters).toHaveCount(13);
+    await page.getByRole("group", {name:"作品状态"}).getByText("已完成").click();
+    await expect(posters).toHaveCount(1);
+    await expect(posters).toContainText("冬日来信 0");
+  } finally { await partner.context().close(); }
 });

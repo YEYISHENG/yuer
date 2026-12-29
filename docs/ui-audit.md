@@ -39,3 +39,9 @@
 1. 先补页头、设置行及点击区域回归用例，复用现有主题、基础样式和导航。用字号角色替换同用途的局部值。间距优先复用现有四档，组间距候选 24px，大区块候选 32px，出现明确用途再引入 20px 和 40px。
 2. 将重复的按压、切页和弹窗时长按行为归类，统一退出动画与卸载时机。保留减少动效路径。静态检查优先覆盖新改动的字号与间距，图表和地图按属性核对几何用途。
 3. 按表中顺序逐页交付。每页先测当前差距，再实现，使用同一数据做截图对照和交互回归。每页确认后进入下一页。发布前按[协作指南](../AGENTS.md)完成完整回归。
+
+## 长期浏览与留言验收
+
+- [留言接收与确认](../server/partnerSpace.ts) · [快照字段](../server/space/snapshotSchema.ts) · [前台同步](../src/services/useSpaceSync.ts) · [离线确认](../src/services/useCommentUnread.ts) · [阅读位置](../src/features/records/useCommentWindow.ts)
+- [归档检索与分块](../shared/recordBrowsing.ts) · [归档窗口](../src/services/useRecordArchive.ts) · [集合控件](../src/ui/Collection.tsx) · [分类总览](../src/features/memories/MemoryJournal.tsx) · [提案](../src/features/ideas/ProposalSection.tsx)
+- [双人未读、窄屏书影音、偏好与日期回看](../tests/prototype.spec.ts) · [到访历史](../tests/footprint-long-lists.spec.ts) · [权限与千条数据](../server/partnerSpace.test.ts)

@@ -89,10 +89,6 @@ function buildFollowUpTopics(records: SharedRecord[], memories: MemoryCard[], pr
     topics.push(`TA 留下的那条记录，可以当作一个轻话题入口。`);
   }
 
-  if (!topics.length) {
-    topics.push("这周可以先保留安静，等有新的小事再放进来。");
-  }
-
   return uniqueLines(topics).slice(0, 8).map(formatSummaryLine);
 }
 

@@ -45,7 +45,7 @@
   margin-bottom: var(--space-2);
   color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 550;
+  font-weight: var(--weight-medium);
 }
 
 .record-meta > span {
@@ -64,7 +64,7 @@
   color: var(--accent-ink);
   font-size: 11px;
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .record-card p {
@@ -93,7 +93,7 @@
   background: var(--well);
   color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
 }
@@ -102,7 +102,7 @@
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .memory-links {
@@ -114,7 +114,7 @@
   color: var(--accent-ink);
   background: var(--neutral-fill);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .feed-empty {
@@ -145,7 +145,7 @@
   background: var(--surface);
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .record-detail-card,
@@ -223,7 +223,7 @@
   padding: 8px 10px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -238,7 +238,7 @@
   gap: 7px;
   padding: 10px 12px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -254,7 +254,7 @@
 .record-comments .section-heading > span {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .comment-item {
@@ -281,7 +281,7 @@
   flex: 0 0 auto;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .comment-item p {
@@ -302,7 +302,7 @@
   gap: 7px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .comment-composer textarea {
@@ -310,29 +310,6 @@
   margin-top: 0;
 }
 
-.diary-heading {
-  padding: 12px 0 6px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.diary-heading > div:first-child {
-  min-width: 0;
-}
-
-.diary-subtitle {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: var(--font-caption);
-  line-height: 1.5;
-}
-
-.diary-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.diary-actions button { min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius-pill); white-space: nowrap; }
-.diary-page > .summary-card { margin-top: var(--space-2); }
-.diary-summary-entry { margin-top: var(--space-3); }
 .diary-day + .diary-day { margin-top: 24px; }
 .diary-day h3 {
   margin: 0;

@@ -159,7 +159,7 @@ POST /api/v2/spaces/:spaceId/organization-jobs/weekly
 
 创建空间、生成邀请和读取空间内容均使用账号会话。会话入口见 [API 路由](../server/index.ts)，成员可见性由 [空间存储](../server/partnerSpace.ts) 判定。
 
-设置页的「个人数据」导出当前成员可见的资料，ZIP 可选附上传照片。本机资料用「本机数据」独立备份和预览合并。个人导入先预览再确认，支持同一空间本人的 JSON、ZIP 及本机 ZIP。格式与迁移见[备份实现](../src/services/spaceBackup.ts)，合并范围与校验见[个人导入](../server/memberImport.ts)。双人空间迁移与整库恢复见[整库备份与恢复](#整库备份与恢复)。
+个人与本机资料的操作入口见[设置页的备份与恢复](../src/features/settings/BackupSettings.tsx)。格式与迁移见[备份实现](../src/services/spaceBackup.ts)，合并范围与校验见[个人导入](../server/memberImport.ts)。双人空间迁移与整库恢复见[整库备份与恢复](#整库备份与恢复)。
 
 V2 每周整理任务通过 `POST /api/v2/spaces/:spaceId/organization-jobs/weekly` 手动触发，用来模拟后续真实周期性整理。当前实现会为当前成员生成个人整理建议，默认只读取双方共享记录和共享卡片，最多生成 3 条 `weekly` 来源建议，并按标题与内容做简单去重；不会读取私密草稿、TA 的个人整理建议箱或 TA 的私密内容。整理结果只进入当前成员的个人建议箱，用户保存为共享卡片前不会对 TA 可见。
 

@@ -12,3 +12,16 @@
 - 书影音平台实测，B 站公开检索页有可匹配的番剧及影视播放链接，搜索 JSON 接口会返回 412。微信读书检索结果提供 `readerLink`。电影与剧集补充影人资料时用豆瓣条目 ID 核对 Wikidata，见[目录实现](server/space/workCatalog.ts)。
 
 - 安静提醒改为弹窗后，服务端拒绝保存时实测页面级错误会被遮罩挡住。回归用例使用真实 API 的标题长度校验覆盖弹窗内反馈和再次保存，见[记录页浏览器用例](tests/prototype.spec.ts)。
+
+
+- Noto Sans SC 只打包 400、500、700 三档字重。未加载的字重会被浏览器就近替换，曾经把 550 到 650 渲染成粗体、800 渲染成黑体，造成同屏字重混乱。样式统一使用 `--weight-regular`、`--weight-medium`、`--weight-strong`，由[字体用例](tests/typography.spec.ts)拦截散落的数字字重。
+- 趋势图曾按 viewBox 等比缩放，轴文字和线宽随卡片宽度变大。现按实测像素宽度绘制，月份列与每月到访柱状图共用 12 列网格，见[趋势图](src/ui/TimeTrend.tsx)。
+- 主题选项和配色变量存在时，空的行内预览仍可能没有可见尺寸。浏览器验收同时验证缩略图可见和选中后页面底色一致，见[主题预览用例](tests/prototype.spec.ts)。
+
+- 窄屏下普通 h1、共享标题类与足迹标题的字号规则不同。检查页面一致性时需读取计算样式，见[五页审计](docs/ui-audit.md)。
+
+- 弹窗进场缩放期间，44px 按钮的浏览器边界曾测得 42.24px。验证最终命中尺寸时使用可重试断言，关闭时机用嵌套弹窗和延长动画复核，见[设置专项](tests/settings.spec.ts)。
+
+- 周一查看记录时，上周日的记录可能出现在摘要中。对照[自然周日历](src/services/calendar.ts)、[本机摘要](src/services/weeklySummary.ts)和[双人摘要](server/partnerSpace.ts)，周界验收见[记录页专项](tests/weekly-review.spec.ts)。
+
+- 玫瑰夜雾样板中，图表内的亮弧会穿过柱体，容易与数据线混淆。装饰光带位置见[视觉规范](DESIGN.md)。

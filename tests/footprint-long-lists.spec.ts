@@ -1,4 +1,6 @@
+import { uiThemeIds } from "../src/components/ThemeService";
 import { expect, test, type Page } from "@playwright/test";
+import { acceptSpaceInvitation, createTwoPersonSpace, getSpaceInvitation } from "./helpers/settings";
 import { openPrototypeTab } from "./helpers/v3JourneyPrototype";
 
 function buildLongListSeed() {
@@ -342,14 +344,11 @@ test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排�
 });
 
 test("双人空间共同足迹与私密地点各自收起并隔离可见性", async ({ page, browser }) => {
+  const spaceName = "长列表隔离验证";
   await page.goto("/");
   await openPrototypeTab(page, "设置");
-  await page.getByLabel("我的称呼").fill("小周");
-  await page.getByLabel("空间名称").fill("长列表隔离验证");
-  await page.getByRole("button", { name: "创建双人空间" }).click();
-  await page.getByRole("button", { name: "生成邀请" }).click();
-  const inviteCode = await page.getByLabel("邀请码展示").locator("strong").innerText();
-  expect(inviteCode).toBeTruthy();
+  await createTwoPersonSpace(page, spaceName, "小周");
+  const inviteCode = await getSpaceInvitation(page);
 
   const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session") || "{}"));
   for (let i = 1; i <= 5; i++) {
@@ -413,20 +412,18 @@ test("双人空间共同足迹与私密地点各自收起并隔离可见性", as
   const partner = await partnerContext.newPage();
   await partner.goto("/");
   await openPrototypeTab(partner, "设置");
-  await partner.getByLabel("我的称呼").fill("小陈");
-  await partner.getByLabel("邀请码输入").fill(inviteCode);
-  await partner.getByRole("button", { name: "用邀请码加入" }).click();
-  await expect(partner.getByLabel("双人空间")).toContainText("长列表隔离验证");
+  await acceptSpaceInvitation(partner, "小陈", inviteCode);
+  await expect(partner.getByRole("region", { name: "双人空间" })).toContainText(spaceName);
   await openPrototypeTab(partner, "足迹");
   await expect(partner.getByLabel("共同足迹").locator(".area-card")).toHaveCount(4);
   await expect(partner.getByLabel("私密地点")).toHaveCount(0);
   await partnerContext.close();
 });
 
-test("手机视口底栏无遮挡，四套主题下长列表控件无横向溢出", async ({ page }) => {
+test("手机视口底栏无遮挡，全部主题下长列表控件无横向溢出", async ({ page }) => {
   await seedLongFootprintData(page);
 
-  for (const theme of ["warm", "sage", "sakura", "night"] as const) {
+  for (const theme of uiThemeIds) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
@@ -495,6 +492,26 @@ test("同城混杂历史地址归一化合并，查看全部区域筛选保持�
   await expect(modal).toContainText("学院路面馆");
 });
 
+async function expectTrendAlignedWithMonthBars(page: Page, title: string) {
+  const centers = (selector: string, scope: string) => page.getByRole("region", { name: scope }).locator(selector)
+    .evaluateAll(nodes => nodes.map(node => {
+      const box = node.getBoundingClientRect();
+      return box.left + box.width / 2;
+    }));
+  const barCenters = await centers(".time-bar-period", "最近十二个月到访");
+  const trendCenters = await centers(".time-trend-month", title);
+  expect(trendCenters).toHaveLength(barCenters.length);
+  trendCenters.forEach((center, index) => expect(Math.abs(center - barCenters[index])).toBeLessThanOrEqual(1));
+  const dotCenters = await centers(".time-trend-dot", title);
+  const monthTexts = await page.getByRole("region", { name: title }).locator(".time-trend-month[data-recorded]").evaluateAll(nodes =>
+    nodes.map(node => {
+      const box = node.getBoundingClientRect();
+      return box.left + box.width / 2;
+    }));
+  expect(dotCenters).toHaveLength(monthTexts.length);
+  dotCenters.forEach((center, index) => expect(Math.abs(center - monthTexts[index])).toBeLessThanOrEqual(1));
+}
+
 test.describe("足迹回顾", () => {
   test.use({ timezoneId: "America/New_York" });
 
@@ -551,7 +568,13 @@ test.describe("足迹回顾", () => {
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
     const trend = page.getByRole("region", { name: "评分趋势" });
     await expect(trend).toContainText("单位：分");
-    await expect(trend.locator(".time-trend-axis-label")).toHaveText(["5.0", "2.5", "0"]);
+    await expect(trend.locator(".time-trend-axis-label")).toHaveText(["5.0", "3.0", "1.0"]);
+    await expectTrendAlignedWithMonthBars(page, "评分趋势");
+    await expect(trend.locator(".time-trend-empty")).toHaveCount(9);
+    await expect(trend.locator(".time-trend-month[data-focused]")).toHaveText("12");
+    await trend.getByRole("button", { name: /^2026年10月/ }).click();
+    await expect(trend.locator(".time-trend-readout")).toHaveText("2026年10月 · 4.3 分");
+    await expect(trend.locator(".time-trend-month[data-focused]")).toHaveText("10");
     await trend.getByText("查看每月数据").click();
     await expect(trend.locator("dt")).toHaveText(["2026年12月", "2026年11月", "2026年10月"]);
     await expect(trend.getByText("2026年10月", { exact: true }).locator("..")).toContainText("4.3 分");
@@ -562,7 +585,17 @@ test.describe("足迹回顾", () => {
     const priceTrend = page.getByRole("region", { name: "人均消费趋势" });
     await expect(priceTrend).toContainText("单位：元/人");
     await expect(priceTrend.locator(".time-trend-axis-label").first()).toContainText("¥");
+    await expectTrendAlignedWithMonthBars(page, "人均消费趋势");
     await page.screenshot({ path: test.info().outputPath("足迹回顾-窄屏.png"), scale: "css" });
+
+    const axisLabelHeight = () => trend.locator(".time-trend-axis-label").first()
+      .evaluate(el => el.getBoundingClientRect().height);
+    const narrowHeight = await axisLabelHeight();
+    await page.setViewportSize({ width: 760, height: 900 });
+    await expectTrendAlignedWithMonthBars(page, "评分趋势");
+    expect(Math.abs(await axisLabelHeight() - narrowHeight)).toBeLessThanOrEqual(1);
+    await trend.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("足迹回顾-宽屏趋势.png"), scale: "css" });
   });
 
   test("跨年多月记录支持按年切换且月度明细保持限高", async ({ page }) => {

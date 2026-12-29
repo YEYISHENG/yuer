@@ -23,7 +23,7 @@
   min-height: var(--control-height);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
   font-size: var(--font-body);
   background: var(--surface);
   color: var(--ink);
@@ -113,11 +113,6 @@
   cursor: pointer;
 }
 
-.import-message {
-  margin: 8px 0 0;
-  font-size: 12px;
-}
-
 .composer-panel {
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -167,7 +162,7 @@ input {
   border-radius: var(--radius-control);
   background: var(--field-fill);
   color: var(--ink);
-  font-size: 1rem;
+  font-size: var(--font-control);
 }
 
 textarea:focus-visible,
@@ -230,7 +225,7 @@ input {
   border-radius: var(--radius-control);
   background: var(--danger-soft);
   color: var(--danger-ink);
-  font-weight: 800;
+  font-weight: var(--weight-strong);
   font-size: var(--font-body);
 }
 
@@ -271,7 +266,7 @@ button:disabled {
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .candidate-list {
@@ -313,7 +308,7 @@ button:disabled {
   margin-bottom: 10px;
   color: var(--accent-ink);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .candidate-card .select-label {
@@ -343,7 +338,7 @@ button:disabled {
   background: var(--neutral-fill);
   color: var(--muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .tag-row .private-tag {
@@ -411,7 +406,7 @@ button:disabled {
   gap: 8px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .publish-memory-list input {
@@ -520,7 +515,7 @@ button:disabled {
   background: var(--neutral-fill);
   color: var(--ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -592,7 +587,7 @@ button:disabled {
 .sheet-memory-list small {
   color: var(--accent-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .sheet-memory-list .v2-sheet-memory {
@@ -634,8 +629,7 @@ button:disabled {
   }
 
   .composer-actions,
-  .triple-actions,
-  .summary-title-row {
+  .triple-actions {
     grid-template-columns: 1fr;
   }
 
@@ -779,10 +773,6 @@ button:disabled {
   background: var(--paper);
 }
 
-.summary-card + .onboarding-example {
-  margin-top: var(--space-3);
-}
-
 .example-label {
   justify-self: start;
   padding: 2px 6px;
@@ -790,7 +780,7 @@ button:disabled {
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: var(--font-caption);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .onboarding-example :is(strong, small) {
@@ -847,7 +837,7 @@ button:disabled {
   display: grid;
   gap: 6px;
   font-size: var(--font-label);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .map-key-dialog-body input {

@@ -1,190 +1,200 @@
 import { useState } from "react";
-import { Pencil, Link, RotateCcw, UserPlus, Users, X } from "lucide-react";
-import type { V2Invitation, V2Member, V2PartnerSpace } from "../../shared/partnerSpaceContracts";
+import { ChevronRight, Copy, Pencil, RotateCcw, UserPlus } from "lucide-react";
+import type { MemberSettings, V2Member, V2PartnerSpace } from "../../shared/partnerSpaceContracts";
+import { AppModal } from "./AppModal";
 
 export type PartnerSpaceStatus = "idle" | "creating" | "inviting" | "accepting" | "refreshing" | "recovering";
 
-export function PartnerSpaceSettings({
-  space,
-  currentMember,
-  invitation,
-  creatorName,
-  spaceName,
-  inviteCode,
-  recoveryToken,
-  localSessionToken,
-  emailMode,
-  status,
-  error,
-  onCreatorNameChange,
-  onSpaceNameChange,
-  onInviteCodeChange,
-  onRecoveryTokenChange,
-  onCreateSpace,
-  onCreateInvitation,
-  onAcceptInvitation,
-  onRecoverLocalSession,
-  onRename,
-  onRefreshSpace,
-  onLeaveLocalSession
-}: {
+export type PartnerSpaceSettingsProps = {
   space: V2PartnerSpace | null;
   currentMember: V2Member | null;
-  invitation: V2Invitation | null;
-  creatorName: string;
-  spaceName: string;
   inviteCode: string;
-  recoveryToken: string;
-  localSessionToken?: string;
-  emailMode?: boolean;
   status: PartnerSpaceStatus;
   error: string | null;
-  onCreatorNameChange: (name: string) => void;
-  onSpaceNameChange: (name: string) => void;
-  onInviteCodeChange: (code: string) => void;
-  onRecoveryTokenChange: (token: string) => void;
-  onCreateSpace: () => void;
-  onCreateInvitation: () => void;
-  onAcceptInvitation: () => void;
-  onRecoverLocalSession: () => void;
-  onRename: (names: { spaceName?: string; displayName?: string }) => Promise<boolean>;
-  onRefreshSpace: () => void;
-  onLeaveLocalSession: () => void;
-}) {
-  const isBusy = status !== "idle";
+  onClearError: () => void;
+  onCreateSpace: (displayName: string, spaceName: string) => Promise<boolean>;
+  onCreateInvitation: () => Promise<void>;
+  onAcceptInvitation: (displayName: string, code: string) => Promise<boolean>;
+  onRename: (names: MemberSettings) => Promise<boolean>;
+  onRefreshSpace: () => Promise<boolean>;
+};
+
+type SpaceDialog = "create" | "join" | "invite" | "manage";
+
+const dialogTitles: Record<SpaceDialog, string> = {
+  create: "创建双人空间",
+  join: "用邀请码加入",
+  invite: "邀请 TA",
+  manage: "管理空间"
+};
+
+export function PartnerSpaceSettings({
+  space, currentMember, inviteCode, status, error, onClearError,
+  onCreateSpace, onCreateInvitation, onAcceptInvitation, onRename, onRefreshSpace
+}: PartnerSpaceSettingsProps) {
+  const [dialog, setDialog] = useState<SpaceDialog>();
+  const [displayName, setDisplayName] = useState("我");
+  const [spaceName, setSpaceName] = useState("我们的存档点");
+  const [joinCode, setJoinCode] = useState("");
   const [editing, setEditing] = useState<"spaceName" | "displayName">();
   const [value, setValue] = useState("");
-  function editButton(field: "spaceName" | "displayName", initial: string) {
-    return <button type="button" className="name-pencil" disabled={isBusy}
-      aria-label={field === "spaceName" ? "修改空间名称" : "修改我的称呼"}
-      onClick={() => { setEditing(field); setValue(initial); }}><Pencil size={14} /></button>;
+  const [copyStatus, setCopyStatus] = useState("");
+  const joined = Boolean(space && currentMember);
+  const paired = joined && space?.members.length === 2;
+  const isBusy = status !== "idle";
+  const dialogTitle = dialog && dialogTitles[dialog];
+
+  function openDialog(next: SpaceDialog) {
+    onClearError();
+    setEditing(undefined);
+    setCopyStatus("");
+    setDialog(next);
+    if (next === "invite" && !inviteCode) void onCreateInvitation();
   }
 
   return (
-    <section className="v2-space-panel" aria-label="双人空间">
-      <div className="v2-space-head">
-        <div>
-          <h1>伴侣空间</h1>
-        </div>
-        <Users size={20} />
+    <section className="v2-space-panel settings-space-card" aria-label="双人空间">
+      <div className="settings-space-top">
+        <h2 className="section-title">{joined ? space?.name : "伴侣空间"}</h2>
+        {joined && <small>{paired ? "2/2 位成员已在场" : "等待 TA 加入"}</small>}
       </div>
-
-      {!space || !currentMember ? (
-        <div className="v2-form-grid">
-          <label>
-            我的称呼
-            <input
-              value={creatorName}
-              onChange={(event) => onCreatorNameChange(event.target.value)}
-              placeholder="比如：我"
-              aria-label="我的称呼"
-            />
-          </label>
-          <label>
-            空间名称
-            <input
-              value={spaceName}
-              onChange={(event) => onSpaceNameChange(event.target.value)}
-              placeholder="比如：我们的存档点"
-              aria-label="空间名称"
-            />
-          </label>
-          <button className="primary-button full-width-button" type="button" onClick={onCreateSpace} disabled={isBusy || !creatorName.trim()}>
-            <Users size={16} />
-            {status === "creating" ? "创建中" : "创建双人空间"}
-          </button>
-          <label>
-            邀请码
-            <input value={inviteCode} onChange={(event) => onInviteCodeChange(event.target.value)} aria-label="邀请码输入" />
-          </label>
-          <button className="secondary-button full-width-button" type="button" onClick={onAcceptInvitation} disabled={isBusy || !creatorName.trim() || !inviteCode.trim()}>
-            <UserPlus size={16} />
-            {status === "accepting" ? "加入中" : "用邀请码加入"}
-          </button>
-          {emailMode ? (
-            <button type="button" className="ghost-button" disabled={isBusy} onClick={onLeaveLocalSession}>退出本设备</button>
-          ) : <div className="v2-recovery-box" aria-label="恢复登录状态">
-            <label>
-              恢复码
-              <input
-                value={recoveryToken}
-                onChange={(event) => onRecoveryTokenChange(event.target.value)}
-                placeholder="粘贴之前保存的恢复码"
-                aria-label="恢复码输入"
-              />
-            </label>
-            <button
-              className="ghost-button full-width-button"
-              type="button"
-              onClick={onRecoverLocalSession}
-              disabled={isBusy || !recoveryToken.trim()}
-            >
-              <RotateCcw size={15} />
-              {status === "recovering" ? "恢复中" : "恢复本设备会话"}
-            </button>
-            <small>恢复码用于找回当前空间的本机登录状态，请妥善保存。</small>
-          </div>}
-        </div>
-      ) : (
-        <div className="v2-space-state">
-          <div className="v2-space-meta">
-            <strong>{space.name}{editButton("spaceName", space.name)}</strong>
-            <span>{space.members.length}/2 位成员已在场</span>
-          </div>
-          <div className="v2-member-row" aria-label="空间成员列表">
-            {space.members.map((member) => (
-              <span key={member.id}>
-                {member.displayName}{member.id === currentMember.id && editButton("displayName", member.displayName)}
-                <small>
-                  {member.role === "owner" ? "创建者" : "伴侣"}
-                </small>
-              </span>
+      {joined ? (
+        <>
+          <ul className="settings-space-members" aria-label="空间成员列表">
+            {space?.members.map(member => (
+              <li key={member.id}>
+                <span className="settings-member-initial" aria-hidden="true">{Array.from(member.displayName)[0]}</span>
+                <span>{member.displayName}{member.id === currentMember?.id ? "（我）" : ""}</span>
+              </li>
             ))}
-          </div>
-          {editing && <form className="name-editor" onSubmit={async event => {
-            event.preventDefault();
-            if (!isBusy && value.trim() && await onRename({ [editing]: value.trim() })) setEditing(undefined);
-          }}>
-            <input autoFocus required aria-label={editing === "spaceName" ? "新空间名称" : "新称呼"}
-              value={value} disabled={isBusy} maxLength={editing === "spaceName" ? 40 : 24}
-              onChange={event => setValue(event.target.value)} />
-            <button className="ghost-button" type="button" disabled={isBusy} onClick={() => setEditing(undefined)}>取消</button>
-            <button className="primary-button" disabled={isBusy || !value.trim()}>保存</button>
-          </form>}
-          <div className="v2-actions">
-            <button className="ghost-button" type="button" onClick={onCreateInvitation} disabled={isBusy || space.members.length >= 2}>
-              <Link size={15} />
-              {status === "inviting" ? "生成中" : "生成邀请"}
-            </button>
-            <button className="ghost-button" type="button" onClick={onRefreshSpace} disabled={isBusy}>
-              <RotateCcw size={15} />
-              刷新空间
-            </button>
-            <button className="ghost-button v2-leave-button" type="button" onClick={onLeaveLocalSession} disabled={isBusy}>
-              <X size={15} />
-              退出本设备
+          </ul>
+          <div className="action-row settings-space-actions">
+            {!paired && (
+              <button type="button" className="secondary-button" disabled={isBusy} onClick={() => openDialog("invite")}>
+                <UserPlus size={16} aria-hidden="true" />邀请 TA
+              </button>
+            )}
+            <button type="button" className="ghost-button" disabled={isBusy} onClick={() => openDialog("manage")}>
+              管理空间 <ChevronRight size={15} aria-hidden="true" />
             </button>
           </div>
-          <p className="v2-local-session-note">{emailMode ? "下次登录这个邮箱即可回到当前空间。" : "退出后可用恢复码回到当前空间。"}</p>
-          {localSessionToken ? (
-            <div className="v2-recovery-code" aria-label="恢复码">
-              <span>当前恢复码</span>
-              <input readOnly value={localSessionToken} aria-label="当前恢复码" />
-              <small>退出这台设备后可用恢复码找回身份，请只在自己的设备上保存。</small>
-            </div>
-          ) : null}
+        </>
+      ) : (
+        <div className="action-row settings-space-actions">
+          <button type="button" className="primary-button" disabled={isBusy} onClick={() => openDialog("create")}>创建空间</button>
+          <button type="button" className="ghost-button" disabled={isBusy} onClick={() => openDialog("join")}>用邀请码加入</button>
         </div>
       )}
 
-      {invitation || (currentMember?.role === "owner" && inviteCode) ? (
-        <div className="v2-invite-code" aria-label="邀请码展示">
-          <span>邀请码</span>
-          <strong>{invitation?.code ?? inviteCode}</strong>
-          <small>{space?.members.length === 2 || invitation?.status === "accepted" ? "已被使用" : "等待 TA 加入"}</small>
-        </div>
-      ) : null}
+      {!dialog && error && <p className="v2-error" role="alert">{error}</p>}
 
-      {error ? <p className="v2-error" role="alert">{error}</p> : null}
+      {dialogTitle && (
+        <AppModal key={dialog} label={dialogTitle} title={dialogTitle} className="settings-modal" onClose={() => setDialog(undefined)}>
+          {(close) => (
+            <div className="settings-detail">
+              {(dialog === "create" || dialog === "join") && (
+                <form className="settings-detail" onSubmit={async event => {
+                  event.preventDefault();
+                  if (isBusy) return;
+                  const saved = dialog === "create"
+                    ? await onCreateSpace(displayName, spaceName)
+                    : await onAcceptInvitation(displayName, joinCode);
+                  if (saved) {
+                    setJoinCode("");
+                    close();
+                  }
+                }}>
+                  <label>我的称呼
+                    <input value={displayName} maxLength={24} autoComplete="nickname"
+                      onChange={event => setDisplayName(event.target.value)} disabled={isBusy} required />
+                  </label>
+                  {dialog === "create" ? (
+                    <label>空间名称
+                      <input value={spaceName} maxLength={40} onChange={event => setSpaceName(event.target.value)} disabled={isBusy} />
+                    </label>
+                  ) : (
+                    <label>邀请码
+                      <input aria-label="邀请码输入" value={joinCode} onChange={event => setJoinCode(event.target.value)}
+                        autoComplete="off" disabled={isBusy} required />
+                    </label>
+                  )}
+                  {error && <p className="v2-error" role="alert">{error}</p>}
+                  <footer className="modal-footer">
+                    <button type="button" className="ghost-button" onClick={close}>取消</button>
+                    <button className="primary-button" disabled={isBusy || !displayName.trim() || (dialog === "join" && !joinCode.trim())}>
+                      {dialog === "create" ? (isBusy ? "创建中…" : "创建双人空间") : (isBusy ? "加入中…" : "加入空间")}
+                    </button>
+                  </footer>
+                </form>
+              )}
+              {dialog === "invite" && (
+                <>
+                  {inviteCode ? (
+                    <>
+                      <div className="settings-invite-code" aria-label="邀请码展示">
+                        <span>邀请码</span><strong>{inviteCode}</strong>
+                      </div>
+                      <p>把邀请码发给 TA，在「用邀请码加入」里填写。</p>
+                      <button type="button" className="secondary-button" onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(inviteCode);
+                          setCopyStatus("已复制邀请码");
+                        } catch {
+                          setCopyStatus("请选中上方的邀请码手动复制。");
+                        }
+                      }}><Copy size={16} aria-hidden="true" />复制邀请码</button>
+                      {copyStatus && <p role="status">{copyStatus}</p>}
+                    </>
+                  ) : isBusy ? <p role="status">正在生成邀请码…</p> : (
+                    <button type="button" className="secondary-button" onClick={() => void onCreateInvitation()}>重新生成邀请码</button>
+                  )}
+                  {error && <p className="v2-error" role="alert">{error}</p>}
+                </>
+              )}
+              {dialog === "manage" && space && currentMember && (
+                <>
+                  <dl className="settings-space-details">
+                    {([
+                      { key: "spaceName", label: "空间名称", text: space.name, action: "修改空间名称" },
+                      { key: "displayName", label: "我的称呼", text: currentMember.displayName, action: "修改我的称呼" }
+                    ] as const).map(field => (
+                      <div key={field.key}>
+                        <dt>{field.label}</dt>
+                        <dd>
+                          {field.text}
+                          <button type="button" className="name-pencil" aria-label={field.action} disabled={isBusy}
+                            onClick={() => { onClearError(); setEditing(field.key); setValue(field.text); }}>
+                            <Pencil size={15} aria-hidden="true" />
+                          </button>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {editing && (
+                    <form className="settings-detail" onSubmit={async event => {
+                      event.preventDefault();
+                      if (!isBusy && value.trim() && await onRename({ [editing]: value.trim() })) setEditing(undefined);
+                    }}>
+                      <label>{editing === "spaceName" ? "新空间名称" : "新称呼"}
+                        <input autoFocus required value={value} maxLength={editing === "spaceName" ? 40 : 24}
+                          onChange={event => setValue(event.target.value)} disabled={isBusy} />
+                      </label>
+                      <div className="action-row">
+                        <button type="button" className="ghost-button" disabled={isBusy} onClick={() => setEditing(undefined)}>取消</button>
+                        <button className="primary-button" disabled={isBusy || !value.trim()}>保存</button>
+                      </div>
+                    </form>
+                  )}
+                  {error && <p className="v2-error" role="alert">{error}</p>}
+                  <button type="button" className="ghost-button" disabled={isBusy} onClick={() => void onRefreshSpace()}>
+                    <RotateCcw size={16} aria-hidden="true" />{isBusy && !editing ? "刷新中…" : "刷新空间"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </AppModal>
+      )}
     </section>
   );
 }

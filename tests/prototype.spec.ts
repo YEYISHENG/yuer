@@ -1749,7 +1749,20 @@ test("云端空间可从记忆进入问答和周回顾，问答不发送私密�
     expect(payload).toContain("shared-sentinel");
     expect(payload).not.toContain("private-sentinel");
     await dialog.getByRole("button", { name: "转为整理建议" }).click();
-    await expect(dialog.getByLabel("整理建议：一起读书")).toBeVisible();
+    const pending = dialog.getByLabel("整理建议：一起读书");
+    await expect(pending).toBeVisible();
+    const category = pending.getByLabel("待处理建议归类");
+    await category.getByText("计划", { exact: true }).click();
+    await expect(category.getByRole("radio", { name: "计划" })).toBeChecked();
+    await category.getByText("暂不归类").click();
+    await expect(category.getByRole("radio", { name: "暂不归类" })).toBeChecked();
+    await pending.getByRole("button", { name: "忽略" }).click();
+    await expect(pending).toHaveCount(0);
+    await dialog.getByRole("button", { name: "查看已忽略建议" }).click();
+    await dialog.getByLabel("已忽略建议：一起读书").getByText("放回建议箱").click();
+    await expect(pending).toBeVisible();
+    await pending.getByText("存私密").click();
+    await expect(pending).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   } finally { await partner.context().close(); }
@@ -2300,4 +2313,27 @@ test("书影音总览在窄屏只占一排，作品库按状态过滤并分批�
     await expect(posters).toHaveCount(1);
     await expect(posters).toContainText("冬日来信 0");
   } finally { await partner.context().close(); }
+});
+
+test("本机整理建议编辑后存入私密卡片，取消共享确认仍保留建议", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({
+      records: [{ id: "r1", author: "me", createdAt: new Date().toISOString(), content: "周末看海", memoryCardIds: [] }]
+    }));
+  });
+  await page.goto("/");
+  await openAppTab(page, "记忆");
+  await page.getByRole("button", { name: "AI 整理" }).click();
+  const dialog = page.getByRole("dialog", { name: "整理建议箱" });
+  await dialog.getByRole("tab", { name: /整理建议箱/ }).click();
+  await dialog.getByText("生成整理建议").click();
+  const title = dialog.getByLabel("建议标题", { exact: true });
+  await title.fill("海边拾贝");
+  await dialog.getByText("存共享").click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(title).toHaveValue("海边拾贝");
+  await dialog.getByText("存私密").click();
+  await expect(title).toHaveCount(0);
+  await dialog.getByText("返回", { exact: true }).click();
+  await expect(page.getByLabel("记忆卡片库", { exact: true })).toContainText("海边拾贝");
 });

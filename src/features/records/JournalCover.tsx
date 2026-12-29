@@ -2,7 +2,7 @@ import { MemberAvatar } from "../../components/MemberAvatar";
 import type { V2Member, V2MediaAsset } from "../../services/partnerSpaceClient";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 import { localDateKey } from "../../services/calendar";
-import type { FeedItem } from "./RecordFeed";
+import type { FeedItem } from "./recordFeedModel";
 
 export function JournalCover({ items, members, media, onOpen }: { members: V2Member[]; media: Map<string,V2MediaAsset>; items: FeedItem[]; onOpen: (key: string) => void }) {
   const now = new Date();

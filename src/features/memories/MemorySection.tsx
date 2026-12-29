@@ -1,47 +1,29 @@
-import { Collection } from "../../ui/Collection";
 import {
   type Actor,
   type MemoryCard,
   type MemoryVisibility,
-  type OrganizationSuggestion,
   type SheetId,
-  type SuggestionSource,
 } from "../../domain";
 import {
   type V2MediaAsset,
   type V2Member,
   type V2MemoryCard,
-  type V2MemoryVisibility,
-  type V2OrganizationJob,
-  type V2OrganizationSuggestion,
   type V2SharedCardNotice,
-  type V2WeeklyOrganizationSchedule,
 } from "../../services/partnerSpaceClient";
 import {
   actorLabels,
   filterVisibleTags,
   formatMemoryTime,
-  formatScheduleTime,
-  suggestionSourceLabels,
-  type AiQuestionContextSummary,
-  type ApiHealth,
   type V2ContentStatus,
-  type V2SuggestionAction,
 } from "../shared/presentation";
-import { type AiAnswer, type AiAnswerSuggestion } from "../../services/aiClient";
 import { useState } from "react";
 import { SheetCategoryPicker, sheetLabels } from "../../components/SheetCategoryPicker";
 import {
   Archive,
   ArrowLeft,
   Check,
-  ClipboardList,
   Eye,
   Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Swords,
   Trash2,
   X,
 } from "lucide-react";
@@ -50,7 +32,7 @@ import { OnboardingExample } from "../../components/OnboardingExample";
 import { MemoryJournal, type JournalWorkspace } from "./MemoryJournal";
 
 export function MemorySection({
-  showExample,
+  showExample, organize,
   memories,
   selectedMemory,
   v2Memories,
@@ -61,50 +43,18 @@ export function MemorySection({
   v2SharedCardNotices,
   v2ActiveMember,
   v2ContentStatus,
-  v2Suggestions,
-  v2IgnoredSuggestions,
-  v2IgnoredSuggestionsOpen,
-  v2SuggestionAction,
-  v2OrganizationJobs,
-  v2WeeklyOrganizationSchedule,
-  apiHealth,
-  apiHealthError,
-  v2AuthorizedPrivateMemoryIds,
   activeActor,
   formOpen,
   formVisibility,
   formTitle,
   formContent,
   formSheetId,
-  suggestionInboxOpen,
-  onToggleInbox,
-  suggestions,
-  aiQuestion,
-  aiAnswer,
-  aiQuestionContextSummary,
-  aiQuestionError,
-  aiQuestionHasBoundaryHint,
-  isAskingAi,
   onToggleForm,
   onFormVisibilityChange,
   onFormTitleChange,
   onFormContentChange,
   onFormSheetChange,
   onCreateMemory,
-  onGenerateWeeklySuggestions,
-  onAiQuestionChange,
-  onAskAi,
-  onConvertAiAnswerToSuggestion,
-  onUpdateSuggestion,
-  onSaveSuggestion,
-  onIgnoreSuggestion,
-  onRunV2WeeklyOrganizationJob,
-  onToggleV2PrivateMemoryAuthorization,
-  onUpdateV2Suggestion,
-  onSaveV2Suggestion,
-  onIgnoreV2Suggestion,
-  onToggleV2IgnoredSuggestions,
-  onRestoreV2Suggestion,
   onDismissSharedNotice,
   onSelectMemory,
   onSelectV2Memory,
@@ -117,6 +67,7 @@ export function MemorySection({
   onFocusV2SourceRecord
 }: {
   showExample: boolean;
+  organize: React.ReactNode;
   memories: MemoryCard[];
   selectedMemory: MemoryCard | null;
   v2Memories: V2MemoryCard[];
@@ -127,54 +78,18 @@ export function MemorySection({
   v2SharedCardNotices: V2SharedCardNotice[];
   v2ActiveMember: V2Member | null;
   v2ContentStatus: V2ContentStatus;
-  v2Suggestions: V2OrganizationSuggestion[];
-  v2IgnoredSuggestions: V2OrganizationSuggestion[];
-  v2IgnoredSuggestionsOpen: boolean;
-  v2SuggestionAction: V2SuggestionAction | null;
-  v2OrganizationJobs: V2OrganizationJob[];
-  v2WeeklyOrganizationSchedule: V2WeeklyOrganizationSchedule | null;
-  apiHealth: ApiHealth | null;
-  apiHealthError: string | null;
-  v2AuthorizedPrivateMemoryIds: string[];
   activeActor: Actor;
   formOpen: boolean;
   formVisibility: MemoryVisibility;
   formTitle: string;
   formContent: string;
   formSheetId: SheetId | "";
-  suggestionInboxOpen: boolean;
-  onToggleInbox: () => void;
-  suggestions: OrganizationSuggestion[];
-  aiQuestion: string;
-  aiAnswer: AiAnswer | null;
-  aiQuestionContextSummary: AiQuestionContextSummary | null;
-  aiQuestionError: string | null;
-  aiQuestionHasBoundaryHint: boolean;
-  isAskingAi: boolean;
   onToggleForm: () => void;
   onFormVisibilityChange: (visibility: MemoryVisibility) => void;
   onFormTitleChange: (title: string) => void;
   onFormContentChange: (content: string) => void;
   onFormSheetChange: (sheetId: SheetId | "") => void;
   onCreateMemory: () => void;
-  onGenerateWeeklySuggestions: () => void;
-  onAiQuestionChange: (question: string) => void;
-  onAskAi: () => void;
-  onConvertAiAnswerToSuggestion: (suggestion: AiAnswerSuggestion) => void;
-  onUpdateSuggestion: (suggestionId: string, field: "title" | "content" | "sheetId", value: string) => void;
-  onSaveSuggestion: (suggestionId: string, visibility: MemoryVisibility) => void;
-  onIgnoreSuggestion: (suggestionId: string) => void;
-  onRunV2WeeklyOrganizationJob: (batchMode?: "normal" | "more") => void;
-  onToggleV2PrivateMemoryAuthorization: (memoryId: string) => void;
-  onUpdateV2Suggestion: (
-    suggestion: V2OrganizationSuggestion,
-    field: "title" | "content" | "sheetId",
-    value: string
-  ) => void;
-  onSaveV2Suggestion: (suggestionId: string, visibility: V2MemoryVisibility) => void;
-  onIgnoreV2Suggestion: (suggestionId: string) => void;
-  onToggleV2IgnoredSuggestions: () => void;
-  onRestoreV2Suggestion: (suggestionId: string) => void;
   onDismissSharedNotice: (memoryId: string) => void;
   onSelectMemory: (memoryId: string) => void;
   onSelectV2Memory: (memoryId: string | null) => void;
@@ -191,20 +106,12 @@ export function MemorySection({
 }) {
   const privateMemories = memories.filter((memory) => memory.visibility === "private");
   const sharedMemories = memories.filter((memory) => memory.visibility === "shared");
-  const v2PrivateMemories = v2Memories.filter((memory) => memory.visibility === "private");
-  const v2SuggestionBusy = Boolean(v2SuggestionAction);
   const v2MemoryBusy = v2ContentStatus !== "idle";
   const [mobileDetailId, setMobileDetailId] = useState<string | null>(null);
-  const [aiOrganizeTab, setAiOrganizeTab] = useState<"ask" | "inbox">("ask");
-  const pendingSuggestionCount = v2ActiveMember ? v2Suggestions.length : suggestions.length;
   const [editingLocalMemoryId, setEditingLocalMemoryId] = useState<string | null>(null);
   const memoryDetailId = selectedMemory?.id;
   const showMobileDetail = mobileDetailId !== null && mobileDetailId === memoryDetailId;
   const isEditingLocalMemory = Boolean(selectedMemory && editingLocalMemoryId === selectedMemory.id);
-  const hasV2MemoryContext = Boolean(v2ActiveMember);
-  const latestV2WeeklyJob = v2OrganizationJobs
-    .filter((job) => job.source === "weekly")
-    .sort((left, right) => new Date(right.completedAt).getTime() - new Date(left.completedAt).getTime())[0];
   const activeSharedNotice = sharedMemories
     .filter((memory) => memory.sharedNoticedBy && !memory.sharedNoticeDismissed)
     .sort((left, right) => {
@@ -265,21 +172,6 @@ export function MemorySection({
     );
   }
 
-  const organize = (
-    <button
-      className={journalWorkspace ? "ghost-button" : "secondary-button compact-action-btn"}
-      type="button"
-      aria-haspopup="dialog"
-      aria-expanded={suggestionInboxOpen}
-      onClick={onToggleInbox}
-      aria-label="AI 整理"
-    >
-      <Sparkles size={15} />
-      {journalWorkspace ? "整理" : "AI 整理"}
-      {pendingSuggestionCount > 0 ? <span className="pill-badge">{pendingSuggestionCount}</span> : null}
-    </button>
-  );
-
   return (
     <section className="memory-section" aria-label="记忆卡片库">
       {journalWorkspace && v2ActiveMember ? <MemoryJournal workspace={journalWorkspace}
@@ -298,321 +190,6 @@ export function MemorySection({
           </div>
         </div>
       </>}
-
-      {suggestionInboxOpen ? (
-        <AppModal
-          label="整理建议箱"
-          eyebrow={v2ActiveMember ? `${v2ActiveMember.displayName}的卡片库` : `${actorLabels[activeActor]}的卡片库`}
-          title="AI 整理"
-          className="ai-organize-modal"
-          onClose={onToggleInbox}
-        >
-          {(close) => (
-            <div className="ai-organize-modal-body">
-              <div className="kind-selector ai-organize-tabs" role="tablist" aria-label="AI 整理模式">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={aiOrganizeTab === "ask"}
-                  className={aiOrganizeTab === "ask" ? "active" : ""}
-                  onClick={() => setAiOrganizeTab("ask")}
-                >
-                  问 AI 回看
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={aiOrganizeTab === "inbox"}
-                  className={aiOrganizeTab === "inbox" ? "active" : ""}
-                  onClick={() => setAiOrganizeTab("inbox")}
-                >
-                  整理建议箱{pendingSuggestionCount > 0 ? ` (${pendingSuggestionCount})` : ""}
-                </button>
-              </div>
-
-              {aiOrganizeTab === "ask" ? (
-                <div className="ai-question-box" aria-label="问 AI 整理">
-                  {hasV2MemoryContext ? <small>仅发送问题、近期共享卡片和共享记录给你选择的服务商。</small> : null}
-                  <textarea
-                    value={aiQuestion}
-                    onChange={(event) => onAiQuestionChange(event.target.value)}
-                    placeholder="比如：最近 TA 提到过哪些计划？"
-                    aria-label="AI 整理问题"
-                  />
-                  {aiQuestionHasBoundaryHint ? (
-                    <p className="ai-boundary-hint">
-                      这个问题可能带有关系判断。AI 会尽量改成记录回看，不判断谁对谁错。
-                    </p>
-                  ) : null}
-                  <button className="secondary-button full-width-button" type="button" onClick={onAskAi} disabled={!aiQuestion.trim() || isAskingAi}>
-                    <Search size={16} />
-                    {isAskingAi ? "整理中" : "问 AI 整理一下"}
-                  </button>
-                  {aiQuestionError ? <p className="ai-question-error">{aiQuestionError}</p> : null}
-                  {aiAnswer ? (
-                    <article className="ai-answer-card">
-                      <p>{aiAnswer.answer}</p>
-                      {aiQuestionContextSummary ? (
-                        <small className="ai-context-summary">
-                          {aiQuestionContextSummary.total
-                            ? `本次只参考：共享记录 ${aiQuestionContextSummary.sharedRecords} 条、共享卡片 ${aiQuestionContextSummary.sharedMemories} 张、我的私密卡片 ${aiQuestionContextSummary.privateMemories} 张。`
-                            : "本次没有可引用材料，AI 只会按整理边界给出温和回应。"}
-                        </small>
-                      ) : null}
-                      {aiAnswer.suggestion ? (
-                        <button
-                          type="button"
-                          disabled={isAskingAi}
-                          onClick={() => {
-                            onConvertAiAnswerToSuggestion(aiAnswer.suggestion!);
-                            setAiOrganizeTab("inbox");
-                          }}
-                        >
-                          <Sparkles size={15} />
-                          转为整理建议
-                        </button>
-                      ) : null}
-                    </article>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="ai-organize-inbox-pane">
-                  {!hasV2MemoryContext ? (
-                    <div className="suggestion-inbox-head">
-                      <div>
-                        <p className="card-kicker">个人建议箱</p>
-                        <h3>{actorLabels[activeActor]}的整理建议</h3>
-                      </div>
-                      <button className="ghost-button" type="button" onClick={onGenerateWeeklySuggestions}>
-                        <Sparkles size={15} />
-                        生成整理建议
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {v2ActiveMember ? (
-                    <div className="v2-main-suggestion-panel" aria-label="账号整理建议">
-                      <div className="suggestion-group-heading">
-                        <div>
-                          <p className="card-kicker">{v2ActiveMember.displayName}的周回顾</p>
-                          <h4>低打扰整理</h4>
-                        </div>
-                        <span>{v2Suggestions.length} 条待处理</span>
-                      </div>
-                      <div className="v2-weekly-job main-v2-weekly-job" aria-label="每周整理">
-                        <div>
-                          <strong>本周整理</strong>
-                          <p>默认只整理共享记录和共享卡片；勾选私密卡片时，只授权本次整理。</p>
-                          {latestV2WeeklyJob ? (
-                            <small>
-                              最近生成 {latestV2WeeklyJob.generatedSuggestionIds.length} 条建议，范围：
-                              {latestV2WeeklyJob.inputScope === "sharedOnly" ? "共享内容" : "共享内容 + 本次授权私密卡片"}
-                            </small>
-                          ) : null}
-                          {v2WeeklyOrganizationSchedule ? (
-                            <small className="v2-schedule-note" aria-label="每周整理节奏">
-                              下次建议整理时间 {formatScheduleTime(v2WeeklyOrganizationSchedule.nextRunAfter)}
-                              {v2WeeklyOrganizationSchedule.canRunNow ? " · 可手动运行" : " · 安静等待"}
-                            </small>
-                          ) : null}
-                          <AiAvailabilityHint apiHealth={apiHealth} apiHealthError={apiHealthError} />
-                          {v2PrivateMemories.length ? (
-                            <div className="v2-private-authorization compact" aria-label="一次性私密整理授权">
-                              <span>可选授权</span>
-                              <Collection items={v2PrivateMemories}>{(memory) => (
-                                <label key={memory.id}>
-                                  <input
-                                    type="checkbox"
-                                    checked={v2AuthorizedPrivateMemoryIds.includes(memory.id)}
-                                    onChange={() => onToggleV2PrivateMemoryAuthorization(memory.id)}
-                                    disabled={v2SuggestionBusy}
-                                  />
-                                  <span>{memory.title}</span>
-                                </label>
-                              )}</Collection>
-                            </div>
-                          ) : null}
-                        </div>
-                        <div className="v2-weekly-actions">
-                          <button type="button" onClick={() => onRunV2WeeklyOrganizationJob("normal")} disabled={v2SuggestionBusy}>
-                            <Sparkles size={15} />
-                            {v2SuggestionAction === "runningWeeklyJob" ? "整理中" : "整理本周记录"}
-                          </button>
-                          <button className="ghost-button" type="button" onClick={() => onRunV2WeeklyOrganizationJob("more")} disabled={v2SuggestionBusy}>
-                            <Sparkles size={15} />
-                            {v2SuggestionAction === "runningWeeklyMore" ? "再看看中" : "再看看"}
-                          </button>
-                        </div>
-                      </div>
-                      {v2Suggestions.length ? (
-                        <div className="suggestion-list">
-                          <Collection items={v2Suggestions}>{(suggestion) => (
-                            <article className="suggestion-card v2-main-suggestion-card" key={suggestion.id} aria-label={`整理建议：${suggestion.title}`}>
-                              <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
-                              <input
-                                defaultValue={suggestion.title}
-                                onBlur={(event) => {
-                                  const nextValue = event.currentTarget.value.trim();
-                                  if (nextValue && nextValue !== suggestion.title) {
-                                    onUpdateV2Suggestion(suggestion, "title", nextValue);
-                                  }
-                                }}
-                                aria-label="待处理建议标题"
-                                disabled={v2SuggestionBusy}
-                              />
-                              <textarea
-                                defaultValue={suggestion.content}
-                                onBlur={(event) => {
-                                  const nextValue = event.currentTarget.value.trim();
-                                  if (nextValue && nextValue !== suggestion.content) {
-                                    onUpdateV2Suggestion(suggestion, "content", nextValue);
-                                  }
-                                }}
-                                aria-label="待处理建议内容"
-                                disabled={v2SuggestionBusy}
-                              />
-                              <SheetCategoryPicker
-                                label="待处理建议归类"
-                                value={suggestion.sheetId ?? ""}
-                                onChange={(value) => onUpdateV2Suggestion(suggestion, "sheetId", value)}
-                                disabled={v2SuggestionBusy}
-                              />
-                              <div className="tag-row">
-                                {filterVisibleTags(suggestion.tags).map((tag) => (
-                                  <span key={tag}>{tag}</span>
-                                ))}
-                              </div>
-                              <div className="suggestion-actions">
-                                <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "private")} disabled={v2SuggestionBusy}>
-                                  <Archive size={15} />
-                                  存私密
-                                </button>
-                                <button type="button" onClick={() => onSaveV2Suggestion(suggestion.id, "shared")} disabled={v2SuggestionBusy}>
-                                  <Swords size={15} />
-                                  存共享
-                                </button>
-                                <button type="button" onClick={() => onIgnoreV2Suggestion(suggestion.id)} disabled={v2SuggestionBusy}>
-                                  <X size={15} />
-                                  忽略
-                                </button>
-                              </div>
-                            </article>
-                          )}</Collection>
-                        </div>
-                      ) : null}
-                      <div className="ignored-suggestion-pocket" aria-label="已忽略建议">
-                        <button
-                          className="ghost-button"
-                          type="button"
-                          onClick={onToggleV2IgnoredSuggestions}
-                          disabled={v2SuggestionBusy}
-                        >
-                          <Archive size={15} />
-                          {v2SuggestionAction === "loadingIgnoredSuggestions"
-                            ? "读取中"
-                            : v2IgnoredSuggestionsOpen
-                              ? "收起已忽略建议"
-                              : "查看已忽略建议"}
-                        </button>
-                        {v2IgnoredSuggestionsOpen ? (
-                          <div className="ignored-suggestion-list">
-                            {v2IgnoredSuggestions.length ? (
-                              <Collection items={v2IgnoredSuggestions}>{(suggestion) => (
-                                <article
-                                  className="suggestion-card ignored-suggestion-card"
-                                  key={suggestion.id}
-                                  aria-label={`已忽略建议：${suggestion.title}`}
-                                >
-                                  <span className="source-pill">{suggestionSourceLabels[suggestion.source as SuggestionSource]}</span>
-                                  <strong>{suggestion.title}</strong>
-                                  <p>{suggestion.content}</p>
-                                  <button
-                                    className="ghost-button"
-                                    type="button"
-                                    onClick={() => onRestoreV2Suggestion(suggestion.id)}
-                                    disabled={v2SuggestionBusy}
-                                  >
-                                    <RotateCcw size={14} />
-                                    放回建议箱
-                                  </button>
-                                </article>
-                              )}</Collection>
-                            ) : (
-                              <div className="empty-suggestion compact">没有已忽略建议。</div>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {!hasV2MemoryContext && suggestions.length ? (
-                    <div className="suggestion-list">
-                      <Collection items={suggestions}>{(suggestion) => (
-                        <article className="suggestion-card" key={suggestion.id}>
-                          <span className="source-pill">{suggestionSourceLabels[suggestion.source]}</span>
-                          <input
-                            value={suggestion.title}
-                            onChange={(event) => onUpdateSuggestion(suggestion.id, "title", event.target.value)}
-                            aria-label="建议标题"
-                          />
-                          <textarea
-                            value={suggestion.content}
-                            onChange={(event) => onUpdateSuggestion(suggestion.id, "content", event.target.value)}
-                            aria-label="建议内容"
-                          />
-                          <SheetCategoryPicker
-                            label="建议归类"
-                            value={suggestion.sheetId ?? ""}
-                            onChange={(value) => onUpdateSuggestion(suggestion.id, "sheetId", value)}
-                          />
-                          <div className="tag-row">
-                            {suggestion.tags.map((tag) => (
-                              <span key={tag}>{tag}</span>
-                            ))}
-                          </div>
-                          <div className="suggestion-actions">
-                            <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "private")}>
-                              <Archive size={15} />
-                              存私密
-                            </button>
-                            <button type="button" onClick={() => onSaveSuggestion(suggestion.id, "shared")}>
-                              <Swords size={15} />
-                              存共享
-                            </button>
-                            <button type="button" onClick={() => onIgnoreSuggestion(suggestion.id)}>
-                              <X size={15} />
-                              忽略
-                            </button>
-                          </div>
-                        </article>
-                      )}</Collection>
-                    </div>
-                  ) : null}
-
-                  {hasV2MemoryContext ? (
-                    !v2Suggestions.length ? (
-                      <div className="empty-suggestion">
-                        <Sparkles size={17} />
-                        <span>暂无待处理建议。</span>
-                      </div>
-                    ) : null
-                  ) : !suggestions.length ? (
-                    <div className="empty-suggestion">
-                      <Sparkles size={17} />
-                      <span>这里先保持安静。可以手动生成一次整理。</span>
-                    </div>
-                  ) : null}
-                </div>
-              )}
-
-              <footer className="modal-footer">
-                <button type="button" className="ghost-button" onClick={close}>返回</button>
-              </footer>
-            </div>
-          )}
-        </AppModal>
-      ) : null}
 
       {formOpen && !journalWorkspace ? (
         <AppModal label="新建卡片弹窗" className="memory-modal" onClose={onToggleForm}>
@@ -776,35 +353,5 @@ export function MemorySection({
         </div>
       )}
     </section>
-  );
-}
-
-function AiAvailabilityHint({
-  apiHealth,
-  apiHealthError
-}: {
-  apiHealth: ApiHealth | null;
-  apiHealthError: string | null;
-}) {
-  if (apiHealth?.aiConfigured) {
-    return (
-      <small className="v2-ai-availability" aria-label="AI 可用性">
-        本周使用 {apiHealth.model}，模型不可用时自动使用内置整理。
-      </small>
-    );
-  }
-
-  if (apiHealth) {
-    return (
-      <small className="v2-ai-availability" aria-label="AI 可用性">
-        尚未配置模型，本周将使用内置整理。
-      </small>
-    );
-  }
-
-  return (
-    <small className="v2-ai-availability" aria-label="AI 可用性">
-      AI 状态：{apiHealthError ? "暂时无法确认，请稍后再试。" : "正在确认配置。"}
-    </small>
   );
 }

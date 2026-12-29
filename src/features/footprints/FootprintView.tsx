@@ -448,26 +448,15 @@ export function FootprintView({
     : sharing.status === "stopping" ? "正在关闭位置共享"
     : isSharingLocation ? "正在与 TA 共享位置" : "位置共享已关闭";
   const deleteRequesterLabel = selectedArea?.deleteRequestedBy ? actorLabels[selectedArea.deleteRequestedBy] : "";
-  const selectedAreaDeleteActionLabel =
-    selectedArea?.visibility === "shared"
-      ? selectedArea.deleteRequestedBy
-        ? selectedArea.deleteRequestedBy === activeActor
-          ? "撤回删除"
-          : "同意删除"
-        : "请求删除"
-      : "删除私密";
-  const selectedAreaBadge =
-    selectedArea?.source === "proposal"
-      ? "待探索区域"
-      : selectedArea?.visibility === "shared"
-        ? "共同区域"
-        : "私密标记";
-  const selectedAreaRelatedMemory = selectedArea?.relatedMemoryId
-    ? memories.find((memory) => memory.id === selectedArea.relatedMemoryId) ?? null
-    : null;
-  const selectedAreaRelatedRecord = selectedArea?.relatedRecordId
-    ? records.find((record) => record.id === selectedArea.relatedRecordId) ?? null
-    : null;
+  function deleteLabel(area: FootprintArea) {
+    if (area.visibility === "private") return "删除私密";
+    if (!area.deleteRequestedBy) return "请求删除";
+    return area.deleteRequestedBy === activeActor ? "撤回删除" : "同意删除";
+  }
+
+  const editingProposal = editingLocalArea?.relatedProposalId
+    ? proposals.find(proposal => proposal.id === editingLocalArea.relatedProposalId)
+    : undefined;
   const selectedAreaRelatedProposal = selectedArea?.relatedProposalId
     ? proposals.find((proposal) => proposal.id === selectedArea.relatedProposalId) ?? null
     : null;
@@ -532,13 +521,12 @@ export function FootprintView({
   }
 
   async function togglePlaceLight(place: FootprintPlace) {
-    const localArea = areas.find((area) => area.placeId === place.id && area.source !== "proposal");
+    const { localArea, serverArea } = placeLightState(place.id);
     if (localArea) {
       onDeleteArea(localArea.id);
       return;
     }
 
-    const serverArea = serverAreas.find((area) => area.placeId === place.id && area.source !== "proposal");
     if (serverArea) {
       if (serverArea.visibility === "private") {
         onDeleteServerPrivateArea(serverArea);
@@ -554,14 +542,14 @@ export function FootprintView({
     await onSaveSearchedFootprintPlace(place);
   }
 
-  async function saveLocalAreaEditor(area: FootprintArea, note: string, file: File | null, removeCover: boolean) {
-    await onUpdateLocalVisitNote(area.id, note);
-    if (file || removeCover) await onUpdateLocalCover(area.id, removeCover ? null : file);
-  }
-
-  async function saveServerAreaEditor(area: V3FootprintArea, note: string, file: File | null, removeCover: boolean) {
-    await onUpdateServerVisitNote(area.id, note);
-    if (file || removeCover) await onUpdateServerCover(area, removeCover ? null : file);
+  async function saveAreaEditor(area: FootprintArea | V3FootprintArea, note: string, file: File | null, removeCover: boolean) {
+    const sharedSpace = "spaceId" in area;
+    const saveNote = sharedSpace ? onUpdateServerVisitNote : onUpdateLocalVisitNote;
+    await saveNote(area.id, note);
+    if (!file && !removeCover) return;
+    const cover = removeCover ? null : file;
+    if (sharedSpace) await onUpdateServerCover(area, cover);
+    else await onUpdateLocalCover(area.id, cover);
   }
 
   useEffect(() => {
@@ -1002,7 +990,7 @@ export function FootprintView({
 
       {selectedArea?.source === "proposal" ? (
         <article className="footprint-detail" aria-label="足迹区域详情">
-          <span>{selectedAreaBadge}</span>
+          <span>待探索区域</span>
           <h3>{selectedArea.name}</h3>
           <FootprintCoverImage
             localMediaId={selectedArea.coverMediaId}
@@ -1064,62 +1052,10 @@ export function FootprintView({
               ) : null}
             </div>
           ) : null}
-          {selectedArea.source === "proposal" ? (
-            <button className="ghost-button" type="button" onClick={() => onLightPlannedArea(selectedArea.id)}>
-              <MapPin size={15} />
-              点亮此支线
-            </button>
-          ) : (
-            <>
-              {selectedArea.relatedMemoryId ? (
-                <div className="footprint-linked-item" aria-label="足迹关联记忆">
-                  <small>
-                    已关联记忆卡片
-                    {selectedAreaRelatedMemory ? "" : "（当前视角不可见）"}
-                  </small>
-                  {selectedAreaRelatedMemory ? (
-                    <>
-                      <strong>{selectedAreaRelatedMemory.title}</strong>
-                      <button
-                        className="ghost-button"
-                        type="button"
-                        onClick={() => onOpenRelatedMemory(selectedAreaRelatedMemory.id)}
-                      >
-                        <Eye size={15} />
-                        查看关联记忆
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ) : (
-                <button className="ghost-button" type="button" onClick={() => onSaveAreaAsMemory(selectedArea)}>
-                  <ClipboardList size={15} />
-                  存入记忆
-                </button>
-              )}
-              {selectedArea.relatedRecordId ? (
-                <div className="footprint-linked-item" aria-label="足迹关联记录">
-                  <small>
-                    已关联共享记录
-                    {selectedAreaRelatedRecord ? "" : "（当前视角不可见）"}
-                  </small>
-                  {selectedAreaRelatedRecord ? (
-                    <>
-                      <p>{selectedAreaRelatedRecord.content}</p>
-                      <button
-                        className="ghost-button"
-                        type="button"
-                        onClick={() => onOpenRelatedRecord(selectedAreaRelatedRecord.id)}
-                      >
-                        <BookOpen size={15} />
-                        查看关联记录
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </>
-          )}
+          <button className="ghost-button" type="button" onClick={() => onLightPlannedArea(selectedArea.id)}>
+            <MapPin size={15} />
+            点亮此支线
+          </button>
           {selectedArea.deleteRequestedBy ? (
             <p className="footprint-delete-note">
               {deleteRequesterLabel} 已发起删除请求，需要另一方同意后，这个共享足迹区域才会移除。
@@ -1133,7 +1069,7 @@ export function FootprintView({
               </button>
             ) : null}
             <button className="ghost-button danger" type="button" onClick={() => onDeleteArea(selectedArea.id)}>
-              {selectedAreaDeleteActionLabel}
+              {deleteLabel(selectedArea)}
             </button>
           </div>
         </article>
@@ -1192,27 +1128,21 @@ export function FootprintView({
             ...note,
             displayName: actorLabels[note.memberId as Actor] ?? "成员"
           }))}
-          onSave={(note, file, removeCover) => saveLocalAreaEditor(editingLocalArea, note, file, removeCover)}
+          onSave={(note, file, removeCover) => saveAreaEditor(editingLocalArea, note, file, removeCover)}
           onClose={() => setEditingLocalAreaId(null)}
           visitHistory={renderAreaVisitHistory(editingLocalArea)}
         >
-          {editingLocalArea.relatedMemoryId || editingLocalArea.relatedRecordId ? (
-            <div className="footprint-linked-item" aria-label="足迹关联内容">
-              {editingLocalArea.relatedMemoryId ? <strong>{selectedAreaRelatedMemory?.title ?? "已关联记忆卡片"}</strong> : null}
-              {editingLocalArea.relatedRecordId ? <p>{selectedAreaRelatedRecord?.content ?? "已关联共享记录"}</p> : null}
-              {editingLocalArea.relatedMemoryId ? <button className="ghost-button" type="button" onClick={() => onOpenRelatedMemory(editingLocalArea.relatedMemoryId!)}>查看关联记忆</button> : null}
-              {editingLocalArea.relatedRecordId ? <button className="ghost-button" type="button" onClick={() => onOpenRelatedRecord(editingLocalArea.relatedRecordId!)}>查看关联记录</button> : null}
-            </div>
-          ) : null}
-          {editingLocalArea.relatedProposalId && selectedAreaRelatedProposal ? (
+          <AreaLinks area={editingLocalArea} memories={memories} records={records}
+            openMemory={onOpenRelatedMemory} openRecord={onOpenRelatedRecord} />
+          {editingProposal && (
             <div className="footprint-linked-item" aria-label="足迹关联提案">
-              <strong>{selectedAreaRelatedProposal.title}</strong>
-              <small>{proposalLabels[selectedAreaRelatedProposal.kind]} · {statusLabels[selectedAreaRelatedProposal.status]}</small>
-              <button className="ghost-button" type="button" onClick={() => onOpenRelatedProposal(selectedAreaRelatedProposal.id)}>
+              <strong>{editingProposal.title}</strong>
+              <small>{proposalLabels[editingProposal.kind]} · {statusLabels[editingProposal.status]}</small>
+              <button className="ghost-button" type="button" onClick={() => onOpenRelatedProposal(editingProposal.id)}>
                 <Swords size={15} />查看关联提案
               </button>
             </div>
-          ) : null}
+          )}
           {editingLocalArea.deleteRequestedBy ? (
             <p className="footprint-delete-note">{actorLabels[editingLocalArea.deleteRequestedBy]} 已发起删除请求，需要另一方同意后才会移除。</p>
           ) : null}
@@ -1220,7 +1150,7 @@ export function FootprintView({
             <small>{editingLocalArea.visibility === "shared" ? "双方可见" : "仅自己可见"}</small>
             {!editingLocalArea.relatedMemoryId ? <button className="ghost-button" type="button" onClick={() => onSaveAreaAsMemory(editingLocalArea)}><ClipboardList size={15} />存入记忆</button> : null}
             {editingLocalArea.visibility === "private" && editingLocalArea.createdBy === activeActor ? <button className="ghost-button" type="button" onClick={() => onShareArea(editingLocalArea.id)}><Users size={15} />转为共享</button> : null}
-            <button className="ghost-button danger" type="button" onClick={() => onDeleteArea(editingLocalArea.id)}>{selectedAreaDeleteActionLabel}</button>
+            <button className="ghost-button danger" type="button" onClick={() => onDeleteArea(editingLocalArea.id)}>{deleteLabel(editingLocalArea)}</button>
           </div>
         </FootprintAreaEditorDialog>
       ) : null}
@@ -1238,18 +1168,12 @@ export function FootprintView({
             ...note,
             displayName: serverMemberNames.get(note.memberId) ?? "成员"
           }))}
-          onSave={(note, file, removeCover) => saveServerAreaEditor(editingServerArea, note, file, removeCover)}
+          onSave={(note, file, removeCover) => saveAreaEditor(editingServerArea, note, file, removeCover)}
           onClose={() => setEditingServerAreaId(null)}
           visitHistory={renderAreaVisitHistory(editingServerArea)}
         >
-          {editingServerArea.relatedMemoryCardId || editingServerArea.relatedRecordId ? (
-            <div className="footprint-linked-item" aria-label="足迹关联内容">
-              {editingServerArea.relatedMemoryCardId ? <strong>{serverMemoriesById.get(editingServerArea.relatedMemoryCardId)?.title ?? "已关联记忆卡片"}</strong> : null}
-              {editingServerArea.relatedRecordId ? <p>{serverRecordsById.get(editingServerArea.relatedRecordId)?.content ?? "已关联共享记录"}</p> : null}
-              {editingServerArea.relatedMemoryCardId ? <button className="ghost-button" type="button" onClick={() => onOpenServerRelatedMemory(editingServerArea.relatedMemoryCardId!)}>查看关联记忆</button> : null}
-              {editingServerArea.relatedRecordId ? <button className="ghost-button" type="button" onClick={() => onOpenServerRelatedRecord(editingServerArea.relatedRecordId!)}>查看关联记录</button> : null}
-            </div>
-          ) : null}
+          <AreaLinks area={editingServerArea} memories={serverMemories} records={serverRecords}
+            openMemory={onOpenServerRelatedMemory} openRecord={onOpenServerRelatedRecord} />
           <small>
             {editingServerArea.visibility === "shared" ? "双方可见" : "仅自己可见"}（半径约 {editingServerArea.radiusMeters}m），更新于 {new Date(editingServerArea.updatedAt).toLocaleString("zh-CN", { hour12: false })}
           </small>
@@ -1282,5 +1206,25 @@ export function FootprintView({
         />
       ) : null}
     </section>
+  );
+}
+
+function AreaLinks({ area, memories, records, openMemory, openRecord }: {
+  area: FootprintArea | V3FootprintArea;
+  memories: readonly Pick<MemoryCard, "id" | "title">[];
+  records: readonly Pick<SharedRecord, "id" | "content">[];
+  openMemory: (id: string) => void;
+  openRecord: (id: string) => void;
+}) {
+  const memoryId = "spaceId" in area ? area.relatedMemoryCardId : area.relatedMemoryId;
+  const recordId = area.relatedRecordId;
+  if (!memoryId && !recordId) return null;
+  return (
+    <div className="footprint-linked-item" aria-label="足迹关联内容">
+      {memoryId && <strong>{memories.find(item => item.id === memoryId)?.title ?? "已关联记忆卡片"}</strong>}
+      {recordId && <p>{records.find(item => item.id === recordId)?.content ?? "已关联共享记录"}</p>}
+      {memoryId && <button className="ghost-button" type="button" onClick={() => openMemory(memoryId)}>查看关联记忆</button>}
+      {recordId && <button className="ghost-button" type="button" onClick={() => openRecord(recordId)}>查看关联记录</button>}
+    </div>
   );
 }

@@ -1,14 +1,9 @@
 import { useCommentWindow } from "./useCommentWindow";
 import { JournalCover } from "./JournalCover";
-import { type RecordComment, type SpaceData } from "../../domain";
-import { actorLabels, mediaKindLabels, type RelationshipSide } from "../shared/presentation";
-import {
-  type V2MediaAsset,
-  type V2Member,
-  type V2SharedRecord,
-} from "../../services/partnerSpaceClient";
-import { type V3FootprintVisit } from "../../../shared/partnerSpaceContracts";
-import { describeSharedRecord } from "../../../shared/footprintVisit";
+import { mediaKindLabels } from "../shared/presentation";
+import type { V2MediaAsset } from "../../services/partnerSpaceClient";
+import type { FeedItem, RecordFeedModel } from "./recordFeedModel";
+import { matchesRecord } from "../../../shared/recordBrowsing";
 import { Archive, ArrowLeft, BookOpen, ClipboardList, Link, MessageCircle, Send } from "lucide-react";
 import { OnboardingExample } from "../../components/OnboardingExample";
 import { MemberAvatar } from "../../components/MemberAvatar";
@@ -26,31 +21,8 @@ function formatRecordMediaLabel(asset: V2MediaAsset, index: number): string {
   return `${mediaKindLabels[asset.kind]} ${index + 1}`;
 }
 
-export type FeedItem = {
-  comments?: RecordComment[];
-  commentCount?: number;
-  source: "local" | "v2";
-  id: string;
-  recordKey: string;
-  authorId: string;
-  authorLabel: string;
-  authorSide: RelationshipSide;
-  content: string;
-  createdAt: string;
-  memoryCount: number;
-  mediaAssets: V2MediaAsset[];
-  visit?: V3FootprintVisit;
-  localPhotoIds?: string[];
-};
-
 export function FeedSection({
-  records,
-  unread, unreadOnly, loading,
-  localComments = [],
-  v2Records,
-  v2Members,
-  v2MemberSides,
-  v2MediaAssets,
+  feed, archiveIds, unread, unreadOnly, loading,
   highlightRecordId,
   journal,
   hideHeading = false,
@@ -58,15 +30,11 @@ export function FeedSection({
   page,
   onOpenRecord
 }: {
-  records: SpaceData["records"];
+  feed: RecordFeedModel;
+  archiveIds?: string[];
   unread: Map<string,string[]>;
   unreadOnly?: boolean;
   loading?: boolean;
-  localComments?: RecordComment[];
-  v2Records: V2SharedRecord[];
-  v2Members: V2Member[];
-  v2MemberSides?: Map<string, RelationshipSide>;
-  v2MediaAssets: V2MediaAsset[];
   highlightRecordId: string | null;
   journal?: { archive: boolean; query: string; month?: string };
   hideHeading?: boolean;
@@ -74,54 +42,15 @@ export function FeedSection({
   page?: { limit: number; onMore: () => void };
   onOpenRecord: (recordKey: string) => void;
 }) {
-  const v2MemberById = new Map(v2Members.map((member) => [member.id, member]));
-  const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
-  const memberSides = v2MemberSides ?? new Map(v2Members.map((member) => [member.id, member.role === "owner" ? "inviter" : "invitee"] as const));
-  const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
-  const localCommentCounts = new Map<string, number>();
-  for (const comment of localComments) {
-    localCommentCounts.set(comment.recordId, (localCommentCounts.get(comment.recordId) ?? 0) + 1);
-  }
-  const feedItems: FeedItem[] = [
-    ...v2Records.map((record) => ({
-      source: "v2" as const,
-      id: record.id,
-      recordKey: `v2:${record.id}`,
-      authorId: record.authorId,
-      authorLabel: v2MemberNames.get(record.authorId) ?? "成员",
-      authorSide: memberSides.get(record.authorId) ?? "invitee",
-      content: describeSharedRecord(record),
-      createdAt: record.createdAt,
-      memoryCount: record.memoryCardIds.length,
-      comments: record.comments,
-      commentCount: record.comments?.length ?? 0,
-      mediaAssets: record.mediaAssetIds
-        .map((mediaAssetId) => v2MediaById.get(mediaAssetId))
-        .filter((mediaAsset): mediaAsset is V2MediaAsset => Boolean(mediaAsset))
-    })),
-    ...records.map((record) => ({
-      source: "local" as const,
-      id: record.id,
-      recordKey: `local:${record.id}`,
-      authorId: record.author,
-      authorLabel: actorLabels[record.author],
-      authorSide: (record.author === "me" ? "inviter" : "invitee") as RelationshipSide,
-      content: describeSharedRecord(record),
-      createdAt: record.createdAt,
-      memoryCount: record.memoryCardIds.length,
-      commentCount: localCommentCounts.get(`local:${record.id}`) ?? 0,
-      mediaAssets: [],
-      localPhotoIds: record.visit ? record.mediaAssetIds : undefined
-    }))
-  ].sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
-
+  const { members: v2Members, memberById: v2MemberById, mediaById: v2MediaById } = feed;
+  const feedItems = archiveIds ? archiveIds.flatMap(id => feed.byKey.get("v2:" + id) ?? []) : feed.items;
   const byDate = new Map<string, FeedItem[]>();
   const home = journal && !journal.archive;
-  const query = journal?.query.trim().toLowerCase();
+  const query = journal?.query ?? "";
   const visible = unreadOnly ? feedItems.filter(item => unread.has(item.id)).sort((a, b) =>
-    (b.comments?.at(-1)?.createdAt ?? "").localeCompare(a.comments?.at(-1)?.createdAt ?? "")) : home ? feedItems.slice(0, 3)
+    (b.comments.at(-1)?.createdAt ?? "").localeCompare(a.comments.at(-1)?.createdAt ?? "")) : home ? feedItems.slice(0, 3)
     : feedItems.filter(item => (!journal?.month || localDateKey(new Date(item.createdAt)).startsWith(journal.month)) &&
-      (!query || [item.content, item.authorLabel].some(value => value.toLowerCase().includes(query))));
+      matchesRecord(query, item.content, item.authorLabel));
   for (const item of visible.slice(0, page?.limit)) {
     const created = new Date(item.createdAt);
     const date = Number.isNaN(created.getTime()) ? "" : localDateKey(created);
@@ -188,12 +117,12 @@ export function FeedSection({
                     </div>
                   ) : null}
                   <span
-                    className={`record-comment-badge${(record.commentCount ?? 0) > 0 ? " has-comments" : ""}`}
-                    aria-label={`留言 ${record.commentCount ?? 0} 条`}
+                    className={`record-comment-badge${(record.comments.length) > 0 ? " has-comments" : ""}`}
+                    aria-label={`留言 ${record.comments.length} 条`}
                   >
                     {unread.has(record.id) && <i className="comment-unread" aria-label="有未读留言" />}
                     <MessageCircle size={13} aria-hidden="true" />
-                    <span>{record.commentCount ?? 0}</span>
+                    <span>{record.comments.length}</span>
                   </span>
                 </div>
               </article>
@@ -212,9 +141,7 @@ export function FeedSection({
 export function RecordDetailView({
   unread, onRead,
   record,
-  v2Members = [],
-  v2MediaAssets = [],
-  comments,
+  feed,
   commentDraft,
   activeCommenterLabel,
   onCommentDraftChange,
@@ -224,9 +151,7 @@ export function RecordDetailView({
 }: {
   unread: string[]; onRead: (ids: string[]) => void;
   record: FeedItem;
-  v2Members?: V2Member[];
-  v2MediaAssets?: V2MediaAsset[];
-  comments: RecordComment[];
+  feed: RecordFeedModel;
   commentDraft: string;
   activeCommenterLabel: string;
   onCommentDraftChange: (value: string) => void;
@@ -234,8 +159,8 @@ export function RecordDetailView({
   onBack: () => void;
   backLabel?: string;
 }) {
-  const v2MemberById = new Map(v2Members.map((member) => [member.id, member]));
-  const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
+  const { memberById: v2MemberById, mediaById: v2MediaById } = feed;
+  const { comments } = record;
   const thread = useCommentWindow(comments, unread, onRead);
   return (
     <section className="record-detail-view" aria-label="共享记录详情">

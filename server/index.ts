@@ -337,7 +337,10 @@ export function createApp(
   });
 
   app.post("/api/v2/spaces/:spaceId/records/page", (request, response) => {
-    const input = z.object({query: z.string().max(4000), cursor: z.string().optional()}).safeParse(request.body);
+    const input = z.object({
+      query: z.string().max(4000),
+      cursor: z.object({ createdAt: z.iso.datetime({ offset: true }), id: z.string().min(1) }).optional()
+    }).safeParse(request.body);
     if (!input.success) return response.status(400).json({ message: "检索条件无效。" });
     try {
       const { spaceId } = request.params;

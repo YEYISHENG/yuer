@@ -4,12 +4,12 @@ import { searchRecords, type V2SharedRecord } from "./partnerSpaceClient";
 
 export function useRecordArchive(space: string | undefined, token: string | undefined, records: V2SharedRecord[] | undefined, query: string | null) {
   const [page, setPage] = useState<RecordPage & { key: string }>();
-  const [cursor, setCursor] = useState<{ key: string; id: string }>();
+  const [cursor, setCursor] = useState<{ key: string; after: NonNullable<RecordPage["next"]> }>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const key = JSON.stringify([space, query, records?.length]);
+  const key = JSON.stringify([space, query]);
   const enabled = !!records && records.length > recordPageSize && query !== null;
-  const after = cursor?.key === key ? cursor.id : undefined;
+  const after = cursor?.key === key ? cursor.after : undefined;
   if (cursor && cursor.key !== key) setCursor(undefined);
   useEffect(() => {
     if (!enabled || !space || !token || query === null) return;
@@ -31,9 +31,8 @@ export function useRecordArchive(space: string | undefined, token: string | unde
   }, [key, enabled, space, token, after, query]);
   if (!enabled || failed || !records) return;
   const current = page?.key === key ? page : undefined;
-  const byId = new Map(records.map(record => [record.id, record]));
   return {
-    records: current?.ids.flatMap(id => byId.get(id) ?? []) ?? [],
-    busy, total: current?.total, next: current?.next, more: () => current?.next && setCursor({ key, id: current.next })
+    ids: current?.ids ?? [],
+    busy, total: current?.total, next: current?.next, more: () => current?.next && setCursor({ key, after: current.next })
   };
 }

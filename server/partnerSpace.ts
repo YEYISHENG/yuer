@@ -321,28 +321,85 @@ export class InMemoryPartnerSpaceStore {
   }
 
   updateMemberSettings(spaceId: string, memberId: string, names: MemberSettings) {
+    return this.updateMemberSettingsWithMedia(spaceId, memberId, names).space;
+  }
+
+  updateMemberSettingsWithMedia(spaceId: string, memberId: string, names: MemberSettings): {
+    space: V2PartnerSpace;
+    removedMedia?: V2MediaAsset;
+  } {
     const space = this.requireSpace(spaceId);
     const member = this.requireMember(spaceId, memberId);
     const account = member.accountId ? this.requireAccount(member.accountId) : undefined;
     const oldName = space.name;
     const oldLabel = member.displayName;
     const oldCat = member.cat;
+    const oldAvatarId = member.avatarMediaId;
+    const oldAvatarAsset = oldAvatarId ? this.mediaAssets.get(oldAvatarId) : undefined;
+    let nextAvatarAsset: V2MediaAsset | undefined;
+    let previousAvatarState: Pick<V2MediaAsset, "parentType" | "parentId" | "visibility"> | undefined;
+    let removedMedia: V2MediaAsset | undefined;
+
+    if (names.avatarMediaId !== undefined) {
+      if (names.avatarMediaId === null) {
+        if (oldAvatarAsset && oldAvatarAsset.parentType === "member" && oldAvatarAsset.parentId === member.id) {
+          removedMedia = { ...oldAvatarAsset };
+        }
+      } else if (names.avatarMediaId !== oldAvatarId) {
+        const [asset] = this.requireOwnAttachableMedia(spaceId, memberId, [names.avatarMediaId]);
+        if (asset.kind !== "image") {
+          throw new PartnerSpaceError("INVALID_OPERATION", "头像必须是图片。");
+        }
+        nextAvatarAsset = asset;
+        previousAvatarState = {
+          parentType: asset.parentType,
+          parentId: asset.parentId,
+          visibility: asset.visibility
+        };
+        if (oldAvatarAsset && oldAvatarAsset.parentType === "member" && oldAvatarAsset.parentId === member.id) {
+          removedMedia = { ...oldAvatarAsset };
+        }
+      }
+    }
+
     if (names.cat) member.cat = names.cat;
     if (names.spaceName) space.name = names.spaceName;
     if (names.displayName) {
       member.displayName = names.displayName;
       if (account) account.displayName = names.displayName;
     }
+    if (names.avatarMediaId === null) {
+      delete member.avatarMediaId;
+    } else if (nextAvatarAsset) {
+      member.avatarMediaId = nextAvatarAsset.id;
+      nextAvatarAsset.parentType = "member";
+      nextAvatarAsset.parentId = member.id;
+      nextAvatarAsset.visibility = "shared";
+    }
+    if (removedMedia) {
+      this.mediaAssets.delete(removedMedia.id);
+    }
+
     try {
       this.afterMutation();
     } catch (error) {
       space.name = oldName;
       member.displayName = oldLabel;
       member.cat = oldCat;
+      if (oldAvatarId) member.avatarMediaId = oldAvatarId;
+      else delete member.avatarMediaId;
       if (account) account.displayName = oldLabel;
+      if (nextAvatarAsset && previousAvatarState) {
+        nextAvatarAsset.parentType = previousAvatarState.parentType;
+        nextAvatarAsset.parentId = previousAvatarState.parentId;
+        nextAvatarAsset.visibility = previousAvatarState.visibility;
+      }
+      if (removedMedia && oldAvatarAsset) {
+        this.mediaAssets.set(oldAvatarAsset.id, oldAvatarAsset);
+      }
       throw error;
     }
-    return cloneSpace(space);
+    return { space: cloneSpace(space), removedMedia };
   }
 
   createInvitation(options: { spaceId: string; memberId: string }): V2Invitation {

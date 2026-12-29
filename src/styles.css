@@ -13,28 +13,22 @@
 @import "./components/account.css";
 @import "./ui/glass.css";
 
-.compose-button,
-.primary-button,
-.secondary-button {
+.compose-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--control-height);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  font-weight: var(--weight-strong);
-  font-size: var(--font-body);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.compose-button {
   width: 100%;
   margin-top: 16px;
-  border: 1px solid var(--action-fill);
-  background: var(--action-fill);
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--action-fill);
+  background-image: var(--action-light, none);
   color: var(--action-ink);
+  font-weight: var(--weight-strong);
+  font-size: var(--font-body);
+  box-shadow: var(--action-glow, none);
 }
 
 .feed-section,
@@ -115,10 +109,13 @@
 
 .composer-panel {
   padding: var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-panel);
 }
 
 .composer-header {
@@ -152,24 +149,25 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
 }
 
 textarea,
 input {
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-control-border);
   border-radius: var(--radius-control);
   background: var(--field-fill);
   color: var(--ink);
   font-size: var(--font-control);
+  transition: border-color var(--motion-press) ease, box-shadow var(--motion-press) ease, background-color var(--motion-press) ease;
 }
 
 textarea:focus-visible,
 input:focus-visible {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 textarea {
@@ -181,7 +179,7 @@ textarea {
 }
 
 input {
-  min-height: 40px;
+  min-height: var(--control-height);
   padding: 0 var(--space-3);
 }
 
@@ -196,37 +194,11 @@ input {
   grid-template-columns: repeat(3, 1fr);
 }
 
-.primary-button {
-  border: 1px solid var(--action-fill);
-  background: var(--action-fill);
-  color: var(--action-ink);
-}
-
-.secondary-button {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
 .compact-action-btn {
   min-height: 36px;
   padding: 6px 12px;
   font-size: var(--font-caption);
   white-space: nowrap;
-}
-
-.danger-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-  font-weight: var(--weight-strong);
-  font-size: var(--font-body);
 }
 
 .full-width-button {
@@ -432,10 +404,16 @@ button:disabled {
   gap: 8px;
   min-width: 0;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-control-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field-fill);
   color: var(--muted);
+  transition: border-color var(--motion-press) ease, box-shadow var(--motion-press) ease;
+}
+
+.sheet-search:focus-within {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .sheet-search input {
@@ -449,10 +427,20 @@ button:disabled {
   border-radius: var(--radius-control);
 }
 
+.sheet-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .search-bar:focus-within {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  border-color: var(--accent-line);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.search-bar input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .sheet-filter-empty {
@@ -467,10 +455,13 @@ button:disabled {
 
 .sheet-panel {
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .sheet-panel-head {
@@ -695,8 +686,8 @@ button:disabled {
 }
 
 .location-switch:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .location-switch:disabled {

@@ -531,8 +531,9 @@
 }
 
 .sheet-category-options input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .sheet-category-options input:disabled + span {

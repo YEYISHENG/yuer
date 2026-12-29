@@ -25,3 +25,6 @@
 - 周一查看记录时，上周日的记录可能出现在摘要中。对照[自然周日历](src/services/calendar.ts)、[本机摘要](src/services/weeklySummary.ts)和[双人摘要](server/partnerSpace.ts)，周界验收见[记录页专项](tests/weekly-review.spec.ts)。
 
 - 玫瑰夜雾样板中，图表内的亮弧会穿过柱体，容易与数据线混淆。装饰光带位置见[视觉规范](DESIGN.md)。
+
+- 新增空间成员头像等媒体父类型时，除契约与路由外须同步更新[快照结构](server/space/snapshotSchema.ts)与[快照校验](server/space/snapshotValidation.ts)，否则备份导出与恢复校验会拒绝快照。
+- 文本输入框点击聚焦即触发 `:focus-visible`，叠加 `outline` 与 `border` 会形成生硬双线框；统一用单层主题柔边和 `--focus-ring` 弥散微光，避免与主色调冲突。

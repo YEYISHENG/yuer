@@ -140,6 +140,7 @@ import { generateWeeklySummary } from "./services/weeklySummary";
 import { useSpaceComposer } from "./services/useSpaceComposer";
 import { useOnboardingExamples } from "./services/useOnboardingExamples";
 import { useFootprintSharing } from "./services/useFootprintSharing";
+import { prepareAvatarUpload } from "./services/avatarUpload";
 import { FeedSection, RecordDetailView, type FeedItem } from "./features/records/RecordFeed";
 import { describeSharedRecord, describeSharedRecordForInspiration } from "../shared/footprintVisit";
 import { apiFetch, emailAuth } from "./services/emailAuth";
@@ -823,7 +824,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         : await getPartnerSpace(v2Space.id, v2ActiveSessionToken);
       setV2Space(updated);
       setV2CurrentMember(updated.members.find(member => member.id === v2CurrentMember.id) ?? null);
-      if (!names) await refreshV2Content();
+      if (!names || names.avatarMediaId !== undefined) await refreshV2Content();
       return true;
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "更新空间失败。");
@@ -831,6 +832,43 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     } finally {
       setV2Status("idle");
     }
+  }
+
+  async function handleUploadV2Avatar(file: File) {
+    if (!v2Space || !v2CurrentMember) return false;
+    setV2Error(null);
+    let uploadedAssetId: string | undefined;
+    try {
+      const prepared = await prepareAvatarUpload(file);
+      const asset = await uploadV2MediaAsset(
+        v2Space.id,
+        {
+          kind: "image",
+          filename: prepared.filename,
+          mimeType: prepared.mimeType,
+          dataBase64: prepared.dataBase64,
+          title: `${v2CurrentMember.displayName}的头像`
+        },
+        v2ActiveSessionToken
+      );
+      uploadedAssetId = asset.id;
+      const updated = await updateMemberSettings(v2Space.id, { avatarMediaId: asset.id }, v2ActiveSessionToken);
+      uploadedAssetId = undefined;
+      setV2Space(updated);
+      setV2CurrentMember(updated.members.find(member => member.id === v2CurrentMember.id) ?? null);
+      await refreshV2Content();
+      return true;
+    } catch (caught) {
+      if (uploadedAssetId) {
+        await deleteV2MediaAsset(v2Space.id, uploadedAssetId, v2ActiveSessionToken).catch(() => undefined);
+      }
+      setV2Error(caught instanceof Error ? caught.message : "上传头像失败。");
+      return false;
+    }
+  }
+
+  async function handleRemoveV2Avatar() {
+    return handleRefreshV2Space({ avatarMediaId: null });
   }
 
   async function handleLeaveV2LocalSession() {
@@ -3247,6 +3285,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const recordDetail = selectedRecordDetail ? (
     <RecordDetailView
       record={selectedRecordDetail}
+      v2Members={v2Members}
+      v2MediaAssets={v2VisibleMediaAssets}
       backLabel={viewMode === "records" ? "返回记录" : "返回想法"}
       comments={selectedRecordDetail.comments ?? recordComments.filter((comment) => comment.recordId === selectedRecordDetail.recordKey)}
       commentDraft={recordCommentDraft}
@@ -3288,6 +3328,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             spaceSettings={{
               space: v2Space,
               currentMember: v2CurrentMember,
+              mediaAssets: v2VisibleMediaAssets,
               inviteCode: v2InviteCode,
               status: v2Status,
               error: v2Error,
@@ -3296,6 +3337,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               onCreateInvitation: handleCreateV2Invitation,
               onAcceptInvitation: handleAcceptV2Invitation,
               onRename: handleRefreshV2Space,
+              onUploadAvatar: handleUploadV2Avatar,
+              onRemoveAvatar: handleRemoveV2Avatar,
               onRefreshSpace: handleRefreshV2Space
             }}
             recoveryCode={emailUserId ? undefined : v2ActiveSessionToken}

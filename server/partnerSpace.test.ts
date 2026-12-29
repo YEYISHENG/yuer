@@ -928,6 +928,93 @@ describe("partner space v2 api", () => {
     assert.equal(deleteAttached.body.code, "MEDIA_NOT_FOUND");
   });
 
+  it("成员自定义头像在空间内双方可见，更换和恢复默认时自动清理旧文件并拦截非法素材", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const first = await post<{ mediaAsset: { id: string; url: string } }>(
+      `/api/v2/spaces/${spaceId}/media-assets/upload`,
+      {
+        kind: "image",
+        filename: "avatar-1.png",
+        mimeType: "image/png",
+        dataBase64: Buffer.from("avatar-one").toString("base64")
+      },
+      ownerId
+    );
+    assert.equal(first.status, 201);
+
+    const setFirst = await request<{ space: { members: Array<{ id: string; avatarMediaId?: string }> } }>(
+      `/api/v2/spaces/${spaceId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+        body: JSON.stringify({ avatarMediaId: first.body.mediaAsset.id })
+      }
+    );
+    assert.equal(setFirst.status, 200);
+    assert.equal(setFirst.body.space.members.find((m) => m.id === ownerId)?.avatarMediaId, first.body.mediaAsset.id);
+
+    const partnerFile = await fetch(`${baseUrl}${first.body.mediaAsset.url}`, { headers: memberSession(partnerId) });
+    assert.equal(partnerFile.status, 200);
+    assert.equal(await partnerFile.text(), "avatar-one");
+
+    // 音频素材不能作为头像
+    const audio = await post<{ mediaAsset: { id: string } }>(
+      `/api/v2/spaces/${spaceId}/media-assets/upload`,
+      {
+        kind: "audio",
+        filename: "clip.mp3",
+        mimeType: "audio/mpeg",
+        dataBase64: Buffer.from("audio").toString("base64")
+      },
+      ownerId
+    );
+    const badAvatar = await request<{ code: string }>(`/api/v2/spaces/${spaceId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+      body: JSON.stringify({ avatarMediaId: audio.body.mediaAsset.id })
+    });
+    assert.equal(badAvatar.status, 409);
+
+    // 更换新头像会清理旧头像素材与文件
+    const second = await post<{ mediaAsset: { id: string; url: string } }>(
+      `/api/v2/spaces/${spaceId}/media-assets/upload`,
+      {
+        kind: "image",
+        filename: "avatar-2.png",
+        mimeType: "image/png",
+        dataBase64: Buffer.from("avatar-two").toString("base64")
+      },
+      ownerId
+    );
+    const setSecond = await request<{ space: { members: Array<{ id: string; avatarMediaId?: string }> } }>(
+      `/api/v2/spaces/${spaceId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+        body: JSON.stringify({ avatarMediaId: second.body.mediaAsset.id })
+      }
+    );
+    assert.equal(setSecond.status, 200);
+    assert.equal(setSecond.body.space.members.find((m) => m.id === ownerId)?.avatarMediaId, second.body.mediaAsset.id);
+
+    const oldFileGone = await fetch(`${baseUrl}${first.body.mediaAsset.url}`, { headers: memberSession(ownerId) });
+    assert.equal(oldFileGone.status, 404);
+
+    // 恢复默认清除头像并移除文件
+    const clearAvatar = await request<{ space: { members: Array<{ id: string; avatarMediaId?: string }> } }>(
+      `/api/v2/spaces/${spaceId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+        body: JSON.stringify({ avatarMediaId: null })
+      }
+    );
+    assert.equal(clearAvatar.status, 200);
+    assert.equal(clearAvatar.body.space.members.find((m) => m.id === ownerId)?.avatarMediaId, undefined);
+    const secondFileGone = await fetch(`${baseUrl}${second.body.mediaAsset.url}`, { headers: memberSession(ownerId) });
+    assert.equal(secondFileGone.status, 404);
+  });
+
   it("不能把 TA 的私密媒体素材挂到自己的草稿或卡片", async () => {
     const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
     const partnerMedia = await post<{ mediaAsset: { id: string } }>(

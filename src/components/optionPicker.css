@@ -22,8 +22,9 @@
 }
 
 .option-picker-trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .option-picker-trigger.compact {
@@ -79,16 +80,17 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-control-border);
   border-radius: var(--radius-control);
-  background: var(--paper);
+  background: var(--field-fill);
   color: var(--muted);
+  transition: border-color var(--motion-press) ease, box-shadow var(--motion-press) ease;
 }
 
 .option-picker-search:focus-within {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  border-color: var(--accent-line);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .option-picker-search input {
@@ -100,6 +102,11 @@
   background: transparent;
   color: var(--ink);
   font-size: 1rem;
+}
+
+.option-picker-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .option-picker-list {
@@ -116,9 +123,9 @@
   gap: 10px;
   width: 100%;
   padding: 11px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-control-border);
   border-radius: 14px;
-  background: var(--paper);
+  background: var(--glass-control-bg);
   color: var(--ink);
   text-align: left;
   transition: border-color 140ms ease, background 140ms ease;

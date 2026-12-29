@@ -130,7 +130,7 @@
 
 .footprint-visit-primary:focus-visible,
 .footprint-view-tabs button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -230,7 +230,7 @@
 }
 
 .footprint-rating-star:has(:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 1px;
 }
 
@@ -253,7 +253,7 @@
 }
 
 .footprint-rating-feedback button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 1px;
 }
 
@@ -286,7 +286,7 @@
 }
 
 .footprint-visit-photo-picker:focus-within {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -410,7 +410,7 @@
 
 .footprint-visit-grouping button:focus-visible,
 .footprint-visit-review-summary select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -475,7 +475,7 @@
 
 .visit-compact-row:focus-visible,
 .inspiration-location-trigger:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 1px;
 }
 

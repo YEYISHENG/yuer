@@ -260,9 +260,12 @@
 .comment-item {
   display: grid;
   gap: 6px;
-  padding: 10px;
+  padding: 12px;
+  border: 1px solid var(--glass-border);
   border-radius: 14px;
-  background: var(--surface);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .comment-item div {
@@ -275,6 +278,12 @@
 .comment-item strong {
   color: var(--ink);
   font-size: 13px;
+}
+
+.comment-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .comment-item time {

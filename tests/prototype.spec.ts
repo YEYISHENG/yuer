@@ -902,7 +902,7 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     const detail = page.getByRole("dialog", { name: "记忆卡片详情" });
     await expect(detail.getByRole("link", { name: "阅读", exact: true })).toHaveAttribute("href", reader);
     await expect(detail.getByRole("progressbar", { name: "阅读进度" })).toHaveAttribute("value", "65");
-    await expect(detail.locator(".diary-cover img")).toHaveAttribute("src", /^blob:/);
+    await expect(detail.locator(".journal-cover img")).toHaveAttribute("src", /^blob:/);
     await detail.getByRole("button", { name: "测试书店" }).click();
     await expect(page.getByLabel("足迹纪念地图")).toHaveAttribute("data-expanded", "true");
     await partner.reload();
@@ -1003,7 +1003,10 @@ test("想法页提案和共享记录支持折叠并保持置顶", async ({ page 
   expect(proposalSurface.background).toContain("rgba");
   expect(proposalSurface.backdropFilter).toContain("blur");
 
-  // 确认三个叠放面板在容器内不横向溢出
+  // 横向入场时视图仍有偏移，待切页结束后测量面板的实际布局。
+  await page.locator(".view-stage").evaluate(async view => {
+    await Promise.all(view.getAnimations().map(animation => animation.finished));
+  });
   const overflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 

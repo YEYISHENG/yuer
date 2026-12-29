@@ -1,5 +1,5 @@
 import type { ClosePolicy } from "../../components/AppModal";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ImagePlus, Lock, X } from "lucide-react";
 import {
   type CatalogWork,
@@ -80,7 +80,8 @@ export function MemoryJournalEditor({
   const fields = JSON.stringify({ category, visibility, title, content, journal, review, assetIds });
   const original = useRef(fields);
   const changed = fields !== original.current || files.length > 0;
-  useEffect(() => {
+  // 输入与关闭策略须在同一帧生效，避免快速点按遮罩时读到上一次的状态。
+  useLayoutEffect(() => {
     onClosePolicy(saving || processingPhotos ? "block" : changed ? "confirm" : "allow");
     return () => onClosePolicy("allow");
   }, [changed, saving, processingPhotos, onClosePolicy]);

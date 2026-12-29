@@ -139,9 +139,13 @@ test("双人空间不展示虚拟定位，记忆编辑时误触遮罩保留文�
     await page.getByRole("button", { name: "新建记忆" }).click();
     const input = page.getByRole("textbox", { name: "内容", exact: true });
     await input.fill("第一封手写信");
-    await page.mouse.click(3, 3);
+    await page.locator(".app-modal-backdrop").click({ position: { x: 3, y: 3 } });
     await expect(page.getByRole("button", { name: "继续编辑" })).toBeVisible();
     await page.getByRole("button", { name: "继续编辑" }).click();
+    await expect(page.getByRole("dialog", { name: "放弃这次编辑？" })).toHaveCount(0);
     await expect(input).toHaveValue("第一封手写信");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "放弃修改" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally { await partner.context().close(); }
 });

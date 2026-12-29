@@ -30,3 +30,4 @@
 - 文本输入框点击聚焦即触发 `:focus-visible`，叠加 `outline` 与 `border` 会形成生硬双线框；统一用单层主题柔边和 `--focus-ring` 弥散微光，避免与主色调冲突。
 
 - 书影音海报的全局样式会影响同名的手账封面。首屏验收须检查正文可见比例，见[手机视口用例](tests/weekly-review.spec.ts)。
+- 伴侣可共同补充足迹到访照片后，共享记录允许挂载非记录作者的同空间照片；同步放宽[快照校验](server/space/snapshotValidation.ts)，并用 `expectedRevision` 在空间事务内拦截并发编辑覆盖，避免云端提交重试静默覆盖另一方刚保存的内容。

@@ -43,7 +43,7 @@ import {
   type V3FootprintLocationState,
   type V3FootprintMode,
   type V3FootprintModeState,
-  type V3FootprintVisitWrite,
+  type V3UpdateFootprintVisit,
   type V3TodayInspiration,
   type V3TodayInspirationProviderState,
 } from "../shared/partnerSpaceContracts.js";
@@ -1880,22 +1880,29 @@ export class InMemoryPartnerSpaceStore {
     return cloneRecord(record);
   }
 
-  updateFootprintVisit(options: V3FootprintVisitWrite & {
+  updateFootprintVisit(options: V3UpdateFootprintVisit & {
     spaceId: string; memberId: string; recordId: string;
   }): { record: V2SharedRecord; removedPhotos: V2MediaAsset[] } {
-    const { spaceId, memberId, recordId, content, mediaAssetIds, ...details } = options;
-    const before = this.requireOwnFootprintVisit(spaceId, memberId, recordId);
+    const { spaceId, memberId, recordId, content, mediaAssetIds, expectedRevision, ...details } = options;
+    const before = this.requireFootprintVisit(spaceId, memberId, recordId);
+    // 在空间事务内检查，云端并发重试时也必须与用户打开表单时的版本一致。
+    if (expectedRevision !== (before.visit.revision ?? 0)) {
+      throw new PartnerSpaceError("INVALID_OPERATION", "这次到访已更新，本次修改未保存。请先复制要保留的内容，再刷新并重新编辑。");
+    }
     const ids = [...new Set(mediaAssetIds)];
     const retained = new Set(before.mediaAssetIds);
     const added = this.requireOwnVisitPhotos(spaceId, memberId, ids.filter((id) => !retained.has(id)));
     const upcoming = new Set(ids);
     const removedPhotos = this.footprintVisitPhotos(before).filter((photo) => !upcoming.has(photo.id));
+    if (removedPhotos.some(photo => photo.ownerId !== memberId)) {
+      throw new PartnerSpaceError("FORBIDDEN", "只能移除自己上传的到访照片。");
+    }
     const beforeAdded = added.map((photo) => ({ ...photo }));
     const record: V2SharedRecord = {
       ...before,
       content,
       mediaAssetIds: ids,
-      visit: { footprintAreaId: before.visit.footprintAreaId, placeName: before.visit.placeName, ...details }
+      visit: { footprintAreaId: before.visit.footprintAreaId, placeName: before.visit.placeName, ...details, revision: expectedRevision + 1 }
     };
 
     for (const photo of removedPhotos) this.mediaAssets.delete(photo.id);
@@ -1918,7 +1925,10 @@ export class InMemoryPartnerSpaceStore {
 
   deleteFootprintVisit(options: { spaceId: string; memberId: string; recordId: string }): V2MediaAsset[] {
     const { spaceId, memberId, recordId } = options;
-    const record = this.requireOwnFootprintVisit(spaceId, memberId, recordId);
+    const record = this.requireFootprintVisit(spaceId, memberId, recordId);
+    if (record.authorId !== memberId) {
+      throw new PartnerSpaceError("FORBIDDEN", "只有记录人可以删除这次到访。");
+    }
     const photos = this.footprintVisitPhotos(record);
     const linkedMemories = Array.from(this.memories.values()).filter((memory) =>
       memory.spaceId === spaceId && memory.sourceRecordId === recordId
@@ -2651,14 +2661,11 @@ export class InMemoryPartnerSpaceStore {
     });
   }
 
-  private requireOwnFootprintVisit(spaceId: string, memberId: string, recordId: string) {
+  private requireFootprintVisit(spaceId: string, memberId: string, recordId: string) {
     this.requireMember(spaceId, memberId);
     const record = this.records.get(recordId);
     if (!record || record.spaceId !== spaceId || !record.visit) {
       throw new PartnerSpaceError("FOOTPRINT_VISIT_NOT_FOUND", "到访记录不存在或不可访问。");
-    }
-    if (record.authorId !== memberId) {
-      throw new PartnerSpaceError("FORBIDDEN", "只有记录人可以修改这次到访。");
     }
     return { ...record, visit: record.visit };
   }

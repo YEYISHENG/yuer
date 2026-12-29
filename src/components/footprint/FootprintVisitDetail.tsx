@@ -50,7 +50,7 @@ export function FootprintVisitDetail({
     <section className="footprint-visit-detail-page" aria-label="到访详情">
       <div className="visit-detail-toolbar">
         <button type="button" className="icon-button" aria-label={backLabel} onClick={onBack}><ArrowLeft size={18} /></button>
-        {onEdit && entry.canDelete ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
+        {onEdit ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
       </div>
       {currentPhoto >= 0 || entry.place ? (
         <div className="visit-detail-gallery">

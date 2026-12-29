@@ -204,10 +204,11 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
 
   await outing.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" }).click();
   const partnerDetail = partner.getByLabel("到访详情");
-  await expect(partnerDetail.getByRole("button", { name: "编辑", exact: true })).toHaveCount(0);
-  await expect(partnerDetail.getByRole("button", { name: "删除这次到访" })).toHaveCount(0);
-
-
+  await partnerDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  const supplement = partner.getByRole("dialog", { name: "编辑到访" });
+  await expect(supplement.getByRole("button", { name: /移除已保存照片/ })).toHaveCount(0);
+  await supplement.getByLabel("到访备注").fill("第二次下雨，一起喝了拿铁");
+  await supplement.getByLabel("添加到访照片").setInputFiles({ name: "补充.png", mimeType: "image/png", buffer: png });
   await place.getByRole("button", { name: "关闭弹窗" }).click();
   await page.getByRole("tab", { name: "到访记录" }).click();
   const ownReview = page.getByLabel("全部到访");
@@ -234,6 +235,21 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   const secondVisit = ownReview.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" });
   await secondVisit.click();
   await visitDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  await supplement.getByRole("button", { name: "保存修改" }).click();
+  await expect(supplement).toHaveCount(0);
+  await expect(partnerDetail).toContainText("一起喝了拿铁");
+  await expect(partnerDetail.getByRole("button", { name: "删除这次到访" })).toHaveCount(0);
+  await edit.getByLabel("到访备注").fill("过期编辑");
+  await edit.getByRole("button", { name: "保存修改" }).click();
+  await expect(edit.getByRole("alert")).toContainText("已更新");
+  await expect(edit.getByLabel("到访备注")).toHaveValue("过期编辑");
+  await page.reload();
+  await openAppTab(page, "足迹");
+  await page.getByRole("tab", { name: "到访记录" }).click();
+  await secondVisit.click();
+  await visitDetail.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(edit.getByLabel("到访备注")).toHaveValue("第二次下雨，一起喝了拿铁");
+  await expect(edit.getByRole("button", { name: /移除已保存照片/ })).toHaveCount(1);
   await edit.getByLabel("归入出行").fill("六月散步");
   await edit.getByRole("button", { name: "保存修改" }).click();
   await expect(edit).toHaveCount(0);

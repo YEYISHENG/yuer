@@ -111,20 +111,22 @@ function NewVisitPhoto({ file }: { file: File }) {
 }
 
 export function FootprintVisitComposer({
-  placeName, category, shared, maxPhotoBytes, existing, outings, mediaAssets, onSave, onClose
+  placeName, category, shared, maxPhotoBytes, existing, memberId, outings, mediaAssets, onSave, onClose
 }: {
   placeName: string;
   category?: string;
   shared: boolean;
   maxPhotoBytes: number;
   existing?: FootprintVisitEntry;
+  memberId?: string | null;
   outings: readonly string[];
   mediaAssets: V2MediaAsset[];
-  onSave: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[]) => Promise<void>;
+  onSave: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number) => Promise<void>;
   onClose: () => void;
 }) {
   const [id] = useState(() => existing?.id ?? crypto.randomUUID());
   const visit = existing?.visit;
+  const [expectedRevision] = useState(visit?.revision ?? 0);
   const [date, setDate] = useState(() => {
     if (visit) return visit.visitedOn;
     const today = new Date();
@@ -181,7 +183,7 @@ export function FootprintVisitComposer({
               highlights: highlights.trim() || undefined,
               tags: tagList.length ? tagList : undefined,
               shopUrl: shopUrl.trim() || undefined, revisit, outingName: outingName.trim() || undefined
-            }, photos, retainedPhotoIds);
+            }, photos, retainedPhotoIds, expectedRevision);
             close();
           } catch (caught) {
             setError(caught instanceof Error ? caught.message : "暂时没保存成功，请再试一次。");
@@ -245,8 +247,9 @@ export function FootprintVisitComposer({
                 {retainedPhotoIds.map((photoId, index) => (
                   <div key={photoId}>
                     <FootprintCoverImage localMediaId={shared ? undefined : photoId} serverMediaAssetId={shared ? photoId : undefined} mediaAssets={mediaAssets} alt={`已保存照片 ${index + 1}`} />
+                    {(!shared || mediaAssets.some(asset => asset.id === photoId && asset.ownerId === memberId)) &&
                     <button className="icon-button" type="button" aria-label={`移除已保存照片 ${index + 1}`} disabled={saving}
-                      onClick={() => setRetainedPhotoIds((current) => current.filter((id) => id !== photoId))}><X size={13} /></button>
+                      onClick={() => setRetainedPhotoIds((current) => current.filter((id) => id !== photoId))}><X size={13} /></button>}
                   </div>
                 ))}
                 {photos.map((photo, index) => (

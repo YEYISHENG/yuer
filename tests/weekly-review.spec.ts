@@ -149,3 +149,42 @@ test("双人空间不展示虚拟定位，记忆编辑时误触遮罩保留文�
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally { await partner.context().close(); }
 });
+
+test("空间读取中断不展示空数据，自动与手动重试成功后清除提示", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "加载恢复");
+  try {
+    await openPrototypeTab(page, "记录");
+    await page.getByRole("button", { name: "写记录" }).click();
+    await page.getByLabel("记录内容", { exact: true }).fill("周末看海");
+    await page.getByRole("button", { name: "发布共享记录" }).click();
+    await expect(page.locator(".record-card")).toContainText("周末看海");
+    await openPrototypeTab(page, "设置");
+    let attempts = 0;
+    let broken = true;
+    await page.route("**/api/v2/spaces/*/content", route => {
+      attempts++;
+      return broken ? route.fulfill({ status: 200, contentType: "application/json", body: attempts === 1 ? "null" : '{"content":' }) : route.continue();
+    });
+    await page.reload();
+    await openPrototypeTab(page, "记录");
+    await expect(page.getByText("正在加载我们的空间…")).toBeVisible();
+    await expect(page.getByLabel("全部记录")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(attempts).toBeGreaterThan(1);
+    await openPrototypeTab(page, "想法");
+    await expect(page.locator("body")).not.toContainText("Cannot read");
+    await expect(page.getByText(/还没有共享记录/)).toHaveCount(0);
+    broken = false;
+    await page.getByRole("button", { name: "重新加载" }).click();
+    await expect(page.locator(".record-card")).toContainText("周末看海");
+    await openPrototypeTab(page, "记录");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    broken = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText(/正在显示上次/)).toBeVisible();
+    await expect(page.locator(".record-card")).toContainText("周末看海");
+    broken = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText(/正在显示上次/)).toHaveCount(0);
+  } finally { await partner.context().close(); }
+});

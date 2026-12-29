@@ -142,6 +142,7 @@ export type V3FootprintVisitFields = {
 };
 
 export type V3FootprintVisit = V3FootprintVisitFields & {
+  revision?: number;
   footprintAreaId?: string;
   placeName: string;
 };
@@ -150,6 +151,8 @@ export type V3FootprintVisitWrite = V3FootprintVisitFields & {
   content: string;
   mediaAssetIds: string[];
 };
+
+export type V3UpdateFootprintVisit = V3FootprintVisitWrite & { expectedRevision: number };
 
 export type V3FootprintVisitDestination = { areaId: string } | {
   place: {

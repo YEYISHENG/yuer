@@ -329,12 +329,31 @@ export async function acceptInvitation(
   });
 }
 
+// 仅重试读取。写入请求即使响应中断也可能已提交，不能自动重放。
 export async function getSpaceContent(spaceId: string, sessionToken?: string, signal?: AbortSignal): Promise<V2SpaceContent> {
-  const response = await requestJson<GetContentResponse>(`/api/v2/spaces/${spaceId}/content`, {
-    signal,
-    headers: authHeaders(sessionToken)
-  });
-  return response.content;
+  for (const delay of [0, 500, 1500]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(15000);
+    try {
+      const result = await requestJson<GetContentResponse>(`/api/v2/spaces/${spaceId}/content`, {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        headers: authHeaders(sessionToken)
+      });
+      const data = result?.content;
+      if (data && data.summaryPreference && data.footprintMode && data.weeklyOrganizationSchedule &&
+        [data.records, data.drafts, data.memories, data.suggestions, data.organizationJobs, data.proposals,
+          data.mediaAssets, data.sharedCardNotices, data.reminders, data.todayInspirations,
+          data.footprintLocations, data.footprintAreas, data.footprintFavorites].every(Array.isArray)) {
+        return data;
+      }
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof ApiResponseError && error.status < 500 && error.status !== 408) throw error;
+      if (!(error instanceof ApiResponseError || error instanceof TypeError || timeout.aborted)) throw error;
+    }
+  }
+  throw new Error("暂时无法读取空间，请稍后重试。");
 }
 
 export async function getV2WeeklySummary(spaceId: string, sessionToken?: string): Promise<V2WeeklySummary> {
@@ -1053,7 +1072,7 @@ export async function recordV3FootprintVisit(
 
 export async function updateV3FootprintVisit(
   spaceId: string, recordId: string,
-  visit: import("../../shared/partnerSpaceContracts").V3FootprintVisitWrite, sessionToken: string
+  visit: import("../../shared/partnerSpaceContracts").V3UpdateFootprintVisit, sessionToken: string
 ): Promise<V2SharedRecord> {
   const result = await requestJson<{ record: V2SharedRecord }>(`/api/v2/spaces/${spaceId}/footprint-visits/${encodeURIComponent(recordId)}`, {
     method: "PATCH",
@@ -1176,6 +1195,12 @@ function authHeaders(sessionToken?: string): Record<string, string> {
     : {};
 }
 
+class ApiResponseError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await apiFetch(url, {
     ...init,
@@ -1187,7 +1212,7 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const payload = (await response.json().catch(() => null)) as { message?: string } | null;
 
   if (!response.ok) {
-    throw new Error(payload?.message ?? `请求失败：HTTP ${response.status}`);
+    throw new ApiResponseError(response.status, payload?.message ?? `请求失败：HTTP ${response.status}`);
   }
 
   return payload as T;

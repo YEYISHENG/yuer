@@ -267,7 +267,7 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
         issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的共享记录。`);
       } else if (
         record.spaceId !== mediaAsset.spaceId ||
-        record.authorId !== mediaAsset.ownerId ||
+        (record.authorId !== mediaAsset.ownerId && (!record.visit || mediaAsset.kind !== "image")) ||
         mediaAsset.visibility !== "shared" ||
         !record.mediaAssetIds.includes(mediaAsset.id)
       ) {

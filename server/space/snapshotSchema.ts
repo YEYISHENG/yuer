@@ -102,6 +102,7 @@ const sharedRecordSchema = z.object({
   memoryCardIds: z.array(z.string().trim().min(1)),
   mediaAssetIds: z.array(z.string().trim().min(1)),
   visit: footprintVisitFieldsSchema.extend({
+    revision: z.int().nonnegative().optional(),
     footprintAreaId: z.string().trim().min(1).optional(),
     placeName: z.string().trim().min(1)
   }).optional(),

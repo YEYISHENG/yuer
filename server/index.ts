@@ -1,3 +1,4 @@
+import { recordPage, recordVersions, syncBlockSize } from "../shared/recordBrowsing.js";
 import { workKinds } from "../shared/memoryJournal.js";
 import { fetchWorkPoster, searchWorks } from "./space/workCatalog.js";
 import { registerAmap, type AmapRepository } from "./amap.js";
@@ -333,6 +334,34 @@ export function createApp(
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/records/page", (request, response) => {
+    const input = z.object({query: z.string().max(4000), cursor: z.string().optional()}).safeParse(request.body);
+    if (!input.success) return response.status(400).json({ message: "检索条件无效。" });
+    try {
+      const { spaceId } = request.params;
+      const member = resolveMemberId(request, partnerSpaceStore, spaceId);
+      const { members } = partnerSpaceStore.getSpace(spaceId, member);
+      response.json(recordPage(partnerSpaceStore.listRecords(spaceId, member), members, input.data.query, input.data.cursor));
+    } catch (error) { handlePartnerSpaceError(error, response); }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/records/sync", async (request, response) => {
+    const versions = z.array(z.string().length(64)).safeParse(request.body?.versions);
+    if (!versions.success) return response.status(400).json({ message: "同步参数无效。" });
+    try {
+      const { spaceId } = request.params;
+      const member = resolveMemberId(request, partnerSpaceStore, spaceId);
+      const records = partnerSpaceStore.listRecords(spaceId, member);
+      const latest = await recordVersions(records);
+      const blocks = latest.flatMap((version, index) => {
+        if (versions.data[index] === version) return [];
+        const start = index * syncBlockSize;
+        return [{ start, records: records.slice(start, start + syncBlockSize) }];
+      });
+      response.json({ size: records.length, blocks });
+    } catch (error) { handlePartnerSpaceError(error, response); }
   });
 
   app.get("/api/v2/spaces/:spaceId/content", (request, response) => {
@@ -766,6 +795,19 @@ export function createApp(
           noticeId: request.params.noticeId
         })
       });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  app.post("/api/v2/spaces/:spaceId/records/:recordId/read", (request, response) => {
+    const ids = z.array(z.string().min(1)).min(1).max(100).safeParse(request.body?.ids);
+    if (!ids.success) return response.status(400).json({ message: "请选择已读留言。" });
+    try {
+      const { spaceId, recordId } = request.params;
+      const member = resolveMemberId(request, partnerSpaceStore, spaceId);
+      partnerSpaceStore.markCommentsRead(spaceId, member, recordId, new Set(ids.data));
+      response.json({ ok: true });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }

@@ -778,11 +778,30 @@ export class InMemoryPartnerSpaceStore {
     return null;
   }
 
+  markCommentsRead(spaceId: string, memberId: string, recordId: string, ids: Set<string>) {
+    this.requireMember(spaceId, memberId);
+    const record = this.records.get(recordId);
+    if (!record || record.spaceId !== spaceId) throw new PartnerSpaceError("FORBIDDEN", "无法访问这条记录。");
+    let changed = false;
+    const comments = record.comments?.map(comment => {
+      if (!ids.has(comment.id) || !comment.unreadBy?.includes(memberId)) return comment;
+      changed = true;
+      return { ...comment, unreadBy: comment.unreadBy.filter(id => id !== memberId) };
+    });
+    if (!changed) return;
+    this.records.set(recordId, { ...record, comments });
+    try { this.afterMutation(); } catch (error) {
+      this.records.set(recordId, record);
+      throw error;
+    }
+  }
+
   addRecordComment(spaceId: string, memberId: string, recordId: string, content: string): V2SharedRecord {
     const member = this.requireMember(spaceId, memberId);
     const record = this.records.get(recordId);
     if (!record || record.spaceId !== spaceId) throw new PartnerSpaceError("FORBIDDEN", "无法访问这条记录。");
     const updated = { ...record, comments: [...(record.comments ?? []), {
+      unreadBy: this.requireSpace(spaceId).members.filter(person => person.id !== memberId).map(person => person.id),
       id: crypto.randomUUID(), recordId, authorId: member.id, authorLabel: member.displayName,
       content, createdAt: new Date().toISOString()
     }] };
@@ -2170,6 +2189,11 @@ export class InMemoryPartnerSpaceStore {
     return cloneReminder(reminder);
   }
 
+  listRecords(spaceId: string, memberId: string) {
+    this.requireMember(spaceId, memberId);
+    return Array.from(this.records.values()).filter(record => record.spaceId === spaceId).map(cloneRecord);
+  }
+
   listContent(spaceId: string, memberId: string): V2SpaceContent {
     this.requireMember(spaceId, memberId);
     const organizationJobs = Array.from(this.organizationJobs.values())
@@ -2179,9 +2203,7 @@ export class InMemoryPartnerSpaceStore {
       drafts: Array.from(this.drafts.values())
         .filter((draft) => draft.spaceId === spaceId && draft.authorId === memberId)
         .map(cloneDraft),
-      records: Array.from(this.records.values())
-        .filter((record) => record.spaceId === spaceId)
-        .map(cloneRecord),
+      records: this.listRecords(spaceId, memberId),
       memories: Array.from(this.memories.values())
         .filter(
           (memory) => memory.spaceId === spaceId && (memory.visibility === "shared" || memory.ownerId === memberId)
@@ -2925,7 +2947,7 @@ function cloneDraft(draft: V2Draft): V2Draft {
 function cloneRecord(record: V2SharedRecord): V2SharedRecord {
   return {
     ...record,
-    ...(record.comments && { comments: record.comments.map(comment => ({ ...comment })) }),
+    ...(record.comments && { comments: record.comments.map(comment => ({ ...comment, unreadBy: comment.unreadBy?.slice() })) }),
     visit: record.visit ? { ...record.visit, tags: record.visit.tags ? [...record.visit.tags] : undefined } : undefined,
     memoryCardIds: [...record.memoryCardIds],
     mediaAssetIds: [...record.mediaAssetIds]

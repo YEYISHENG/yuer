@@ -271,7 +271,11 @@ test("地图下地点仅展示最近 4 个，查看全部支持搜索、区域�
   await modal.getByRole("group", { name: "按区域筛选" }).getByRole("button", { name: /^全部/ }).click();
   await modal.locator(".area-card", { hasText: "北山街咖啡馆" }).click();
   const cafeEditor = page.getByRole("dialog", { name: "北山街咖啡馆" });
-  await expect(cafeEditor.getByLabel("到访历史").getByRole("article")).toHaveCount(4);
+  const history = cafeEditor.getByLabel("到访历史");
+  await expect(history.getByRole("article")).toHaveCount(3);
+  await history.getByRole("button", { name: /加载更多.*1 条/ }).click();
+  await expect(history.getByRole("article")).toHaveCount(4);
+  await expect(history.getByRole("button", { name: /加载更多/ })).toHaveCount(0);
 });
 
 test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排序与详情返回均保留状态与位置", async ({ page }) => {

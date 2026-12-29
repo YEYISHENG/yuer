@@ -4613,6 +4613,34 @@ describe("partner space v2 api", () => {
     assert.deepEqual(await read(ownerId), []);
   });
 
+  it("分页检索、未读隔离和延迟已读请求不吞新留言", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const base = `/api/v2/spaces/${spaceId}`;
+    const draft = await post<{ draft: { id: string } }>(base + "/drafts", { content: "看海" }, ownerId);
+    const published = await post<{ record: { id: string } }>(base + "/records", { draftId: draft.body.draft.id }, ownerId);
+    const path = base + "/records/" + published.body.record.id;
+    await post(path + "/comments", { content: "周六" }, partnerId);
+    const { recordVersions } = await import("../shared/recordBrowsing.js");
+    const records = store.listContent(spaceId, ownerId).records;
+    const versions = await recordVersions(records);
+    const unchanged = await post(base + "/records/sync", { versions }, ownerId);
+    assert.deepEqual(unchanged.body, { size: 1, blocks: [] });
+    const first = records[0].comments![0];
+    assert.deepEqual(first.unreadBy, [ownerId]);
+    await post(path + "/comments", { content: "上午" }, partnerId);
+    for (let n = 0; n < 2; n++) assert.equal((await post(path + "/read", { ids: [first.id] }, ownerId)).status, 200);
+    const changed = await post(base + "/records/sync", { versions }, ownerId);
+    assert.deepEqual(changed.body, { size: 1, blocks: [{ start: 0, records: JSON.parse(JSON.stringify(store.listRecords(spaceId, ownerId))) }] });
+    const restored = new InMemoryPartnerSpaceStore();
+    restored.importSnapshot(store.exportSnapshot());
+    assert.deepEqual(restored.listContent(spaceId, ownerId).records[0].comments!.map(c => c.unreadBy), [[], [ownerId]]);
+    const result = await post<{ ids: string[]; total: number }>(base + "/records/page", { query: "看海" }, ownerId);
+    assert.equal(result.body.total, 1);
+    assert.deepEqual(result.body.ids, [published.body.record.id]);
+    const stranger = await createTwoMemberSpace();
+    assert.equal((await post(path + "/read", { ids: [first.id] }, stranger.ownerId)).status, 403);
+  });
+
   async function createTwoMemberSpace() {
     const created = await createTestSpace<{
       space: { id: string };
@@ -4762,4 +4790,27 @@ describe("file-backed partner space store", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+it("记录归档在空列表和千条同日记录中按游标完整读取，末页可以检索", async () => {
+  const { recordPage, recordVersions } = await import("../shared/recordBrowsing.js");
+  for (const count of [0, 1, 4, 10, 30, 100, 500, 1000]) {
+    const records = Array.from({length: count}, (_, i) => ({
+      id: String(i).padStart(4,"0"), authorId: "甲", spaceId: "测试", createdAt: "2026-12-28T00:00:00Z",
+      content: "日记" + i, memoryCardIds: [], mediaAssetIds: []
+    }));
+    let page = recordPage(records, [], "");
+    const ids = [...page.ids];
+    while (page.next) {
+      page = recordPage(records, [], "", page.next);
+      ids.push(...page.ids);
+    }
+    assert.deepEqual(ids, records.map(r => r.id));
+    if (!count) continue;
+    const before = await recordVersions(records);
+    records[count - 1].content = "末页目标";
+    const after = await recordVersions(records);
+    assert.equal(before.filter((v,i) => v !== after[i]).length, 1);
+    assert.deepEqual(recordPage(records, [], "末页目标").ids, [records[count - 1].id]);
+  }
 });

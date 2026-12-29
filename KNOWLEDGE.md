@@ -33,3 +33,5 @@
 - 伴侣可共同补充足迹到访照片后，共享记录允许挂载非记录作者的同空间照片；同步放宽[快照校验](server/space/snapshotValidation.ts)，并用 `expectedRevision` 在空间事务内拦截并发编辑覆盖，避免云端提交重试静默覆盖另一方刚保存的内容。
 - 弹窗启用 `closePolicy="block" | "confirm"` 时，提交成功后须直接调用父级 `onClose` 而非受策略拦截的 `close`，否则异步 `saving` 状态尚未复位时弹窗会被阻止关闭。
 - 全站二次确认统一走[全局确认弹窗](src/components/confirmDialog.tsx)，在 `ThemeProvider` 内挂载 `ConfirmDialogHost`，浏览器测试复用[弹窗与选择器助手](tests/helpers/uiPickers.ts)。
+
+- 双人测试空间实测两条不同记录收到新留言后，筛选能找到首批之外的记录，阅读其中一条并刷新后另一条仍保留提醒。验证入口见[长期浏览与留言验收](docs/ui-audit.md#长期浏览与留言验收)。

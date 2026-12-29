@@ -328,7 +328,6 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
   const topGroups = (grouping: "region" | "category") => reviewFootprintVisits(entries, places, grouping, "recent")
     .groups.filter(({ key }) => key !== UNSPECIFIED_VISIT_REGION && key !== "未分类")
     .sort((left, right) => right.entries.length - left.entries.length || left.label.localeCompare(right.label, "zh-CN"))
-    .slice(0, 5)
     .map(({ label, entries: grouped }) => ({ label, count: grouped.length }));
   const prices = entries.flatMap(({ visit }) => visit.pricePerPerson === undefined ? [] : [visit.pricePerPerson]);
   const registeredPlaces = new Map(places.map(({ id, placeId }) => [id, placeId ?? id]));
@@ -338,7 +337,7 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
     if (visit.rating === undefined || rankedPlaces.has(place)) return false;
     rankedPlaces.add(place);
     return true;
-  }).slice(0, 5);
+  });
 
   return {
     ...totals, week, months, availableYears, regions: topGroups("region"), categories: topGroups("category"), bestRated,

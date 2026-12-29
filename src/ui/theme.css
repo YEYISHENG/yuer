@@ -61,10 +61,15 @@
   --font-label: 0.8125rem;
   --font-body: 0.875rem;
   --font-card-title: 1rem;
+  --font-control: var(--font-card-title);
   --font-section-title: 1.125rem;
   --font-page-title: 1.75rem;
   --font-display: "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", SimSun, "New York", Georgia, serif;
   --font-display-weight: 500;
+  /* 正文字重只用 main.tsx 已加载的三档，避免浏览器就近回退成过粗或过细 */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 700;
   --shadow-card: 0 2px 10px rgb(var(--shadow-rgb) / 0.05);
   --shadow-panel: 0 6px 20px rgb(var(--shadow-rgb) / 0.07);
   --shadow-dialog: 0 16px 44px rgb(var(--shadow-rgb) / 0.18);
@@ -74,6 +79,11 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-6: 24px;
+  --motion-press: 160ms;
+  --motion-page: 260ms;
+  --motion-modal-in: 200ms;
+  --motion-modal-out: 160ms;
   --radius-chip: 8px;
   --radius-control: 10px;
   --radius-card: 16px;
@@ -84,7 +94,7 @@
 
 :root {
   font-family:
-    "Noto Sans SC", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink);
   background: var(--canvas);
@@ -229,4 +239,77 @@
   --chip-mist-ink: #b6d0f2;
   --chip-blush: #3e2836;
   --chip-blush-ink: #f1b8ca;
+}
+
+:where(:root[data-theme="rose"], [data-theme-swatch="rose"]) {
+  color-scheme: dark;
+  --canvas: #14101b;
+  --paper: #1b1523;
+  --surface-rgb: 39 31 48;
+  --field-fill: #211928;
+  --neutral-fill: #392c42;
+  --well: #382d43;
+  --ink: #fff0f3;
+  --muted: #d2c1d4;
+  --line: #57475e;
+  --line-soft: #47394e;
+  --accent: #f09bb0;
+  --accent-ink: #ffbfd1;
+  --accent-soft: #492b40;
+  --accent-line: #915a73;
+  --action-fill: var(--accent);
+  --action-ink: #301424;
+  --on-accent: var(--action-ink);
+  --danger-ink: #ffb09e;
+  --danger-soft: #4d252a;
+  --danger-line: #ad655b;
+  --danger-solid: #ffab99;
+  --on-danger: #310e15;
+  --favorite-soft: #41302f;
+  --favorite-ink: #ffdaa5;
+  --favorite-line: #89694f;
+  --shadow-rgb: 9 4 15;
+  --backdrop-rgb: 12 7 17;
+  --paper-gloss: rgb(255 240 243 / 0.08);
+  --glass-dock-bg: rgb(34 26 44 / 0.84);
+  --glass-track-bg: rgb(20 16 27 / 0.64);
+  --glass-pill-bg: rgb(240 155 176 / 0.18);
+  --glass-pill-border: rgb(255 213 230 / 0.52);
+  --glass-segment-pill-bg: #503448;
+  --glass-border: rgb(244 216 255 / 0.23);
+  --glass-outer-ring: rgb(10 6 14 / 0.45);
+  --glass-highlight: rgb(255 240 243 / 0.34);
+  --glass-inner-shade: rgb(123 109 158 / 0.42);
+  --glass-sheen-top: rgb(255 226 244 / 0.09);
+  --glass-pill-sheen: rgb(255 220 237 / 0.19);
+  --glass-shadow: 0 10px 26px rgb(var(--shadow-rgb) / 0.48);
+  --glass-pill-shadow: 0 0 16px rgb(240 155 176 / 0.24), inset 0 -2px 7px rgb(255 183 212 / 0.3);
+  --glass-segment-pill-shadow: var(--glass-pill-shadow);
+  --chip-butter: #443135;
+  --chip-butter-ink: #ffe0b5;
+  --chip-sage: #253939;
+  --chip-sage-ink: #b5e8d7;
+  --chip-mist: #37304d;
+  --chip-mist-ink: #dfd2ff;
+  --chip-blush: #4b2b40;
+  --chip-blush-ink: #ffd2df;
+
+  --mist: #7b6d9e;
+  --ambient-light:
+    radial-gradient(ellipse 78% 17% at 66% 106%, #110e19 91%, #33253a 97%, #a37698 99%, #ffdfeb 100%, #e6a2bf 100.5%, rgb(237 141 182 / 0.27) 104%, transparent 125%),
+    radial-gradient(ellipse 75% 22% at 82% 98%, #d593b0, transparent 85%),
+    radial-gradient(ellipse 80% 38% at 95% 0%, rgb(240 155 176 / 0.29), transparent 85%),
+    radial-gradient(ellipse 70% 40% at 0% 15%, rgb(123 109 158 / 0.33), transparent),
+    radial-gradient(ellipse 90% 25% at 30% 105%, rgb(123 109 158 / 0.32), transparent);
+  --panel-light: linear-gradient(135deg, rgb(255 240 243 / 0.11), transparent 32%, rgb(123 109 158 / 0.06));
+  --panel-fill: rgb(31 24 40 / 0.91);
+  --shadow-card: inset 0 1px 0 rgb(255 240 243 / 0.2), 0 12px 32px rgb(var(--shadow-rgb) / 0.35);
+  --action-light: linear-gradient(115deg, #ffe1ea, var(--accent) 68%, #d5a3d9);
+  --action-glow: 0 0 20px rgb(240 155 176 / 0.25), inset 0 1px 1px var(--ink);
+  --bar-light: linear-gradient(var(--ink), var(--accent) 35%, var(--mist));
+  --bar-glow: 0 0 12px rgb(240 155 176 / 0.55);
+  --chart-light:
+    radial-gradient(ellipse 66% 70% at 85% 125%, #73435d, transparent),
+    radial-gradient(ellipse 90% 100% at 12% 110%, #453350, transparent 84%),
+    linear-gradient(165deg, #211b2c, #15111d);
 }

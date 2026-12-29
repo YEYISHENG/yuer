@@ -47,7 +47,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.2;
   white-space: nowrap;
   gap: 4px;
@@ -70,7 +70,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 0 15px;
   border-radius: var(--radius-pill);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.2;
   white-space: nowrap;
   gap: 4px;
@@ -135,7 +135,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   color: var(--muted);
   background-color: transparent;
   font-size: 0.78125rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.25;
   white-space: nowrap;
   transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
@@ -198,7 +198,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   color: var(--muted);
   padding: 4px 11px;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.25;
   white-space: nowrap;
   transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
@@ -213,7 +213,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background: var(--accent-soft);
   color: var(--accent-ink);
   border-color: var(--accent-line);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 /* 主模块卡片流：paper 纸面之上只放单层 surface 卡片，拒绝白框套白框 */
@@ -298,7 +298,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--neutral-fill);
   color: var(--muted);
   font-size: 0.5rem;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1.4;
   letter-spacing: 0.05em;
 }
@@ -334,14 +334,14 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-stamp-name {
   font-size: 0.78125rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.3;
   color: var(--ink);
 }
 
 .journal-stamp-sub {
   font-size: 0.625rem;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   line-height: 1.25;
   color: var(--muted);
   white-space: nowrap;
@@ -351,7 +351,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-stamp-sub.countdown {
   color: var(--accent-ink);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .journal-clock {
@@ -377,7 +377,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-clock small {
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
@@ -457,7 +457,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-group-heading small {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.35;
@@ -477,7 +477,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   align-items: center;
   gap: 2px;
   font-size: 0.71875rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.3;
   white-space: nowrap;
   transition: color 0.16s ease;
@@ -551,7 +551,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--chip-butter);
   color: var(--chip-butter-ink);
   font-size: 0.65625rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
@@ -579,18 +579,18 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-line {
   flex: 1;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--ink);
 }
 
 .journal-line strong {
   margin-right: 6px;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--ink);
 }
 
 .journal-line-note {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   color: var(--muted);
 }
 
@@ -610,7 +610,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-row[data-done="true"] .journal-line {
   color: var(--muted);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
@@ -685,7 +685,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   max-width: 100%;
   padding-inline: 1px;
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.3;
   color: var(--ink);
 }
@@ -720,7 +720,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   gap: 4px;
   line-height: 1.35;
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   word-break: break-word;
 }
 
@@ -809,7 +809,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   min-height: 31px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.2;
   gap: 4px;
   white-space: nowrap;
@@ -866,7 +866,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 .journal-field-caption {
   color: var(--muted);
   font-size: 0.71875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.35;
 }
 
@@ -876,7 +876,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   min-height: 38px;
   padding: 8px 11px;
   font-size: 0.8125rem;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   line-height: 1.5;
   background-color: var(--field-fill);
   color: var(--ink);
@@ -925,7 +925,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 2px 1px;
   color: var(--ink);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.4;
   cursor: pointer;
 }
@@ -946,7 +946,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   gap: 8px;
   margin-top: 2px;
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
@@ -970,7 +970,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 4px 11px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .journal-match,
@@ -1007,7 +1007,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: 0.71875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .journal-match-body {
@@ -1019,7 +1019,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 .journal-match-body strong {
   display: block;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.35;
   color: var(--ink);
 }
@@ -1037,7 +1037,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -1067,7 +1067,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-hero-kicker {
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--accent-ink);
 }
 
@@ -1114,14 +1114,14 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-rating-box strong {
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
 }
 
 .journal-rating-box strong.is-empty {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .journal-links,
@@ -1147,12 +1147,12 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--surface);
   text-decoration: none;
   font-size: 0.71875rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.25;
 }
 
 .journal-links a {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   background-color: var(--accent-soft);
   color: var(--accent-ink);
   border-color: var(--accent-line);
@@ -1174,7 +1174,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   border-color: var(--accent-line);
   background-color: var(--accent-soft);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 /* 正文信笺、双人评语与清单 */
@@ -1209,7 +1209,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-review-author {
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
@@ -1228,7 +1228,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-inline-checklist strong {
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
@@ -1262,7 +1262,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-progress strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1344,7 +1344,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   border: 1.5px dashed var(--accent-line);
   color: var(--accent-ink);
   font-size: 0.65625rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   overflow: hidden;
   cursor: pointer;
   transition: border-color 0.16s ease, background-color 0.16s ease;
@@ -1405,7 +1405,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 4px 12px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .journal-delete-hint {
@@ -1437,7 +1437,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--neutral-fill);
   color: var(--muted);
   font-size: 0.71875rem;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .journal-sheet-footer .ghost-button,
@@ -1446,7 +1446,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 4.5px 12px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.2;
 }
 
@@ -1482,7 +1482,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   background-color: var(--action-fill);
   color: var(--action-ink);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   line-height: 1.25;
   padding: 7px 15px;
   pointer-events: none;

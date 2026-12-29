@@ -36,7 +36,7 @@
 .time-bars button[aria-expanded="true"] {
   background: var(--neutral-fill);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 
 .time-bars button:focus-visible {
@@ -103,7 +103,7 @@
   box-shadow: var(--shadow-card);
 }
 
-.time-trend :is(header, .time-trend-range, dl > div) {
+.time-trend :is(header, dl > div) {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -120,7 +120,6 @@
 
 .time-trend-unit,
 .time-trend-readout,
-.time-trend-range,
 .time-trend details {
   color: var(--muted);
   font-size: var(--font-caption);
@@ -131,40 +130,64 @@
   flex-shrink: 0;
 }
 
-.time-trend svg {
+.time-trend-plot {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.time-trend-plot svg {
   display: block;
-  width: 100%;
   overflow: visible;
 }
 
 .time-trend-axis-label {
-  color: var(--muted);
-  fill: currentColor;
-  font-size: 9px;
+  fill: var(--muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
-.time-trend line {
-  stroke: var(--line);
-  stroke-dasharray: 2 3;
+.time-trend .time-trend-grid {
+  stroke: var(--line-soft);
+  stroke-dasharray: 2 4;
 }
 
-.time-trend path {
+.time-trend .time-trend-guide {
+  stroke: var(--accent-line);
+  stroke-dasharray: 3 3;
+}
+
+.time-trend .time-trend-line {
   fill: none;
-  stroke: var(--action-fill);
-  stroke-width: 1.75;
+  stroke: var(--accent);
+  stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.time-trend .time-trend-area {
-  fill: var(--accent-soft);
-  stroke: none;
-  opacity: 0.55;
+.time-trend .time-trend-bridge {
+  fill: none;
+  stroke: var(--accent-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  stroke-linecap: round;
 }
 
-.time-trend circle {
-  fill: var(--action-fill);
+.time-trend-fill-top {
+  stop-color: var(--accent);
+  stop-opacity: 0.2;
+}
+
+.time-trend-fill-bottom {
+  stop-color: var(--accent);
+  stop-opacity: 0;
+}
+
+.time-trend .time-trend-empty {
+  fill: var(--line);
 }
 
 .time-trend .time-trend-point {
@@ -175,16 +198,60 @@
   fill: transparent;
 }
 
-.time-trend .latest-halo {
+.time-trend .time-trend-dot {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.time-trend .time-trend-dot.focused {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.time-trend .time-trend-halo {
   fill: var(--accent-soft);
 }
 
-.time-trend .latest {
-  fill: var(--accent);
+.time-trend-months {
+  display: grid;
+  margin-top: -2px;
 }
 
-.time-trend-range {
-  padding-inline-start: 15%;
+.time-trend-month {
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 28px;
+}
+
+span.time-trend-month {
+  opacity: 0.6;
+}
+
+button.time-trend-month {
+  color: var(--ink);
+  cursor: pointer;
+}
+
+button.time-trend-month[data-focused] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: var(--weight-strong);
+}
+
+button.time-trend-month:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 
 .time-trend summary {
@@ -234,7 +301,7 @@
 
 .time-trend dl > div.active {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .time-trend dl dd {

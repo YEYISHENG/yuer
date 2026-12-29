@@ -10,103 +10,117 @@ import {
   type V2SummaryPreference,
   type V2WeeklySummary,
 } from "../../services/partnerSpaceClient";
-import { proposalLabels, statusLabels, trimText } from "../shared/presentation";
+import type { WeeklySummary } from "../../services/weeklySummary";
+import { actorLabels, proposalLabels, statusLabels, trimText } from "../shared/presentation";
 import { describeSharedRecord } from "../../../shared/footprintVisit";
 import { sheetLabels } from "../../components/SheetCategoryPicker";
-import { type ProposalKind, type SheetId } from "../../domain";
+import { type SheetId } from "../../domain";
 import { OptionPicker } from "../../components/OptionPicker";
 import { DatePicker } from "../../components/DatePicker";
 import { AppModal } from "../../components/AppModal";
 import { Bookmark, Calendar, Check, Plus, Save } from "lucide-react";
 
-export function SummaryBlock({ title, empty, children }: { title: string; empty: string; children: ReactNode }) {
-  const list = Array.isArray(children) ? children.filter(Boolean) : children;
+function SummaryBlock({ title, children }: { title: string; children: ReactNode[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!children.length) return null;
+  const previewCount = 3;
   return (
     <div className="summary-block">
       <h3>{title}</h3>
-      <ul className="summary-scroll-list">
-        {Array.isArray(list) && list.length === 0 ? <li className="muted-line">{empty}</li> : children}
-      </ul>
+      <ul>{expanded ? children : children.slice(0, previewCount)}</ul>
+      {children.length > previewCount && (
+        <button type="button" className="summary-expand" aria-expanded={expanded}
+          onClick={() => setExpanded(value => !value)}>
+          {expanded ? "收起" : `查看全部 ${children.length} 条`}
+        </button>
+      )}
     </div>
   );
 }
 
-export function HomeV2WeeklySummary({
-  summary,
-  members,
-  preference,
-  isGenerating,
-  preferenceDisabled,
-  onUpdatePreference
+export function WeeklyReview({
+  records, summary, members, preference, isGenerating, preferenceDisabled, onUpdatePreference, onGenerate, notice
 }: {
-  summary: V2WeeklySummary | null;
-  members: V2Member[];
+  records: readonly { createdAt: string }[];
+  summary: WeeklySummary | V2WeeklySummary | null;
+  members?: V2Member[];
   preference: V2SummaryPreference | null;
   isGenerating: boolean;
   preferenceDisabled: boolean;
   onUpdatePreference: (options: { cadence?: V2SummaryCadence; paused?: boolean }) => void;
+  onGenerate: () => void;
+  notice: string;
 }) {
-  const memberName = (memberId: string) => members.find((member) => member.id === memberId)?.displayName ?? "成员";
+  const memberName = (id: string) => members?.find(member => member.id === id)?.displayName ?? "成员";
+  const hasActivity = summary && (summary.records.length || summary.memories.length || summary.changedProposals.length);
 
   return (
-    <div className="home-v2-summary" aria-label="本周回看">
-      <SummaryPreferenceControls
-        preference={preference}
-        disabled={isGenerating || preferenceDisabled}
-        onUpdate={onUpdatePreference}
-      />
-      {summary ? (
+    <section className="summary-card" aria-label="本周值得回看">
+      <div className="summary-title-row">
+        <h2 className="section-title">本周回顾</h2>
+        <button className="ghost-button" type="button" onClick={onGenerate} disabled={isGenerating}>
+          {isGenerating ? "生成中…" : "生成本周摘要"}
+        </button>
+      </div>
+      <RecordWeekChart records={records} />
+      {notice && <p className="summary-notice" role="status">{notice}</p>}
+      {members && (
+        <SummaryPreferenceControls preference={preference} disabled={isGenerating || preferenceDisabled}
+          onUpdate={onUpdatePreference} />
+      )}
+      {!summary ? (
+        <p className="summary-empty">{isGenerating ? "正在整理近七天的动态…" : "生成摘要后，可回看近七天的共同动态。"}</p>
+      ) : (
         <div className="summary-editorial-sections">
-          <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
-            {summary.records.map((record) => (
-              <li key={record.id}>
-                <strong>{memberName(record.authorId)}</strong>：{trimText(describeSharedRecord(record), 56)}
-              </li>
-            ))}
+          {hasActivity ? (
+            <>
+              <div className="summary-time">
+                <strong>近七天</strong>
+                <time dateTime={summary.generatedAt}>
+                  {new Date(summary.generatedAt).toLocaleString("zh-CN", {
+                    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+                  })} 整理
+                </time>
+              </div>
+              <SummaryBlock title="新增共享记录">
+                {summary.records.map(record => (
+                  <li key={record.id}>
+                    <strong>{"authorId" in record ? memberName(record.authorId) : actorLabels[record.author]}</strong>
+                    ：{trimText(describeSharedRecord(record), 72)}
+                  </li>
+                ))}
+              </SummaryBlock>
+              <SummaryBlock title={members ? "新确认的共享卡片" : "新确认的记忆卡片"}>
+                {summary.memories.map(memory => (
+                  <li key={memory.id}>
+                    {memory.title}
+                    {memory.sheetId && <span>归入 {sheetLabels[memory.sheetId as SheetId]}</span>}
+                  </li>
+                ))}
+              </SummaryBlock>
+              <SummaryBlock title="提案状态变化">
+                {summary.changedProposals.map(proposal => (
+                  <li key={proposal.id}>
+                    {proposalLabels[proposal.kind]}「{proposal.title}」{statusLabels[proposal.status]}
+                    {proposal.statusChangedBy && (
+                      <span>最近由 {"spaceId" in proposal ? memberName(proposal.statusChangedBy) : actorLabels[proposal.statusChangedBy]} 操作</span>
+                    )}
+                  </li>
+                ))}
+              </SummaryBlock>
+            </>
+          ) : <p className="summary-empty">近七天还没有新动态。</p>}
+          <SummaryBlock title="TA 提到的线索">
+            {summary.partnerSignals.map(line => <li key={line}>{line}</li>)}
           </SummaryBlock>
-
-          <SummaryBlock title="新确认的共享卡片" empty="还没有新的共享卡片。">
-            {summary.memories.map((memory) => (
-              <li key={memory.id}>
-                {memory.title}
-                {memory.sheetId ? <span>归入 {sheetLabels[memory.sheetId as SheetId]}</span> : null}
-              </li>
-            ))}
-          </SummaryBlock>
-
-          <SummaryBlock title="提案状态变化" empty="主线、支线、DLC 这周都很安静。">
-            {summary.changedProposals.map((proposal) => (
-              <li key={proposal.id}>
-                {proposalLabels[proposal.kind as ProposalKind]}「{proposal.title}」{statusLabels[proposal.status]}
-                {proposal.statusChangedBy ? <span>最近由 {memberName(proposal.statusChangedBy)} 操作</span> : null}
-              </li>
-            ))}
-          </SummaryBlock>
-
-          <SummaryBlock title="可以继续聊的小话题" empty="没有新的小话题也没关系。">
-            {summary.followUpTopics.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </SummaryBlock>
-
-          {summary.partnerSignals.length ? (
-            <SummaryBlock title="TA 最近提到的线索" empty="还没有捕捉到相关线索。">
-              {summary.partnerSignals.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
+          {hasActivity ? (
+            <SummaryBlock title="可以继续聊的小话题">
+              {summary.followUpTopics.map(line => <li key={line}>{line}</li>)}
             </SummaryBlock>
           ) : null}
-
-          <p className="summary-time">
-            最近整理：{new Date(summary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
-          </p>
         </div>
-      ) : (
-        <p className="home-v2-summary-empty">
-          {isGenerating ? "正在轻轻整理本周动态…" : "点右上角即可汇总这周的新记录与小话题。"}
-        </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -153,12 +167,12 @@ export function HomeV2ReminderPanel({
     <section className="reminder-card home-v2-reminders" aria-label="安静提醒">
       <div className="reminder-card-head">
         <div>
-          <h2>安静提醒</h2>
+          <h2 className="section-title">安静提醒</h2>
           <p>仅自己可见，不推送给 TA。</p>
         </div>
         <button
           type="button"
-          className="secondary-button compact-action-btn"
+          className="secondary-button"
           disabled={disabled}
           onClick={() => {
             setSaveError(null);
@@ -193,7 +207,7 @@ export function HomeV2ReminderPanel({
                   {reminder.note ? <p>{reminder.note}</p> : null}
                 </div>
                 <button
-                  className="ghost-button compact-action-btn reminder-dismiss-btn"
+                  className="ghost-button reminder-dismiss-btn"
                   type="button"
                   onClick={() => onDismissReminder(reminder.id)}
                   disabled={disabled}
@@ -205,7 +219,7 @@ export function HomeV2ReminderPanel({
             );
           })
         ) : (
-          <p className="reminder-empty-line">还没有留给自己的小提醒，需要时点右上角记一句。</p>
+          <p className="reminder-empty-line">还没有待办提醒。</p>
         )}
       </div>
 
@@ -380,7 +394,7 @@ function SummaryPreferenceControls({
   );
 }
 
-export function RecordWeekChart({ records }: { records: readonly { createdAt: string }[] }) {
+function RecordWeekChart({ records }: { records: readonly { createdAt: string }[] }) {
   const counts = new Map<string, number>();
   for (const { createdAt } of records) {
     const date = new Date(createdAt);
@@ -388,15 +402,22 @@ export function RecordWeekChart({ records }: { records: readonly { createdAt: st
     const day = localDateKey(date);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
+  const week = calendarWeek(new Date());
+  const bars = week.map(({ key, date, isToday, isFuture }) => {
+    const count = isFuture ? undefined : counts.get(key) ?? 0;
+    return {
+      key, label: weekday.format(date), current: isToday, count,
+      description: `${monthDay.format(date)}${isToday ? "，今天" : ""}，${isFuture ? "未到" : `${count} 条共享记录`}`
+    };
+  });
+  const total = bars.reduce((sum, bar) => sum + (bar.count ?? 0), 0);
   return (
     <section className="record-week-chart" aria-label="本周共享记录">
-      <TimeBars bars={calendarWeek(new Date()).map(({ key, date, isToday, isFuture }) => {
-        const count = counts.get(key) ?? 0;
-        return {
-          key, label: weekday.format(date), current: isToday, count: isFuture ? undefined : count,
-          description: `${monthDay.format(date)}${isToday ? "，今天" : ""}，${isFuture ? "未到" : `${count} 条共享记录`}`
-        };
-      })} />
+      <div className="week-caption">
+        <span>{monthDay.format(week[0].date)} – {monthDay.format(week[6].date)}</span>
+        <strong>本周共 {total} 条</strong>
+      </div>
+      <TimeBars bars={bars} />
     </section>
   );
 }

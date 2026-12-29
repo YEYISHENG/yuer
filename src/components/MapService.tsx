@@ -1,7 +1,7 @@
 import type { AmapStatus } from "../../shared/placeSearch";
 import { requestAmap } from "../services/amapClient";
 import { AmapSettings } from "./AmapSettings";
-import { Check, ChevronRight, Compass, KeyRound, Layers } from "lucide-react";
+import { Check, ChevronRight, KeyRound } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { resolveFootprintMapProvider } from "../services/baiduMapSdk";
 import { AppModal } from "./AppModal";
@@ -188,9 +188,8 @@ export function MapStyleModal({ onClose }: { onClose: () => void }) {
 }
 
 export function MapSettings() {
-  const { storage, personal, provider, mapStyleConfig, user, amap, setAmap } = useMapService();
+  const { storage, personal, provider, user, amap, setAmap } = useMapService();
   const [keyOpen, setKeyOpen] = useState(false);
-  const [styleOpen, setStyleOpen] = useState(false);
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
 
@@ -205,8 +204,7 @@ export function MapSettings() {
   }
 
   return (
-    <section className="v2-space-panel settings-data-tools" aria-label="地图服务">
-      <div className="section-heading"><Compass size={17} /><h2>地图服务</h2></div>
+    <div className="settings-detail">
       <p>
         {personal
           ? "百度地图 · 已使用本机密钥"
@@ -215,13 +213,6 @@ export function MapSettings() {
             : "当前使用 OpenStreetMap / ArcGIS 免密钥底图，支持直接点击与搜索选点。"}
       </p>
       {user && <AmapSettings user={user} status={amap} onChange={setAmap} />}
-      <button type="button" className="settings-entry-row" onClick={() => setStyleOpen(true)}>
-        <span className="settings-entry-copy">
-          <strong><Layers size={15} />地图风格</strong>
-          <small>当前：{mapStyleConfig.label} · 点击切换底图配色</small>
-        </span>
-        <ChevronRight size={17} aria-hidden="true" />
-      </button>
       <button
         type="button"
         className="settings-entry-row"
@@ -234,7 +225,6 @@ export function MapSettings() {
         <ChevronRight size={17} aria-hidden="true" />
       </button>
 
-      {styleOpen ? <MapStyleModal onClose={() => setStyleOpen(false)} /> : null}
 
       {keyOpen ? (
         <AppModal
@@ -276,6 +266,6 @@ export function MapSettings() {
           )}
         </AppModal>
       ) : null}
-    </section>
+    </div>
   );
 }

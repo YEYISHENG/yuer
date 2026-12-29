@@ -1,7 +1,9 @@
+import { uiThemeIds } from "../src/components/ThemeService";
 import { baiduMarkers, installBaiduFixture } from "./helpers/baiduMapFixture";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { strFromU8, strToU8, zipSync, unzipSync } from "fflate";
+import { downloadPersonalBackup, joinTwoPersonSpace, openSettingsDialog, refreshTwoPersonSpace } from "./helpers/settings";
 import {
   acceptTodayInspirationAsProposal,
   dismissTodayInspiration,
@@ -54,32 +56,6 @@ async function createMainProposal(
   await expect(dialog).toHaveCount(0);
 }
 
-async function joinTwoPersonSpace(owner: Page, browser: Browser, name: string) {
-  await owner.goto("/");
-  await openAppTab(owner, "设置");
-  await owner.getByLabel("我的称呼").fill("阿叶");
-  await owner.getByLabel("空间名称").fill(name);
-  await owner.getByRole("button", { name: "创建双人空间" }).click();
-  await owner.getByRole("button", { name: "生成邀请" }).click();
-  const invitation = owner.getByLabel("邀请码展示").locator("strong");
-  await expect(invitation).not.toBeEmpty();
-
-  const partnerContext = await browser.newContext({
-    ...test.info().project.use,
-    storageState: { cookies: [], origins: [] }
-  });
-  const partner = await partnerContext.newPage();
-  await partner.goto("/");
-  await openAppTab(partner, "设置");
-  await partner.getByLabel("我的称呼").fill("小林");
-  await partner.getByLabel("邀请码输入").fill(await invitation.innerText());
-  await partner.getByRole("button", { name: "用邀请码加入" }).click();
-  await expect(partner.getByLabel("双人空间")).toContainText(name);
-  await owner.getByRole("button", { name: "刷新空间" }).click();
-  await expect(owner.getByLabel("双人空间")).toContainText("2/2 位成员已在场");
-  return partner;
-}
-
 test("伴侣各自加入、恢复和导出自己的数据", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "双人试用空间");
   await expect(page.getByLabel("原型验证台")).toHaveCount(0);
@@ -93,16 +69,20 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   await openAppTab(partner, "记忆");
   await expect(partner.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
   await openAppTab(partner, "设置");
-  const recoveryCode = await partner.getByLabel("当前恢复码").inputValue();
+  const account = await openSettingsDialog(partner, "账号与设备");
+  await account.getByRole("button", { name: "查看恢复码" }).click();
+  const recoveryCode = await account.getByLabel("当前恢复码").inputValue();
   partner.once("dialog", (dialog) => dialog.accept());
-  await partner.getByRole("button", { name: "退出本设备" }).click();
-  await partner.getByLabel("恢复码输入").fill(recoveryCode);
-  await partner.getByRole("button", { name: "恢复本设备会话" }).click();
+  await account.getByRole("button", { name: "退出本设备" }).click();
+  await expect(account).toHaveCount(0);
+  await openSettingsDialog(partner, "账号与设备");
+  await account.getByLabel("恢复码输入").fill(recoveryCode);
+  await account.getByRole("button", { name: "恢复本设备会话" }).click();
+  await expect(account).toHaveCount(0);
   await expect(partner.getByLabel("双人空间")).toContainText("双人试用空间");
 
-  const download = partner.waitForEvent("download");
-  await partner.getByRole("button", { name: "导出我的数据" }).click();
-  const filename = await (await download).path();
+  const download = await downloadPersonalBackup(partner, "JSON");
+  const filename = await download.path();
   if (!filename) throw new Error("个人数据下载未生成文件。");
   const exported = JSON.parse(await readFile(filename, "utf8"));
   expect(exported.scope).toBe("memberVisible");
@@ -339,9 +319,8 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await expect(ownerWishlist).toContainText("梧桐咖啡");
   await expect(ownerWishlist).toContainText("已到访");
   await openAppTab(page, "设置");
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "导出含照片的个人备份" }).click();
-  const zipPath = await (await download).path();
+  const download = await downloadPersonalBackup(page, "ZIP");
+  const zipPath = await download.path();
   const files = unzipSync(await readFile(zipPath!));
   const manifest = JSON.parse(strFromU8(files["data.json"]));
   expect(manifest.kind).toBe("weixin-member-export");
@@ -378,7 +357,8 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   await expect(form).toHaveCount(0);
   await place.getByRole("button", { name: "关闭弹窗" }).click();
   await openAppTab(page, "设置");
-  const tools = page.getByLabel("本机数据", { exact: true });
+  const backup = await openSettingsDialog(page, "备份与恢复");
+  const tools = backup.getByRole("region", { name: "本机数据", exact: true });
   const download = page.waitForEvent("download");
   await tools.getByRole("button", { name: "导出本机备份" }).click({ timeout: 2500 });
   const file = await (await download).path();
@@ -408,11 +388,10 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   await expect(detail).toContainText("备份测试的照片");
   await expect(detail.getByRole("img", { name: /到访照片/ })).toBeVisible();
   await openAppTab(page, "设置");
-  await expect(page.getByLabel("地图服务")).toBeVisible();
-  await page.getByLabel("使用小贴士").getByRole("button", { name: /使用小贴士/ }).click();
-  const tipsDialog = page.getByRole("dialog", { name: "使用小贴士弹窗" });
-  await expect(tipsDialog).toContainText("App 更新后记录还在吗？");
-  await expect(tipsDialog).toContainText("同一个浏览器");
+  await expect(page.getByRole("button", { name: /^地图服务/ })).toBeVisible();
+  const tipsDialog = await openSettingsDialog(page, "使用帮助");
+  await tipsDialog.getByText("App 更新后记录还在吗？", { exact: true }).click();
+  await expect(tipsDialog.getByText(/使用同一个浏览器和网站地址/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(tipsDialog).toHaveCount(0);
 });
@@ -1559,16 +1538,19 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
 test("空间改名与个人导入支持本机照片、重复预览和双方隔离", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "初名");
   try {
-    const panel = page.getByLabel("双人空间");
-    await panel.getByLabel("修改空间名称").click({ timeout: 3000 });
-    await panel.getByLabel("新空间名称").fill("春日");
-    await panel.getByRole("button", { name: "保存", exact: true }).click();
+    const panel = page.getByRole("region", { name: "双人空间" });
+    const manage = await openSettingsDialog(page, "管理空间");
+    await manage.getByRole("button", { name: "修改空间名称" }).click();
+    await manage.getByLabel("新空间名称").fill("春日");
+    await manage.getByRole("button", { name: "保存", exact: true }).click();
     await expect(panel).toContainText("春日");
-    await panel.getByLabel("修改我的称呼").click();
-    await panel.getByLabel("新称呼").fill("小树");
-    await panel.getByRole("button", { name: "保存", exact: true }).click();
+    await manage.getByRole("button", { name: "修改我的称呼" }).click();
+    await manage.getByLabel("新称呼").fill("小树");
+    await manage.getByRole("button", { name: "保存", exact: true }).click();
     await expect(panel).toContainText("小树");
-    await partner.getByRole("button", { name: "刷新空间" }).click();
+    await manage.getByRole("button", { name: "关闭管理空间" }).click();
+    await expect(manage).toHaveCount(0);
+    await refreshTwoPersonSpace(partner);
     await expect(partner.getByLabel("双人空间")).toContainText("春日");
     const photo = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -1585,7 +1567,8 @@ test("空间改名与个人导入支持本机照片、重复预览和双方隔�
       "data.json": strToU8(JSON.stringify({ kind: "weixin-local-backup", version: 1, data: content, comments: [], images: { [photo]: "image/png" } })),
       ["media/" + photo]: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p6kAAAAASUVORK5CYII=", "base64")
     })) };
-    const tools = page.getByLabel("个人数据", { exact: true });
+    const backupDialog = await openSettingsDialog(page, "备份与恢复");
+    const tools = backupDialog.getByRole("region", { name: "个人数据", exact: true });
     const previewRequest = page.waitForRequest(r => r.url().endsWith("/import"));
     await tools.locator('input[type="file"]').setInputFiles(backup);
     expect((await previewRequest).postData()).not.toContain("不应发送的内容");
@@ -1611,12 +1594,10 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
     await openAppTab(page, "记忆");
     await createShortMemory(page, "密封书签", "只给自己", "私密");
     const cards = page.getByLabel("记忆卡片列表", { exact: true });
-    for (const name of ["导出我的数据", "导出含照片的个人备份"]) {
+    for (const format of ["JSON", "ZIP"] as const) {
       await expect(cards).toContainText("密封书签");
       await openAppTab(page, "设置");
-      const pending = page.waitForEvent("download");
-      await page.getByRole("button", { name, exact: true }).click();
-      const download = await pending;
+      const download = await downloadPersonalBackup(page, format);
       await openAppTab(page, "记忆");
       await memoryScope(page, "私密").click();
       await cards.getByRole("button", { name: /密封书签/ }).click();
@@ -1624,12 +1605,15 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await page.getByRole("button", { name: "删除私密" }).click();
       await expect(cards).not.toContainText("密封书签");
       await openAppTab(page, "设置");
-      const tools = page.getByLabel("个人数据", { exact: true });
+      const backup = await openSettingsDialog(page, "备份与恢复");
+      const tools = backup.getByRole("region", { name: "个人数据", exact: true });
       await tools.locator('input[type="file"]').setInputFiles({
         name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: await readFile(await download.path())
       });
       await tools.getByRole("button", { name: "确认合并" }).click({ timeout: 4000 });
       await expect(tools).toContainText("已合并");
+      await backup.getByRole("button", { name: "关闭备份与恢复" }).click();
+      await expect(backup).toHaveCount(0);
       await openAppTab(page, "记忆");
       await memoryScope(page, "私密").click();
       await expect(cards).toContainText("密封书签");
@@ -1669,19 +1653,27 @@ test("两端各选自己的猫咪，足迹自动同步，刷新保留", async ({
 test("地图服务使用本机百度浏览器密钥，能清除并恢复默认底图", async ({ page }) => {
   await page.goto("/");
   await openAppTab(page, "设置");
-  const panel = page.getByLabel("地图服务", { exact: true });
-  await panel.getByRole("button", { name: /使用自己的百度地图 Key/ }).click({ timeout: 3000 });
+  const panel = await openSettingsDialog(page, "地图服务");
+  const configure = panel.getByRole("button", { name: /使用自己的百度地图 Key/ });
+  await configure.click();
   const dialog = page.getByRole("dialog", { name: "配置百度地图 Key" });
   await dialog.getByLabel("百度地图浏览器 AK").fill("fixture-personal-map");
-  await dialog.getByRole("button", { name: "保存并刷新" }).click();
-  await page.waitForLoadState("domcontentloaded");
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    dialog.getByRole("button", { name: "保存并刷新" }).click()
+  ]);
   await openAppTab(page, "设置");
+  await openSettingsDialog(page, "地图服务");
   await expect(panel).toContainText("已使用本机密钥");
-  await panel.getByRole("button", { name: /使用自己的百度地图 Key/ }).click();
-  await page.getByRole("dialog", { name: "配置百度地图 Key" }).getByRole("button", { name: "清除并刷新" }).click();
-  await page.waitForLoadState("domcontentloaded");
+  await configure.click();
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    dialog.getByRole("button", { name: "清除并刷新" }).click()
+  ]);
   await openAppTab(page, "设置");
+  await openSettingsDialog(page, "地图服务");
   await expect(panel).not.toContainText("已使用本机密钥");
+  await expect(panel).toContainText("当前使用 OpenStreetMap / ArcGIS 免密钥底图");
 });
 
 test("云端空间可从记忆进入问答和周回顾，问答不发送私密卡片", async ({ page, browser }) => {
@@ -1767,8 +1759,8 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   await page.getByRole("tab", { name: "想去清单" }).click();
   await expect(page.getByText("梧桐树下小馆")).toBeVisible();
   await openAppTab(page, "设置");
-  await page.getByLabel("外观与主题").getByRole("button", { name: /界面配色风格/ }).click();
-  await page.getByRole("dialog", { name: "选择界面主题" }).getByRole("option", { name: /鼠尾草茶/ }).click();
+  const theme = await openSettingsDialog(page, "界面主题");
+  await theme.getByRole("option", { name: /鼠尾草茶/ }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
   await page.reload();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
@@ -1857,7 +1849,7 @@ test("拒绝定位时提示开启权限，不查询其他城市", async ({ page 
   await expect(page.getByRole("button",{name:"不限城市"})).toHaveCount(0);
 });
 
-test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并保持可读", async ({ page, browser }) => {
+test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并保持可读", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "主题验收");
   try {
     const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
@@ -1872,7 +1864,7 @@ test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并�
     await openAppTab(page, "想法");
     await createMainProposal(page, "周末读书", "去书店", "支线");
 
-    for (const theme of ["night", "warm", "sage", "sakura"]) {
+    for (const theme of uiThemeIds) {
       await page.evaluate(value => localStorage.setItem("yuer:ui-theme", value), theme);
       await page.reload();
       for (const [tab, selector] of [
@@ -1930,20 +1922,22 @@ test("四套主题的共享记忆、提案和摘要偏好遵循主题配色并�
   } finally { await partner.context().close(); }
 });
 
-test("瓷白设计统一导航和主题预览，保留四款已保存配色", async ({ page }) => {
+test("瓷白设计统一导航和主题预览，保留全部已保存配色", async ({ page }) => {
   await page.goto("/");
   await openAppTab(page, "设置");
   const nav = page.getByRole("navigation", { name: "空间视图" });
   await expect(nav.getByRole("button", { name: "设置" })).toHaveAttribute("aria-current", "page");
   await expect(nav).toHaveCSS("border-top-left-radius", "999px");
-  await page.getByRole("button", { name: /界面配色风格/ }).click();
-  const themes = page.getByRole("listbox", { name: "界面配色列表" });
-  await expect(themes.getByRole("option")).toHaveCount(4);
+  const themeDialog = await openSettingsDialog(page, "界面主题");
+  const themes = themeDialog.getByRole("listbox", { name: "界面配色列表" });
+  await expect(themes.getByRole("option")).toHaveCount(uiThemeIds.length);
   const sage = themes.getByRole("option", { name: /鼠尾草茶/ });
-  const swatch = await sage.locator(".style-swatch span").first().evaluate(el => getComputedStyle(el).backgroundColor);
+  const swatch = sage.locator("[data-theme-swatch]");
+  await expect(swatch).toBeVisible();
+  const previewBackground = await swatch.evaluate(element => getComputedStyle(element).backgroundColor);
   await sage.click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("sage");
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(swatch);
+  await expect(page.locator("body")).toHaveCSS("background-color", previewBackground);
 });
 
 test("记录首页专注本周整理总结，完整共享记录在想法页分批查看", async ({ page }) => {

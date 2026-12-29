@@ -115,7 +115,7 @@
   flex: 0 0 auto;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .main-v2-weekly-job {
@@ -188,7 +188,7 @@
   background: var(--neutral-fill);
   color: var(--ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .suggestion-card {
@@ -211,7 +211,7 @@
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .suggestion-card textarea {
@@ -236,7 +236,7 @@
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .empty-suggestion {
@@ -295,7 +295,7 @@
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -343,7 +343,7 @@
   background: var(--neutral-fill);
   color: var(--ink);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
   line-height: 1.35;
 }
 
@@ -358,7 +358,7 @@
   background: var(--surface);
   color: var(--ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .memory-list-item span,
@@ -369,7 +369,7 @@
 
 .memory-list-item span {
   font-size: var(--font-label);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   line-height: 1.35;
 }
 
@@ -437,7 +437,7 @@
   background: var(--neutral-fill);
   color: var(--accent-ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   text-decoration: none;
 }
 
@@ -462,7 +462,7 @@
   margin-top: 10px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .sheet-category-picker {
@@ -477,7 +477,7 @@
   padding: 0;
   color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .sheet-category-options {
@@ -523,7 +523,7 @@
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-weight: 750;
+  font-weight: var(--weight-strong);
 }
 
 .sheet-category-options input:checked + span svg {
@@ -653,7 +653,7 @@ select {
 .ai-route-label {
   color: var(--ink);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: var(--weight-strong);
 }
 
 .ai-route-model {
@@ -667,7 +667,7 @@ select {
   margin-block-start: 3px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

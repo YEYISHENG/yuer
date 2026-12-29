@@ -12,7 +12,7 @@
 .footprint-review-total strong,
 .footprint-review-totals dd {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: var(--font-display-weight);
 }
 
 .footprint-review h2 {
@@ -67,7 +67,7 @@
   padding-top: 8px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .footprint-review-totals {
@@ -111,7 +111,7 @@
 .footprint-review-place strong {
   margin-inline-end: auto;
   overflow-wrap: anywhere;
-  font-weight: 550;
+  font-weight: var(--weight-medium);
 }
 
 .footprint-review-place :is(time, span) {
@@ -155,7 +155,7 @@
   background: var(--surface);
   color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 

@@ -42,7 +42,7 @@ button,
 input,
 textarea {
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--font-control);
   padding: var(--space-3);
 }
 
@@ -51,13 +51,14 @@ button {
 }
 
 .app-shell {
+  --frame-inset: var(--space-6);
   display: flex;
   justify-content: center;
   min-height: 100vh;
   min-height: 100dvh;
   height: 100vh;
   height: 100dvh;
-  padding: 28px;
+  padding: var(--frame-inset);
   overflow: hidden;
   background: var(--canvas);
 }
@@ -65,8 +66,8 @@ button {
 .phone-frame {
   width: 100%;
   max-width: 520px;
-  height: calc(100vh - 56px);
-  height: calc(100dvh - 56px);
+  height: calc(100vh - 2 * var(--frame-inset));
+  height: calc(100dvh - 2 * var(--frame-inset));
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -86,11 +87,13 @@ button {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  margin: 2px -6px 0;
-  padding: 0 6px calc(88px + env(safe-area-inset-bottom));
+  --scroll-bleed: var(--space-2);
+  --dock-clearance: calc(2 * var(--control-height) + env(safe-area-inset-bottom));
+  margin: 2px calc(-1 * var(--scroll-bleed)) 0;
+  padding: 0 var(--scroll-bleed) var(--dock-clearance);
   overflow-x: hidden;
   overflow-y: auto;
-  scroll-padding: var(--space-3) 6px calc(96px + env(safe-area-inset-bottom));
+  scroll-padding: var(--space-3) var(--scroll-bleed) calc(var(--dock-clearance) + var(--space-2));
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
@@ -103,8 +106,8 @@ button {
 .card-kicker {
   margin: 0 0 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-caption);
+  font-weight: var(--weight-strong);
 }
 
 h1,
@@ -147,15 +150,15 @@ h1 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 44px;
+  gap: var(--space-1);
+  min-height: var(--control-height);
   padding: var(--space-1);
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 550;
+  font-weight: var(--weight-medium);
 }
 
 .view-tabs button:focus-visible {
@@ -169,34 +172,34 @@ h1 {
   z-index: 120;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: var(--space-4);
   background: rgb(var(--backdrop-rgb) / 0.34);
   backdrop-filter: blur(8px);
-  animation: modal-backdrop-in 160ms ease-out both;
+  animation: modal-backdrop-in var(--motion-modal-in) ease-out both;
 }
 
 .app-modal-backdrop.closing {
-  animation: modal-backdrop-out 160ms ease-in both;
+  animation: modal-backdrop-out var(--motion-modal-out) ease-in both;
 }
 
 .app-modal {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   width: min(100%, 440px);
   max-height: min(86dvh, 720px);
   overflow: hidden;
-  padding: 18px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   background: var(--surface);
   box-shadow: var(--shadow-dialog);
-  animation: modal-panel-in 200ms cubic-bezier(0.2, 0.9, 0.24, 1.12) both;
+  animation: modal-panel-in var(--motion-modal-in) cubic-bezier(0.2, 0.9, 0.24, 1.12) both;
 }
 
 .modal-scroll {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -212,17 +215,17 @@ h1 {
 }
 .modal-scroll :is(.modal-footer, .footprint-dialog-footer) {
   background: var(--surface);
-  padding-block: 9px 2px;
+  padding-block: var(--space-2) var(--space-1);
 }
 .app-modal-backdrop.closing .app-modal {
-  animation: modal-panel-out 160ms ease-in both;
+  animation: modal-panel-out var(--motion-modal-out) ease-in both;
 }
 
 .modal-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-3);
   margin-bottom: 2px;
 }
 
@@ -232,7 +235,7 @@ h1 {
 
 .modal-heading h2 {
   margin: 2px 0 0;
-  font-size: 1.375rem;
+  font-size: var(--font-section-title);
   line-height: 1.35;
   overflow-wrap: anywhere;
   font-family: var(--font-display);
@@ -244,15 +247,15 @@ h1 {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 6px;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
 .page-heading {
   margin: 0;
-  padding: 12px 0 6px;
+  padding: var(--space-3) 0 var(--space-1);
   font: var(--font-display-weight) var(--font-page-title)/1.3 var(--font-display);
 }
 
@@ -263,4 +266,73 @@ h1 {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: var(--radius-control);
+}
+
+@keyframes modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modal-panel-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+.modal-heading .icon-button {
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border-radius: var(--radius-control);
+}
+
+.section-title {
+  margin: 0;
+  font: var(--font-display-weight) var(--font-section-title)/1.4 var(--font-display);
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.action-row > button,
+.modal-footer > button {
+  min-height: var(--control-height);
 }

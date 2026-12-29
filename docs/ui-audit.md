@@ -1,0 +1,36 @@
+# 五页界面审计与实施提案
+
+设计规则见 [DESIGN.md](../DESIGN.md)。本次基线取自设置页工作树的本机初始体验，包含示例内容。此处保留改造前的测量基线，实施状态见[开发进度](../PROGRESS.md)。
+
+## 六套规范如何取舍
+
+| 官方参考 | 与尔采用的判断 |
+| --- | --- |
+| [Apple HIG 排版](https://developer.apple.com/design/human-interface-guidelines/typography) | 通过有限的文字样式表达层级。中文短标题保留衬线，长记录优先保障阅读和字号放大。 |
+| [Atlassian 间距](https://atlassian.design/foundations/spacing/) | 把反复出现的间距交给共享变量，先按用途归类，再迁移数值相近的声明。 |
+| [Ant Design 栅格](https://ant.design/components/grid/) | 采用随可用宽度调整列距和换行的方式。手机保持单列，表单操作区空间不足时纵向排列。 |
+| [IBM Carbon 2x Grid](https://www.carbondesignsystem.com/building-blocks/foundations/2x-grid/overview) | 在周回顾、月度统计中共享列和边界，图表内部按日期数量分列。 |
+| [Material 3 列表](https://m3.material.io/components/lists/guidelines) | 让标签、辅助信息和尾部操作有固定位置，长值换行，整行可点击。优先用于设置。 |
+| [Fluent 2 布局](https://fluent2.microsoft.design/layout) | 用距离表达亲疏关系，为图标视觉居中保留小幅修正。 |
+
+## 实测基线
+
+移动尺寸 Chromium，视口宽 320、393、520，高 852 CSS 像素。每个宽度分别加载四套主题，通过底栏进入五页，开启减少动效。60 组主滚动容器的 scrollWidth 均未超过 clientWidth。该检查无法排除子元素裁切。外部资源被隔离，本机 API 未运行，地图呈现备用底图。双人数据、真实地图、系统字体放大和真机触控需在后续页面验收中覆盖。
+
+以下高度来自 393 宽的暖米陶土页面，测量对象为按钮自身。命中区需另测。各页标题左边线在 320 和 393 宽时均为 12px，在 520 宽时均为 16px。建议沿用此响应式边距，避免把窄屏内容再压缩到固定 20px 边距内。
+
+| 顺序与入口 | 观察 | 改造与验收 |
+| --- | --- | --- |
+| 1 [设置](../src/features/settings/SettingsView.tsx) | 分组标题 21px，贴近上一组分隔线。创建与加入两个按钮紧邻。新分组、尾部值和操作组类名缺少配套[样式](../src/components/settings.css)。 | 先统一分组、行尾值、箭头和按钮间距。检查未加入、等待加入、两人到齐三态及长空间名。 |
+| 2 [记录](../src/features/records/WeeklyReview.tsx) | 320、393 宽时标题为 26px，其余四页为 28px。记录使用普通 h1，命中[窄屏规则](../src/styles.css)，想法、记忆、设置使用共享标题类，足迹有[独立标题样式](../src/components/footprint/footprintMap.css)。空周仍列出五组提示。 | 统一页头，窄屏操作换行。空周合并重复提示，保留生成摘要和写记录入口。五组内容与周界见[记录页专项](../tests/weekly-review.spec.ts)，提醒弹窗见[跨页回归](../tests/prototype.spec.ts)。 |
+| 3 [想法](../src/features/ideas/ProposalCards.tsx) | 折叠标题按钮高 29px，新建想法高 32px。示例区有外框、虚线及独立小卡。 | 分开折叠与新增命中区，减少示例嵌套边框。验证点击行尾只新增，点击标题只切换折叠。 |
+| 4 [记忆](../src/features/memories/MemoryJournal.tsx) | 初始页私密与共享各有空提示，下方又出现搜索无结果提示。整理与新建按钮均高 36px。 | 区分初次使用和筛选无结果。保留可见范围及计数，验证长书名、清除筛选、私密与共享切换。 |
+| 5 [足迹](../src/features/footprints/FootprintView.tsx) | 搜索按钮高 38px，定位、地图风格、全屏按钮高 40px。地图和统计图同时需要紧凑布局。 | 扩大独立点击区域，检查相邻按钮与地图拖动的边界。验证全屏返回、长地点名、空月、跨月对齐和底栏遮挡。 |
+
+## 共享层先行
+
+用 PostCSS 遍历 src 下全部 CSS 声明，按属性统计值含 px 或 rem 且未引用 var() 的声明。字号 300/372，gap 311/350，padding 223/286，圆角 166/283。分母为该属性声明总数。统计包含几何尺寸与媒体查询，用来确定审查范围，不能直接当作违规总数。
+
+1. 先补页头、设置行及点击区域回归用例，复用现有主题、基础样式和导航。用字号角色替换同用途的局部值。间距优先复用现有四档，组间距候选 24px，大区块候选 32px，出现明确用途再引入 20px 和 40px。
+2. 将重复的按压、切页和弹窗时长按行为归类，统一退出动画与卸载时机。保留减少动效路径。静态检查优先覆盖新改动的字号与间距，图表和地图按属性核对几何用途。
+3. 按表中顺序逐页交付。每页先测当前差距，再实现，使用同一数据做截图对照和交互回归。每页确认后进入下一页。发布前按[协作指南](../AGENTS.md)完成完整回归。

@@ -49,7 +49,6 @@ import {
   dismissV2Reminder,
   dismissV2SharedCardNotice,
   dismissV3TodayInspiration,
-  exportMyV2Data,
   generateLocalTodayInspirations,
   generateV3FootprintAreaInspiration,
   generateV3TodayInspirations,
@@ -75,7 +74,6 @@ import {
   shareV3PrivateFootprintArea,
   type V2Draft,
   type V2GameProposal,
-  type V2Invitation,
   type V2MediaAsset,
   type V2Member,
   type V2MemoryCard,
@@ -136,7 +134,8 @@ import {
   type V2ProposalTerminalStatus,
   type V3FootprintVisitDestination,
 } from "../shared/partnerSpaceContracts";
-import { PartnerSpaceSettings, type PartnerSpaceStatus } from "./components/PartnerSpaceSettings";
+import type { PartnerSpaceStatus } from "./components/PartnerSpaceSettings";
+import { SettingsView } from "./features/settings/SettingsView";
 import { generateWeeklySummary } from "./services/weeklySummary";
 import { useSpaceComposer } from "./services/useSpaceComposer";
 import { useOnboardingExamples } from "./services/useOnboardingExamples";
@@ -168,7 +167,6 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
-  Download,
   MapPin,
   PenLine,
   Plus,
@@ -178,13 +176,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { SheetCategoryPicker, sheetLabels } from "./components/SheetCategoryPicker";
+import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalCard, ProposalEmptyCard, V2MainProposalCard } from "./features/ideas/ProposalCards";
 import { OnboardingExample } from "./components/OnboardingExample";
 import { AppModal } from "./components/AppModal";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext } from "./services/mediaAssetUrl";
-import { HomeV2ReminderPanel, HomeV2WeeklySummary, RecordWeekChart, SummaryBlock } from "./features/records/WeeklyReview";
+import { HomeV2ReminderPanel, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { MemorySection } from "./features/memories/MemorySection";
@@ -193,11 +191,8 @@ import { SheetBoard } from "./features/memories/SheetBoard";
 import { FootprintView } from "./features/footprints/FootprintView";
 
 
-const AiServices = lazy(() => import("./components/AiServices"));
 
-const PersonalImport = lazy(() => import("./components/PersonalImport"));
 
-const SettingsDataTools = lazy(() => import("./components/SettingsDataTools"));
 
 const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lat: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LAT,
@@ -449,15 +444,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [removingProposalIds, setRemovingProposalIds] = useState<Set<string>>(new Set());
   const [removingV2ProposalIds, setRemovingV2ProposalIds] = useState<Set<string>>(new Set());
   const [apiHealth, setApiHealth] = useState<ApiHealth | null>(null);
-  const [v2StoreMessage, setV2StoreMessage] = useState<string | null>(null);
-  const [isV2StoreBusy, setIsV2StoreBusy] = useState(false);
   const [v2Space, setV2Space] = useState<V2PartnerSpace | null>(null);
   const [v2CurrentMember, setV2CurrentMember] = useState<V2Member | null>(null);
-  const [v2Invitation, setV2Invitation] = useState<V2Invitation | null>(null);
-  const [v2CreatorName, setV2CreatorName] = useState("我");
-  const [v2SpaceName, setV2SpaceName] = useState("我们的存档点");
   const [v2InviteCode, setV2InviteCode] = useState("");
-  const [v2RecoveryToken, setV2RecoveryToken] = useState("");
   const [v2Status, setV2Status] = useState<PartnerSpaceStatus>("idle");
   const [v2Error, setV2Error] = useState<string | null>(null);
   const [v2Content, setV2Content] = useState<V2SpaceContent | null>(null);
@@ -465,7 +454,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const v2SessionTokenRef = useRef<string | undefined>(undefined);
   const phoneContentRef = useRef<HTMLDivElement>(null);
   const recordFeedScroll = useRef<{ view: ViewMode; top: number } | undefined>(undefined);
-  const recordWeekRef = useRef<HTMLElement>(null);
   const [visibleDiaryDays, setVisibleDiaryDays] = useState(14);
   const [v2ContentStatus, setV2ContentStatus] = useState<V2ContentStatus>("idle");
   const [v2ContentError, setV2ContentError] = useState<string | null>(null);
@@ -505,8 +493,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   useEffect(() => {
     if (emailUserId || !v2Space || !v2CurrentMember || !v2ActiveSessionToken) return;
-    writeStoredV2Session({ spaceId: v2Space.id, token: v2ActiveSessionToken, inviteCode: v2Invitation?.code ?? (v2CurrentMember.role === "owner" ? v2InviteCode || undefined : undefined) });
-  }, [v2Space, v2CurrentMember, v2ActiveSessionToken, v2Invitation?.code, v2InviteCode]);
+    writeStoredV2Session({ spaceId: v2Space.id, token: v2ActiveSessionToken, inviteCode: v2CurrentMember.role === "owner" ? v2InviteCode || undefined : undefined });
+  }, [v2Space, v2CurrentMember, v2ActiveSessionToken, v2InviteCode]);
 
   useEffect(() => {
     if (!selectedV2MemoryId) return;
@@ -725,16 +713,16 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ActiveSessionToken(token);
   }
 
-  async function handleCreateV2Space() {
-    if (!v2CreatorName.trim()) return;
+  async function handleCreateV2Space(displayName: string, spaceName: string) {
+    if (!displayName.trim()) return false;
     setV2Status("creating");
     setV2Error(null);
 
     try {
-      const { session } = await createV2Account(v2CreatorName.trim());
+      const { session } = await createV2Account(displayName.trim());
       const token = emailUserId ?? session.token;
       const response = await createPartnerSpace({
-        spaceName: v2SpaceName.trim() || undefined,
+        spaceName: spaceName.trim() || undefined,
         sessionToken: token
       });
       setV2Space(response.space);
@@ -743,11 +731,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2SessionToken(token);
       setV2Content(null);
       setV2WeeklySummary(null);
-      setV2Invitation(null);
       setV2InviteCode("");
       await refreshV2Content(response.space.id, token);
+      return true;
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "创建真实双人空间失败。");
+      return false;
     } finally {
       setV2Status("idle");
     }
@@ -760,7 +749,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       const invitation = await createInvitation(v2Space.id, v2ActiveSessionToken);
-      setV2Invitation(invitation);
       setV2InviteCode(invitation.code);
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "生成邀请失败。");
@@ -769,23 +757,25 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleAcceptV2Invitation() {
-    if (v2CurrentMember || !v2InviteCode.trim() || !v2CreatorName.trim()) return;
+  async function handleAcceptV2Invitation(displayName: string, code: string) {
+    if (v2CurrentMember || !code.trim() || !displayName.trim()) return false;
     setV2Status("accepting");
     setV2Error(null);
 
     try {
-      const { session } = await createV2Account(v2CreatorName.trim());
+      const { session } = await createV2Account(displayName.trim());
       const token = emailUserId ?? session.token;
-      const { space, member } = await acceptInvitation(v2InviteCode.trim(), token);
+      const { space, member } = await acceptInvitation(code.trim(), token);
       setV2Space(space);
       setV2CurrentMember(member);
       setV2SessionToken(token);
       setActiveActor("partner");
       setV2InviteCode("");
       await refreshV2Content(space.id, token);
+      return true;
     } catch (caught) {
       setV2Error(caught instanceof Error ? caught.message : "加入邀请失败。");
+      return false;
     } finally {
       setV2Status("idle");
     }
@@ -801,7 +791,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       const member = space?.members.find((item) => item.accountId === account.id);
       if (emailUserId && !space) {
         setViewMode("settings");
-        return;
+        return false;
       }
       if (!space || !member) throw new Error("这个会话没有加入该伴侣空间。");
 
@@ -810,15 +800,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2SessionToken(token);
       setActiveActor(member.role === "owner" ? "me" : "partner");
       if (emailUserId) setViewMode("records");
-      setV2CreatorName(member.displayName);
-      setV2SpaceName(space.name);
-      setV2Invitation(null);
       setV2InviteCode(inviteCode ?? "");
-      setV2RecoveryToken("");
       await refreshV2Content(space.id, token);
+      return true;
     } catch (caught) {
       if (emailUserId) setViewMode("settings");
       setV2Error(caught instanceof Error ? `会话恢复失败：${caught.message}` : "会话恢复失败。");
+      return false;
     } finally {
       setV2Status("idle");
     }
@@ -847,35 +835,32 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleLeaveV2LocalSession() {
     if (emailAuth) {
-      if (!window.confirm("退出当前账号？下次可用邮箱和密码登录。")) return;
+      if (!window.confirm("退出当前账号？下次可用邮箱和密码登录。")) return false;
       await sharing.stop();
       const { error } = await emailAuth.signOut({ scope: "local" });
       if (error) setV2Error("暂时无法退出，请稍后重试。");
-      return;
+      return !error;
     }
-    if (!v2Space) return;
+    if (!v2Space) return false;
     const confirmed = window.confirm(
       "退出后只会清除这台设备上的登录状态，不会删除伴侣空间、共享记录、共享卡片或双方私密内容。请确认已经保存恢复码或个人备份。继续吗？"
     );
-    if (!confirmed) return;
+    if (!confirmed) return false;
     void sharing.stop();
     clearStoredV2Session();
     setV2Space(null);
     setV2CurrentMember(null);
-    setV2Invitation(null);
     setV2SessionToken(undefined);
     setActiveActor("me");
     setV2Content(null);
     setV2ContentStatus("idle");
-    setV2StoreMessage(null);
     setV2WeeklySummary(null);
     setV2IgnoredSuggestions([]);
     setV2IgnoredSuggestionsOpen(false);
     setV2InviteCode("");
-    setV2CreatorName("我");
-    setV2SpaceName("我们的存档点");
-    setV2Error("已在这台设备上退出。空间数据仍保留在云端，可以用恢复码或个人备份找回；这不是注销账号或退出伴侣空间。");
+    setV2Error(null);
     setV2ContentError(null);
+    return true;
   }
 
   async function refreshV2Content(
@@ -993,13 +978,19 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     openComposer();
   }
 
-  async function handleGenerateV2Summary() {
-    if (!v2Space || !v2ActiveMember) return;
+  async function regenerateHomeSummary() {
+    if (!v2Space || !v2ActiveMember) {
+      setSummaryGeneratedAt(Date.now());
+      setSummaryNotice("已根据当前记录、记忆卡片和提案重新生成。");
+      return;
+    }
+    setSummaryNotice("");
     setV2SummaryStatus("generating");
     setV2ContentError(null);
 
     try {
       setV2WeeklySummary(await getV2WeeklySummary(v2Space.id, v2ActiveSessionToken));
+      setSummaryNotice("已更新近七天的摘要。");
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "生成本周摘要失败。");
     } finally {
@@ -2699,17 +2690,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function regenerateSummary() {
-    setSummaryGeneratedAt(Date.now());
-    setSummaryNotice("已根据当前记录、记忆卡片和提案重新生成。");
-  }
-
-  async function regenerateHomeSummary() {
-    regenerateSummary();
-    if (!v2Space || !v2ActiveMember) return;
-    await handleGenerateV2Summary();
-  }
-
   function addProposal() {
     if (!proposalTitle.trim()) return;
     const sourceInspiration = proposalInspirationId
@@ -2829,34 +2809,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setSummaryGeneratedAt(Date.now());
     if (firstLinkedMemoryId) {
       setSelectedMemoryId(firstLinkedMemoryId);
-    }
-  }
-
-  async function exportMyVisibleV2Data(withPhotos = false) {
-    if (!v2Space || !v2ActiveMember || !v2ActiveSessionToken) {
-      setV2StoreMessage("请先进入伴侣空间，再导出我的数据。");
-      return;
-    }
-    setIsV2StoreBusy(true);
-    setV2StoreMessage(null);
-
-    try {
-      const [exported, { createMemberBackup, downloadDataFile }] = await Promise.all([
-        exportMyV2Data(v2Space.id, v2ActiveSessionToken),
-        import("./services/spaceBackup")
-      ]);
-      const basename = `存档点-个人数据-${exported.exportedAt.slice(0, 10)}`;
-      if (withPhotos) {
-        downloadDataFile(await createMemberBackup(exported, v2ActiveSessionToken), `${basename}.zip`);
-        setV2StoreMessage("已导出个人数据和可见的上传照片。");
-      } else {
-        downloadDataFile(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }), `${basename}.json`);
-        setV2StoreMessage("已导出当前账号可见的数据。");
-      }
-    } catch (caught) {
-      setV2StoreMessage(caught instanceof Error ? caught.message : "导出我的数据失败。");
-    } finally {
-      setIsV2StoreBusy(false);
     }
   }
 
@@ -3307,6 +3259,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }}
     />
   ) : null;
+  const diaryRecords = v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records;
   const diaryProps = {
     records: v2ActiveMember ? [] : spaceData.records,
     localComments: recordComments,
@@ -3329,167 +3282,73 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         <div className="phone-content" ref={phoneContentRef}>
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
-        {viewMode === "settings" && <h1 className="page-heading">设置</h1>}
-        {viewMode === "settings" ? (
-          <PartnerSpaceSettings
-            space={v2Space}
-            currentMember={v2CurrentMember}
-            invitation={v2Invitation}
-            creatorName={v2CreatorName}
-            spaceName={v2SpaceName}
-            inviteCode={v2InviteCode}
-            recoveryToken={v2RecoveryToken}
-            emailMode={Boolean(emailUserId)}
-            localSessionToken={emailUserId ? undefined : v2ActiveSessionToken}
-            status={v2Status}
-            error={v2Error}
-            onCreatorNameChange={setV2CreatorName}
-            onSpaceNameChange={setV2SpaceName}
-            onInviteCodeChange={setV2InviteCode}
-            onRecoveryTokenChange={setV2RecoveryToken}
-            onCreateSpace={() => void handleCreateV2Space()}
-            onCreateInvitation={() => void handleCreateV2Invitation()}
-            onAcceptInvitation={() => void handleAcceptV2Invitation()}
-            onRecoverLocalSession={() => void restoreV2Session(v2RecoveryToken.trim())}
-            onRename={handleRefreshV2Space}
-            onRefreshSpace={() => void handleRefreshV2Space()}
-            onLeaveLocalSession={handleLeaveV2LocalSession}
+        {viewMode === "settings" && (
+          <SettingsView
+            user={emailUserId}
+            spaceSettings={{
+              space: v2Space,
+              currentMember: v2CurrentMember,
+              inviteCode: v2InviteCode,
+              status: v2Status,
+              error: v2Error,
+              onClearError: () => setV2Error(null),
+              onCreateSpace: handleCreateV2Space,
+              onCreateInvitation: handleCreateV2Invitation,
+              onAcceptInvitation: handleAcceptV2Invitation,
+              onRename: handleRefreshV2Space,
+              onRefreshSpace: handleRefreshV2Space
+            }}
+            recoveryCode={emailUserId ? undefined : v2ActiveSessionToken}
+            onRecover={restoreV2Session}
+            onSignOut={handleLeaveV2LocalSession}
+            onServiceChange={refreshApiHealth}
+            backup={{
+              personal: v2Space && v2CurrentMember && v2ActiveSessionToken
+                ? { spaceId: v2Space.id, memberId: v2CurrentMember.id, token: v2ActiveSessionToken, onMerged: refreshV2Content }
+                : undefined,
+              local: emailUserId ? undefined : {
+                data: spaceData,
+                comments: recordComments.filter(comment => comment.recordId.startsWith("local:")),
+                onChange: (data, localComments) => {
+                  setSpaceData(data);
+                  setRecordComments(comments => [...comments.filter(comment => !comment.recordId.startsWith("local:")), ...localComments]);
+                }
+              }
+            }}
           />
-        ) : null}
-
-        {viewMode === "settings" && v2CurrentMember ? (
-          <section className="v2-space-panel" aria-label="个人数据">
-            <h2>个人数据</h2>
-            <button className="secondary-button" type="button" onClick={() => void exportMyVisibleV2Data()} disabled={isV2StoreBusy}>
-              <Download size={16} />
-              导出我的数据
-            </button>
-            <button className="ghost-button" type="button" onClick={() => void exportMyVisibleV2Data(true)} disabled={isV2StoreBusy}>
-              <Download size={16} />
-              导出含照片的个人备份
-            </button>
-            {v2Space && v2ActiveSessionToken && <Suspense fallback={null}>
-              <PersonalImport key={v2CurrentMember.id} spaceId={v2Space.id} memberId={v2CurrentMember.id}
-                token={v2ActiveSessionToken} onMerged={refreshV2Content} />
-            </Suspense>}
-            {v2StoreMessage ? <p role="status">{v2StoreMessage}</p> : null}
-          </section>
-        ) : null}
-
-        {viewMode === "settings" ? (
-          <Suspense fallback={null}>
-            {emailUserId && <AiServices user={emailUserId} onChange={refreshApiHealth} />}
-            <SettingsDataTools
-              emailMode={Boolean(emailUserId)}
-              data={spaceData}
-              comments={recordComments.filter((comment) => comment.recordId.startsWith("local:"))}
-              onChange={(data, localComments) => {
-                setSpaceData(data);
-                setRecordComments((comments) => [...comments.filter((comment) => !comment.recordId.startsWith("local:")), ...localComments]);
-              }}
-            />
-          </Suspense>
-        ) : null}
+        )}
 
         {viewMode === "records" && (recordDetail ?? (
           <div className="diary-page">
             <header className="diary-heading">
-              <div>
-                <h1>记录</h1>
-                <p className="diary-subtitle">按周整理动态与安静提醒，完整明细在「想法」里翻看。</p>
-              </div>
-              <div className="diary-actions">
-                <button
-                  type="button"
-                  className="ghost-button"
+              <h1 className="page-heading">记录</h1>
+              <div className="action-row">
+                <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${diaryRecords.length} 条共享记录`}
                   onClick={() => {
                     setIdeasInspirationCollapsed(true);
                     setIdeasRecordsCollapsed(false);
                     openView("drafts");
-                  }}
-                >
+                  }}>
                   全部记录
+                  <span aria-hidden="true">{diaryRecords.length}</span>
                 </button>
                 <button type="button" className="primary-button" onClick={() => {
                   openView("drafts");
                   openIdeaComposer();
-                }}><Plus size={16} />写记录</button>
+                }}><Plus size={16} aria-hidden="true" />写记录</button>
               </div>
             </header>
-            <section className="summary-card rich-summary" ref={recordWeekRef} tabIndex={-1} aria-label="本周值得回看">
-              <div className="summary-title-row">
-                <h2>本周回顾</h2>
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={() => void regenerateHomeSummary()}
-                  disabled={v2SummaryStatus === "generating"}
-                >
-                  {v2SummaryStatus === "generating" ? "生成中" : "生成本周摘要"}
-                </button>
-              </div>
-              <RecordWeekChart records={v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records} />
-              {summaryNotice ? (
-                <p className="summary-notice" role="status">
-                  {summaryNotice}
-                </p>
-              ) : null}
-
-              {v2ActiveMember ? (
-                <HomeV2WeeklySummary
-                  summary={v2WeeklySummary}
-                  members={v2Members}
-                  preference={v2SummaryPreference}
-                  isGenerating={v2SummaryStatus === "generating"}
-                  preferenceDisabled={v2ContentStatus !== "idle"}
-                  onUpdatePreference={(options) => void handleUpdateV2SummaryPreference(options)}
-                />
-              ) : (
-                <div className="summary-editorial-sections">
-                  <SummaryBlock title="新增共享记录" empty="这周还没有新的共享记录。">
-                    {weeklySummary.records.map((record) => (
-                      <li key={record.id}>
-                        <strong>{actorLabels[record.author]}</strong>：{trimText(describeSharedRecord(record), 72)}
-                      </li>
-                    ))}
-                  </SummaryBlock>
-
-                  <SummaryBlock title="新确认的记忆卡片" empty="还没有新的记忆卡片。">
-                    {weeklySummary.memories.map((memory) => (
-                      <li key={memory.id}>
-                        {memory.title}
-                        {memory.sheetId ? <span>归入 {sheetLabels[memory.sheetId]}</span> : null}
-                      </li>
-                    ))}
-                  </SummaryBlock>
-
-                  <SummaryBlock title="提案状态变化" empty="主线、支线、DLC 这周都很安静。">
-                    {weeklySummary.changedProposals.map((proposal) => (
-                      <li key={proposal.id}>
-                        {proposalLabels[proposal.kind]}「{proposal.title}」{statusLabels[proposal.status]}
-                        {proposal.statusChangedBy ? <span>最近由 {actorLabels[proposal.statusChangedBy]} 操作</span> : null}
-                      </li>
-                    ))}
-                  </SummaryBlock>
-
-                  <SummaryBlock title="TA 最近提到的偏好、压力、计划" empty="还没有捕捉到 TA 的相关线索。">
-                    {weeklySummary.partnerSignals.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </SummaryBlock>
-
-                  <SummaryBlock title="可以继续聊的小话题" empty="先保留安静也很好。">
-                    {weeklySummary.followUpTopics.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </SummaryBlock>
-
-                  <p className="summary-time">
-                    最近整理：{new Date(weeklySummary.generatedAt).toLocaleString("zh-CN", { hour12: false })}
-                  </p>
-                </div>
-              )}
-            </section>
+            <WeeklyReview
+              records={diaryRecords}
+              summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
+              members={v2ActiveMember ? v2Members : undefined}
+              preference={v2SummaryPreference}
+              isGenerating={v2SummaryStatus === "generating"}
+              preferenceDisabled={v2ContentStatus !== "idle"}
+              onUpdatePreference={handleUpdateV2SummaryPreference}
+              onGenerate={regenerateHomeSummary}
+              notice={summaryNotice}
+            />
             {v2ActiveMember ? (
               <HomeV2ReminderPanel
                 reminders={v2Reminders}
@@ -3507,23 +3366,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
               />
             ) : null}
-            <button
-              type="button"
-              className="settings-entry-row diary-summary-entry"
-              onClick={() => {
-                setIdeasInspirationCollapsed(true);
-                setIdeasRecordsCollapsed(false);
-                openView("drafts");
-              }}
-            >
-              <span className="settings-entry-copy">
-                <strong>查看最近共享记录</strong>
-                <small>
-                  共 {(v2ActiveMember ? (v2Content?.records.length ?? 0) : spaceData.records.length)} 条记录，在「想法」里按时间翻看详情
-                </small>
-              </span>
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
           </div>
         ))}
 

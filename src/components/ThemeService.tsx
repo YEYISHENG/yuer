@@ -1,17 +1,8 @@
-import { Check, ChevronRight, Palette } from "lucide-react";
+import { Check } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { AppModal } from "./AppModal";
 
-export const uiThemeIds = ["warm", "sage", "sakura", "night"] as const;
-export type UiThemeId = typeof uiThemeIds[number];
-
-export type UiThemeDefinition = {
-  id: UiThemeId;
-  label: string;
-  description: string;
-};
-
-export const uiThemeCatalog: ReadonlyArray<UiThemeDefinition> = [
+export const uiThemeCatalog = [
   {
     id: "warm",
     label: "暖米陶土",
@@ -31,15 +22,25 @@ export const uiThemeCatalog: ReadonlyArray<UiThemeDefinition> = [
     id: "night",
     label: "海盐静夜",
     description: "温润炭蓝暗底与暖琥珀点缀，夜间护眼"
+  },
+  {
+    id: "rose",
+    label: "玫瑰夜雾",
+    description: "深紫夜色、烟粉微光与半透明玻璃"
   }
-];
+] as const;
+
+export type UiThemeDefinition = typeof uiThemeCatalog[number];
+export type UiThemeId = UiThemeDefinition["id"];
+export const uiThemeIds = uiThemeCatalog.map(theme => theme.id);
 
 const uiThemeStorageKey = "yuer:ui-theme";
 
 function loadUiTheme(): UiThemeId {
   try {
     const saved = localStorage.getItem(uiThemeStorageKey);
-    if (saved && (uiThemeIds as readonly string[]).includes(saved)) return saved as UiThemeId;
+    const theme = uiThemeIds.find(id => id === saved);
+    if (theme) return theme;
   } catch {
     // 浏览器禁用存储时沿用默认主题。
   }
@@ -94,61 +95,42 @@ export function useTheme() {
   return value;
 }
 
-export function ThemeSettings() {
-  const { theme, themeConfig, setTheme } = useTheme();
-  const [open, setOpen] = useState(false);
-
+export function ThemePickerModal({ onClose }: { onClose: () => void }) {
+  const { theme, setTheme } = useTheme();
   return (
-    <section className="v2-space-panel settings-data-tools" aria-label="外观与主题">
-      <div className="section-heading"><Palette size={17} /><h2>外观与主题</h2></div>
-      <button type="button" className="settings-entry-row" onClick={() => setOpen(true)}>
-        <span className="settings-entry-copy">
-          <strong>界面配色风格</strong>
-          <small>当前：{themeConfig.label} · {themeConfig.description}</small>
-        </span>
-        <ChevronRight size={17} aria-hidden="true" />
-      </button>
-
-      {open ? (
-        <AppModal label="选择界面主题" eyebrow="外观与主题" title="选择界面配色" className="style-picker-modal" onClose={() => setOpen(false)}>
-          {(close) => (
-            <div className="style-picker-body">
-              <div className="style-picker-list" role="listbox" aria-label="界面配色列表">
-                {uiThemeCatalog.map((item) => {
-                  const selected = item.id === theme;
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      role="option"
-                      aria-selected={selected}
-                      className={selected ? "style-picker-card selected" : "style-picker-card"}
-                      onClick={() => {
-                        setTheme(item.id);
-                        close();
-                      }}
-                    >
-                      <span className="style-swatch" data-theme-swatch={item.id} aria-hidden="true">
-                        <span /><span /><span />
-                      </span>
-                      <span className="style-picker-copy">
-                        <strong>{item.label}</strong>
-                        <small>{item.description}</small>
-                      </span>
-                      <span className="option-picker-check" aria-hidden="true">
-                        {selected ? <Check size={16} /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <footer className="modal-footer">
-                <button type="button" className="ghost-button" onClick={close}>返回</button>
-              </footer>
-            </div>
-          )}
-        </AppModal>
-      ) : null}
-    </section>
+    <AppModal label="选择界面主题" title="选择界面主题" className="style-picker-modal" onClose={onClose}>
+      {(close) => (
+        <div className="style-picker-body">
+          <div className="style-picker-list" role="listbox" aria-label="界面配色列表">
+            {uiThemeCatalog.map((item) => {
+              const selected = item.id === theme;
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  role="option"
+                  aria-selected={selected}
+                  className={selected ? "style-picker-card selected" : "style-picker-card"}
+                  onClick={() => {
+                    setTheme(item.id);
+                    close();
+                  }}
+                >
+                  <span className="theme-miniature" data-theme-swatch={item.id} aria-hidden="true">
+                    <span className="theme-miniature-title" />
+                    <span className="theme-miniature-panel"><span /><span /></span>
+                  </span>
+                  <span className="style-picker-copy">
+                    <strong>{item.label}</strong>
+                    <small>{item.description}</small>
+                  </span>
+                  {selected && <Check size={16} className="option-picker-check" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </AppModal>
   );
 }

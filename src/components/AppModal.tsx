@@ -41,47 +41,53 @@ export function AppModal({
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [isClosing, setIsClosing] = useState(false);
-  const closingRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const closeRef = useRef<() => void>(() => {});
-  closeRef.current = () => {
-    if (closingRef.current) return;
-    closingRef.current = true;
+  function close() {
     setIsClosing(true);
-    timerRef.current = window.setTimeout(() => onCloseRef.current(), 160);
-  };
+  }
 
   useEffect(() => {
-    const triggerClose = () => closeRef.current();
-    pushModal(triggerClose);
+    if (!isClosing || !backdrop.current || !panel.current) return;
+    // 只等待遮罩与面板自身的退出动效，内容中的循环动画不参与关闭。
+    const animations = [...backdrop.current.getAnimations(), ...panel.current.getAnimations()];
+    let active = true;
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (active) onCloseRef.current();
+    });
+    return () => { active = false; };
+  }, [isClosing]);
+
+  useEffect(() => {
+    pushModal(close);
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && modalCloseStack[modalCloseStack.length - 1] === triggerClose) {
+      if (event.key === "Escape" && modalCloseStack[modalCloseStack.length - 1] === close) {
         event.preventDefault();
-        triggerClose();
+        close();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      popModal(triggerClose);
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      popModal(close);
     };
   }, []);
 
-  const close = () => closeRef.current();
   const content = typeof children === "function" ? children(close) : children;
 
   const modal = (
     <div
+      ref={backdrop}
       className={`app-modal-backdrop ${isClosing ? "closing" : ""}`}
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}
     >
       <section
+        ref={panel}
         className={`app-modal ${className}`.trim()}
         role="dialog"
         aria-modal="true"

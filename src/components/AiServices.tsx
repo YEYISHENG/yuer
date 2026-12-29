@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, Eye, EyeOff, Pencil, Plus, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Eye, EyeOff, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   type AiAction, type AiSettings, type Profile, features, featureNames, protocols, protocolNames, presets
 } from "../../shared/aiSettings";
@@ -96,9 +96,8 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
   const customRouteCount = settings ? Object.keys(settings.routes).length : 0;
 
   return (
-    <section className="v2-space-panel ai-services" aria-label="AI 服务">
-      <div className="section-heading">
-        <Sparkles size={17} /><h2>AI 服务</h2>
+    <div className="ai-services">
+      <div className="settings-detail-actions">
         <button className="ghost-button" type="button" disabled={!settings || busy} onClick={() => openEditor(fromPreset(presets[0]))}>
           <Plus size={15} />新增配置
         </button>
@@ -307,7 +306,7 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
           onClose={() => setConfirmDeleteId(null)}
         />
       ) : null}
-    </section>
+    </div>
   );
 }
 

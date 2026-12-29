@@ -9,6 +9,8 @@ import { monthDay, weekday } from "../../services/calendar";
 import "./footprintReview.css";
 
 const priceFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+/** 月份列的短标签，每月到访柱状图与两张趋势图共用 */
+const monthTick = (monthKey: string) => String(Number(monthKey.slice(-2)));
 export function FootprintReview({ entries, places, selectedDay, onSelectDay, onOpenVisit, local, mediaAssets }: {
   local: boolean;
   mediaAssets: V2MediaAsset[];
@@ -94,17 +96,18 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
           <section className="footprint-review-sheet" aria-label="最近十二个月到访">
             <div className="footprint-review-heading"><h3>每月到访</h3><p>{periodLabel}</p></div>
             <TimeBars dense bars={summary.months.map(({ key, label, count }) => ({
-              key, label: String(Number(key.slice(-2))), description: `${label}，${count} 次`, count
+              key, label: monthTick(key), description: `${label}，${count} 次`, count
             }))} />
           </section>
           <TimeTrend
             key={`rating-${activeWindow}`}
             title="评分趋势"
+            min={1}
             max={5}
             unit="分"
             format={value => `${value.toFixed(1)} 分`}
-            formatTick={value => value === 0 ? "0" : value.toFixed(1)}
-            points={summary.months.map(({ key, label, averageRating }) => ({ key, label, value: averageRating }))}
+            formatTick={value => value.toFixed(1)}
+            points={summary.months.map(({ key, label, averageRating }) => ({ key, label, tick: monthTick(key), value: averageRating }))}
           />
           <TimeTrend
             key={`price-${activeWindow}`}
@@ -112,7 +115,7 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             unit="元/人"
             format={value => `¥${priceFormat.format(value)}`}
             formatTick={value => `¥${priceFormat.format(value)}`}
-            points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, value: averagePrice }))}
+            points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, tick: monthTick(key), value: averagePrice }))}
           />
 
           <dl className="footprint-review-sheet footprint-review-totals">

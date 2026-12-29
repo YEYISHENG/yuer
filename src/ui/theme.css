@@ -43,6 +43,8 @@
   --glass-modal-bg: rgb(255 253 249 / 0.8);
   --glass-control-bg: rgb(255 254 251 / 0.56);
   --glass-control-border: rgb(214 205 192 / 0.78);
+  --glass-hover-bg: rgb(255 253 248 / 0.44);
+  --glass-hover-border: rgb(255 255 255 / 0.72);
   --glass-border: rgb(255 255 255 / 0.76);
   --glass-outer-ring: rgb(var(--shadow-rgb) / 0.1);
   --glass-highlight: rgb(255 255 255 / 0.92);
@@ -160,6 +162,8 @@
   --glass-modal-bg: rgb(249 253 249 / 0.8);
   --glass-control-bg: rgb(251 254 250 / 0.56);
   --glass-control-border: rgb(193 211 193 / 0.84);
+  --glass-hover-bg: rgb(249 254 250 / 0.44);
+  --glass-hover-border: rgb(255 255 255 / 0.74);
   --glass-border: rgb(255 255 255 / 0.74);
   --glass-outer-ring: rgb(26 54 40 / 0.1);
   --ambient-light:
@@ -222,6 +226,8 @@
   --glass-modal-bg: rgb(255 250 251 / 0.8);
   --glass-control-bg: rgb(255 252 253 / 0.56);
   --glass-control-border: rgb(224 200 202 / 0.84);
+  --glass-hover-bg: rgb(255 250 251 / 0.46);
+  --glass-hover-border: rgb(255 255 255 / 0.74);
   --glass-border: rgb(255 255 255 / 0.74);
   --glass-outer-ring: rgb(78 38 48 / 0.09);
   --ambient-light:
@@ -289,6 +295,8 @@
   --glass-modal-bg: rgb(22 31 44 / 0.8);
   --glass-control-bg: rgb(32 45 62 / 0.54);
   --glass-control-border: rgb(186 212 242 / 0.22);
+  --glass-hover-bg: rgb(196 220 250 / 0.08);
+  --glass-hover-border: rgb(196 220 250 / 0.18);
   --glass-border: rgb(186 212 242 / 0.22);
   --glass-outer-ring: rgb(4 8 15 / 0.46);
   --glass-highlight: rgb(255 255 255 / 0.22);
@@ -367,6 +375,8 @@
   --glass-modal-bg: rgb(31 24 41 / 0.8);
   --glass-control-bg: rgb(46 35 58 / 0.54);
   --glass-control-border: rgb(244 216 255 / 0.24);
+  --glass-hover-bg: rgb(244 212 248 / 0.09);
+  --glass-hover-border: rgb(244 216 255 / 0.2);
   --glass-border: rgb(244 216 255 / 0.24);
   --glass-outer-ring: rgb(10 6 14 / 0.45);
   --glass-highlight: rgb(255 240 243 / 0.34);

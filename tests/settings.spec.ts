@@ -226,3 +226,30 @@ test("五套主题底栏保持高透磨砂质感且今日柱图无突兀纯白�
     expect(todayBg, `${theme} 今日列应为柔和半透明底`).toMatch(/rgba\(/);
   }
 });
+
+test("记录列表悬停采用圆角半透明磨砂高亮且不产生横向溢出", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("yuer:ui-theme", "rose");
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({
+      records: [{ id: "h1", author: "me", createdAt: "2026-12-20T12:00:00Z", content: "测试悬停磨砂高亮", memoryCardIds: [], mediaAssetIds: [] }]
+    }));
+  });
+  await page.goto("/");
+  await openPrototypeTab(page, "记录");
+  await page.getByRole("button", { name: "全部记录" }).click();
+  const card = page.locator(".record-card").first();
+  await expect(card).toBeVisible();
+  await card.hover();
+  const style = await card.evaluate(el => {
+    const s = getComputedStyle(el);
+    const scroller = el.closest(".phone-content");
+    return {
+      bg: s.backgroundColor,
+      radius: parseFloat(s.borderTopLeftRadius),
+      overflow: scroller ? scroller.scrollWidth - scroller.clientWidth : 0
+    };
+  });
+  expect(style.radius).toBeGreaterThanOrEqual(12);
+  expect(style.bg).toMatch(/^rgba\(/);
+  expect(style.overflow).toBeLessThanOrEqual(0);
+});

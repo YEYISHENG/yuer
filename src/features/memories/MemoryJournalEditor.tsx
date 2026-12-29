@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import type { ClosePolicy } from "../../components/AppModal";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ImagePlus, Lock, X } from "lucide-react";
 import {
   type CatalogWork,
@@ -44,6 +45,7 @@ export function MemoryJournalEditor({
   areas,
   media,
   busy,
+  onClosePolicy,
   onCancel,
   onSave
 }: {
@@ -57,6 +59,7 @@ export function MemoryJournalEditor({
   areas: V3FootprintArea[];
   media: Map<string, V2MediaAsset>;
   busy: boolean;
+  onClosePolicy: (value: ClosePolicy) => void;
   onCancel: () => void;
   onSave: (data: JournalWrite) => Promise<void>;
 }) {
@@ -73,6 +76,14 @@ export function MemoryJournalEditor({
   const [processingPhotos, setProcessingPhotos] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const fields = JSON.stringify({ category, visibility, title, content, journal, review, assetIds });
+  const original = useRef(fields);
+  const changed = fields !== original.current || files.length > 0;
+  useEffect(() => {
+    onClosePolicy(saving || processingPhotos ? "block" : changed ? "confirm" : "allow");
+    return () => onClosePolicy("allow");
+  }, [changed, saving, processingPhotos, onClosePolicy]);
 
   const work = journal.work;
   const short = category === "preferences" || category === "insideJokes";

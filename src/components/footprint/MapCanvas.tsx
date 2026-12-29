@@ -154,6 +154,7 @@ type FootprintInteractiveMapProps = {
   expanded: boolean;
   mapCenter: FootprintMapCenter;
   partnerLocation: V3FootprintLocationState | null;
+  preview: boolean;
   savedPlaces: FootprintMapPlaceMarker[];
   onOpenPlace: (place: FootprintPlace) => void;
   onLocate: (center: FootprintMapCenter) => void;
@@ -169,14 +170,18 @@ type FootprintInteractiveMapProps = {
 export function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
   const { provider: footprintMapProvider, apiKey: footprintMapApiKey } = useMapService();
   const [groupIds, setGroupIds] = useState<Set<string> | null>(null);
-  const { savedPlaces, onSelectSavedPlace } = props;
+  const { savedPlaces, onSelectSavedPlace, mapCenter, partnerLocation, preview } = props;
+  const participants = useMemo(() => buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
+    includeDemoPartner: preview && mapCenter.source !== "foreground"
+  }), [preview, mapCenter, partnerLocation]);
+  const showSelf = preview || mapCenter.source === "foreground" || mapCenter.source === "manualCalibration";
   const group = groupIds ? savedPlaces.filter(place => groupIds.has(place.id) && (place.isLit || place.isFavorite)) : [];
   const showGroup = (places: FootprintMapPlaceMarker[]) => setGroupIds(new Set(places.map(place => place.id)));
   return (
     <>
       {footprintMapProvider === "baidu"
-        ? <FootprintBaiduMap {...props} apiKey={footprintMapApiKey} showGroup={showGroup} />
-        : <FootprintLeafletMap {...props} showGroup={showGroup} />}
+        ? <FootprintBaiduMap {...props} participants={participants} showSelf={showSelf} apiKey={footprintMapApiKey} showGroup={showGroup} />
+        : <FootprintLeafletMap {...props} participants={participants} showSelf={showSelf} showGroup={showGroup} />}
       {group.length > 0 && (
         <PlaceMarkerList places={group} onSelect={onSelectSavedPlace} onClose={() => setGroupIds(null)} />
       )}
@@ -206,6 +211,8 @@ export function FootprintInteractiveMap(props: FootprintInteractiveMapProps) {
 }
 
 type MapCanvasProps = FootprintInteractiveMapProps & {
+  participants: ReturnType<typeof buildFootprintMapParticipants>;
+  showSelf: boolean;
   showGroup: (places: FootprintMapPlaceMarker[]) => void;
 };
 
@@ -213,7 +220,7 @@ function FootprintBaiduMap({
   target, expanded, showGroup,
   apiKey,
   mapCenter,
-  partnerLocation,
+  participants, showSelf,
   savedPlaces,
   onOpenPlace,
   onLocate,
@@ -241,13 +248,6 @@ function FootprintBaiduMap({
   const [locationError, setLocationError] = useState<string | null>(null);
   const locationTimeoutRef = useRef<number | null>(null);
   const searchSequenceRef = useRef(0);
-  const participants = useMemo(
-    () =>
-      buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
-        includeDemoPartner: mapCenter.source !== "foreground"
-      }),
-    [mapCenter, partnerLocation]
-  );
   const maxComfortZoom = resolveFootprintMapMaxComfortZoom(mapCenter.lat);
   const [baiduParticipants, setBaiduParticipants] = useState<Partial<Record<"self" | "partner", BaiduMapPoint>>>({});
   const [scaleBar, setScaleBar] = useState<FootprintScaleBarState>({
@@ -659,14 +659,14 @@ function FootprintBaiduMap({
         <span className="footprint-map-scale-line" ref={scaleBarRef} style={{ width: scaleBar.width }} />
       </div>
       <div className="footprint-cat-layer">
-        <div
+        {showSelf && <div
           className={`cat-marker leaflet-cat self ${selfCatClass}`}
             style={{ left: markerPositions.self?.x ?? 0, top: markerPositions.self?.y ?? 0 }}
           aria-label={selfCatLabel}
         >
           <IllustratedFootprintCat variant={selfCatVariant} />
           <span className="cat-label">我</span>
-        </div>
+        </div>}
         {participants.some((participant) => participant.id === "partner") ? (
           <div
             className={`cat-marker leaflet-cat partner ${partnerCatClass}`}
@@ -685,7 +685,7 @@ function FootprintBaiduMap({
 function FootprintLeafletMap({
   target, expanded, showGroup,
   mapCenter,
-  partnerLocation,
+  participants, showSelf,
   savedPlaces,
   onOpenPlace,
   onLocate,
@@ -709,13 +709,6 @@ function FootprintLeafletMap({
   onOpenPlaceRef.current = onOpenPlace;
   const searchSequenceRef = useRef(0);
   const [isPlaceSearchBusy, setIsPlaceSearchBusy] = useState(false);
-  const participants = useMemo(
-    () =>
-      buildFootprintMapParticipants(mapCenter, partnerLocation ?? undefined, {
-        includeDemoPartner: mapCenter.source !== "foreground"
-      }),
-    [mapCenter, partnerLocation]
-  );
   const maxComfortZoom = resolveFootprintMapMaxComfortZoom(mapCenter.lat);
   const [scaleBar, setScaleBar] = useState<FootprintScaleBarState>({
     label: "比例尺",
@@ -1066,14 +1059,14 @@ function FootprintLeafletMap({
         <span className="footprint-map-scale-line" ref={scaleBarRef} style={{ width: scaleBar.width }} />
       </div>
       <div className="footprint-cat-layer">
-        <div
+        {showSelf && <div
           className={`cat-marker leaflet-cat self ${selfCatClass}`}
           style={{ left: markerPositions.self.x, top: markerPositions.self.y }}
           aria-label={selfCatLabel}
         >
           <IllustratedFootprintCat variant={selfCatVariant} />
           <span className="cat-label">我</span>
-        </div>
+        </div>}
         {participants.some((participant) => participant.id === "partner") ? (
           <div
             className={`cat-marker leaflet-cat partner ${partnerCatClass}`}

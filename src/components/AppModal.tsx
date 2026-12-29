@@ -23,6 +23,8 @@ function popModal(closeFn: () => void) {
   }
 }
 
+export type ClosePolicy = "allow" | "confirm" | "block";
+
 export function AppModal({
   label,
   title,
@@ -30,6 +32,7 @@ export function AppModal({
   closeLabel,
   className = "",
   onClose,
+  closePolicy = "allow",
   children
 }: {
   label: string;
@@ -38,6 +41,7 @@ export function AppModal({
   closeLabel?: string;
   className?: string;
   onClose: () => void;
+  closePolicy?: ClosePolicy;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -46,8 +50,14 @@ export function AppModal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  const [confirming, setConfirming] = useState(false);
+  const policy = useRef(closePolicy);
+  policy.current = closePolicy;
+
   function close() {
-    setIsClosing(true);
+    if (policy.current === "block") return;
+    if (policy.current === "confirm") setConfirming(true);
+    else setIsClosing(true);
   }
 
   useEffect(() => {
@@ -62,9 +72,23 @@ export function AppModal({
   }, [isClosing]);
 
   useEffect(() => {
+    const previous = document.activeElement;
     pushModal(close);
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && modalCloseStack[modalCloseStack.length - 1] === close) {
+      if (event.defaultPrevented || modalCloseStack.at(-1) !== close || !panel.current) return;
+      if (event.key === "Tab") {
+        const targets = Array.from(panel.current.querySelectorAll<HTMLElement>(
+          'button, input, textarea, select, a[href], [tabindex]'
+        )).filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && node.getClientRects().length);
+        const first = targets[0] ?? panel.current;
+        const last = targets.at(-1) ?? panel.current;
+        if (!targets.includes(document.activeElement as HTMLElement) || document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
+      if (event.key === "Escape") {
         event.preventDefault();
         close();
       }
@@ -73,6 +97,7 @@ export function AppModal({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       popModal(close);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
 
@@ -88,6 +113,7 @@ export function AppModal({
     >
       <section
         ref={panel}
+        tabIndex={-1}
         className={`app-modal ${className}`.trim()}
         role="dialog"
         aria-modal="true"
@@ -111,6 +137,11 @@ export function AppModal({
           </header>
         ) : null}
         <div className="modal-scroll">{content}</div>
+        {confirming && (
+          <ConfirmModal title="放弃这次编辑？" description="还没有保存，放弃后将失去本次修改。"
+            confirmLabel="放弃修改" cancelLabel="继续编辑" danger onClose={() => setConfirming(false)}
+            onConfirm={() => { setConfirming(false); setIsClosing(true); }} />
+        )}
       </section>
     </div>
   );

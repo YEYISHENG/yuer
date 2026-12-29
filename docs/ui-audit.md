@@ -2,6 +2,11 @@
 
 设计规则见 [DESIGN.md](../DESIGN.md)。本次基线取自设置页工作树的本机初始体验，包含示例内容。此处保留改造前的测量基线，实施状态见[开发进度](../PROGRESS.md)。
 
+## 双人手账验收入口
+
+- [首页封面](../src/features/records/JournalCover.tsx)、[共享记录](../src/features/records/RecordFeed.tsx)、[前台同步](../src/features/records/useRecordSync.ts)和[手机视口验收](../tests/weekly-review.spec.ts)。
+- [可见范围内搜索](../src/features/memories/MemoryJournal.tsx)、[编辑状态](../src/features/memories/MemoryJournalEditor.tsx)、[弹窗关闭策略](../src/components/AppModal.tsx)和[双人流程](../tests/prototype.spec.ts)。
+
 ## 六套规范如何取舍
 
 | 官方参考 | 与尔采用的判断 |

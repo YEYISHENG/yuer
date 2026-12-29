@@ -28,3 +28,5 @@
 
 - 新增空间成员头像等媒体父类型时，除契约与路由外须同步更新[快照结构](server/space/snapshotSchema.ts)与[快照校验](server/space/snapshotValidation.ts)，否则备份导出与恢复校验会拒绝快照。
 - 文本输入框点击聚焦即触发 `:focus-visible`，叠加 `outline` 与 `border` 会形成生硬双线框；统一用单层主题柔边和 `--focus-ring` 弥散微光，避免与主色调冲突。
+
+- 书影音海报的全局样式会影响同名的手账封面。首屏验收须检查正文可见比例，见[手机视口用例](tests/weekly-review.spec.ts)。

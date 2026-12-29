@@ -9,6 +9,7 @@ import {
   Lock,
   MapPin,
   Plus,
+  Search,
   Users,
   X
 } from "lucide-react";
@@ -22,7 +23,7 @@ import type {
   V2SharedCardNotice,
   V3FootprintArea
 } from "../../services/partnerSpaceClient";
-import { AppModal } from "../../components/AppModal";
+import { AppModal, type ClosePolicy } from "../../components/AppModal";
 import { V2MediaLink } from "../shared/SpaceMedia";
 import {
   categoryOf,
@@ -133,11 +134,13 @@ export function MemoryJournal({
   onDeletePrivate: (card: V2MemoryCard) => void;
   onDeleteShared: (card: V2MemoryCard, action: "request" | "withdraw" | "approve") => void;
 }) {
+  const [search, setSearch] = useState<string | null>(null);
   const [scope, setScope] = useState<V2MemoryVisibility>("shared");
   const [filter, setFilter] = useState<JournalFilter>("all");
   const [expanded, setExpanded] = useState<Set<JournalFilter>>(new Set());
   const [kind, setKind] = useState<WorkKind | "all">("all");
   const [creating, setCreating] = useState(false);
+  const [closePolicy, setClosePolicy] = useState<ClosePolicy>("allow");
   const [editing, setEditing] = useState(false);
   const [stamp, setStamp] = useState("");
   const [error, setError] = useState("");
@@ -147,9 +150,15 @@ export function MemoryJournal({
   const active = cards.find((card) => card.id === selectedId);
   const media = new Map(assets.map((asset) => [asset.id, asset]));
   const names = new Map(members.map((member) => [member.id, member.displayName]));
-  const shown = cards.filter((card) => card.visibility === scope);
+  const scoped = cards.filter(card => card.visibility === scope);
+  const query = search?.trim().toLowerCase();
+  const places = new Map(workspace.areas.map(area => [area.id, area.name]));
+  const shown = query ? scoped.filter(({ title, content, journal }) =>
+    [title, content, journal?.place, journal?.work?.title, journal?.areaId && places.get(journal.areaId)]
+      .some(value => value?.toLowerCase().includes(query))
+  ) : scoped;
   const filters: JournalFilter[] = ["all", ...journalCategories];
-  if (shown.some((card) => categoryOf(card) === "other")) filters.push("other");
+  if (scoped.some((card) => categoryOf(card) === "other")) filters.push("other");
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -172,6 +181,7 @@ export function MemoryJournal({
   async function save(data: JournalWrite) {
     const wasCreating = creating;
     const card = await workspace.save(data, wasCreating ? undefined : active);
+    setSearch(null);
     setScope(card.visibility);
     setError("");
     setEditing(false);
@@ -191,6 +201,7 @@ export function MemoryJournal({
   }
 
   function switchScope(value: V2MemoryVisibility) {
+    setSearch(null);
     setScope(value);
     setKind("all");
     setExpanded(new Set());
@@ -211,7 +222,7 @@ export function MemoryJournal({
   function renderGroup(category: JournalFilter) {
     const group = shown.filter((card) => categoryOf(card) === category);
     if (!group.length) return null;
-    const openAll = filter === category || expanded.has(category);
+    const openAll = Boolean(query) || filter === category || expanded.has(category);
 
     if (category === "anniversaries") {
       group.sort((a, b) => {
@@ -293,7 +304,7 @@ export function MemoryJournal({
         <header className="journal-group-heading">
           <h2>{journalLabels[category]}</h2>
           <small>{journalDescriptions[category]}</small>
-          {filter === "all" && (isMedia ? group.length > 1 : group.length > limit) && (
+          {!query && filter === "all" && (isMedia ? group.length > 1 : group.length > limit) && (
             <button
               type="button"
               className="journal-expand"
@@ -423,6 +434,10 @@ export function MemoryJournal({
       <header className="journal-header">
         <h1 className="page-heading">记忆</h1>
         <div className="journal-actions">
+          <button className="icon-button journal-search" type="button" aria-label={search === null ? "搜索记忆" : "关闭搜索"}
+            aria-expanded={search !== null} onClick={() => setSearch(search === null ? "" : null)}>
+            {search === null ? <Search size={18} /> : <X size={18} />}
+          </button>
           {organize}
           <button
             type="button"
@@ -485,6 +500,10 @@ export function MemoryJournal({
         </div>
       </div>
 
+      {search !== null && (
+        <input autoFocus type="search" aria-label="搜索记忆" placeholder="搜索标题、内容、地点或作品"
+          value={search} onChange={event => setSearch(event.target.value)} />
+      )}
       <div className="journal-stream" aria-label="记忆卡片列表">
         {scope === "shared" && notice && (
           <div className="shared-card-notice" role="status">
@@ -495,7 +514,8 @@ export function MemoryJournal({
           </div>
         )}
         {!activeGroups.length ? (
-          <p className="journal-empty">这里还没有{filter === "all" ? "记忆" : journalLabels[filter]}。</p>
+          <p className="journal-empty">{query ? "当前范围内没有匹配的记忆。" :
+            filter === "all" ? "有些小事，值得被好好记住。" : `这里还没有${journalLabels[filter]}。`}</p>
         ) : (
           activeGroups
         )}
@@ -514,7 +534,13 @@ export function MemoryJournal({
       )}
 
       {(creating || active) && (
-        <AppModal label={creating ? "新建记忆" : "记忆卡片详情"} className="journal-modal" onClose={close}>
+        <AppModal
+          key={editing ? "edit" : "view"}
+          label={creating ? "新建记忆" : "记忆卡片详情"}
+          className="journal-modal"
+          closePolicy={closePolicy}
+          onClose={editing ? () => setEditing(false) : close}
+        >
           {(dismiss) =>
             creating || editing ? (
               <MemoryJournalEditor
@@ -529,7 +555,8 @@ export function MemoryJournal({
                 areas={workspace.areas}
                 media={media}
                 busy={busy}
-                onCancel={creating ? dismiss : () => setEditing(false)}
+                onClosePolicy={setClosePolicy}
+                onCancel={dismiss}
                 onSave={save}
               />
             ) : (

@@ -635,6 +635,23 @@ function MemoryJournalDetail({
   const reviewKind = work?.kind === "book" ? "书评" : work?.kind === "music" ? "乐评" : "影评";
   const myScoreText = formatScore(card.reviews?.[member.id]?.score);
   const partnerScoreText = partner ? formatScore(card.reviews?.[partner.id]?.score) : null;
+  const [doubanLoggedIn, setDoubanLoggedIn] = useState(() => {
+    try {
+      return localStorage.getItem("yuer:douban-login-visited") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  function markDoubanLoggedIn() {
+    if (doubanLoggedIn) return;
+    setDoubanLoggedIn(true);
+    try {
+      localStorage.setItem("yuer:douban-login-visited", "1");
+    } catch {
+      // 忽略隐私模式等存储受限情况
+    }
+  }
 
   return (
     <>
@@ -659,23 +676,28 @@ function MemoryJournalDetail({
                   {workLabels[work.kind]}
                   {journal?.status ? ` · ${workStatusLabels(work.kind)[journal.status]}` : ""}
                 </small>
-                <h3><a className="journal-work-title" href={actions?.doubanLogin} target="_blank" rel="noopener noreferrer"
-                  aria-label={`${work.title} · 登录豆瓣查看`}>{work.title} <ArrowUpRight size={14} /></a></h3>
+                <h3>
+                  <a
+                    className="journal-work-title"
+                    href={doubanLoggedIn ? actions?.douban : actions?.doubanLogin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${work.title} · 在豆瓣查看`}
+                    onClick={markDoubanLoggedIn}
+                  >
+                    {work.title} <ArrowUpRight size={14} />
+                  </a>
+                </h3>
                 {(work.released || work.creators) && (
                   <small className="journal-hero-meta">{[work.released, work.creators].filter(Boolean).join(" · ")}</small>
                 )}
-                <div className="journal-links">
-                  {actions?.primary && (
+                {actions?.primary && (
+                  <div className="journal-links">
                     <a href={actions.primary.url} target="_blank" rel="noopener noreferrer">
                       {work.kind === "book" ? "阅读" : "播放"} <ArrowUpRight size={12} />
                     </a>
-                  )}
-                  {actions?.doubanLogin && (
-                    <a href={actions.doubanLogin} target="_blank" rel="noopener noreferrer">
-                      豆瓣登录查看 <ArrowUpRight size={12} />
-                    </a>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -241,18 +241,24 @@ export function createApp(
     }
   });
 
-  const settings = createSpaceSchema.extend({ ...createAccountSchema.partial().shape, cat: z.enum(catVariants).optional() }).strict()
-    .refine(value => value.spaceName || value.displayName || value.cat);
-  app.patch("/api/v2/spaces/:spaceId", (request, response) => {
+  const settings = createSpaceSchema.extend({
+    ...createAccountSchema.partial().shape,
+    cat: z.enum(catVariants).optional(),
+    avatarMediaId: z.string().trim().min(1).max(120).nullable().optional()
+  }).strict()
+    .refine(value => value.spaceName || value.displayName || value.cat || value.avatarMediaId !== undefined);
+  app.patch("/api/v2/spaces/:spaceId", async (request, response) => {
     const parsed = settings.safeParse(request.body);
     if (!parsed.success) {
-      response.status(400).json({ message: "请输入有效的空间名称或称呼。" });
+      response.status(400).json({ message: "请输入有效的空间名称、称呼或头像。" });
       return;
     }
     try {
       const { spaceId } = request.params;
       const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
-      response.json({ space: partnerSpaceStore.updateMemberSettings(spaceId, memberId, parsed.data) });
+      const { space, removedMedia } = partnerSpaceStore.updateMemberSettingsWithMedia(spaceId, memberId, parsed.data);
+      if (removedMedia) await removeUploadedMediaFile(removedMedia);
+      response.json({ space });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }

@@ -288,6 +288,20 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
         issues.push(`媒体素材 ${mediaAsset.id} 与父足迹区域的空间、创建者、可见性或封面引用不一致。`);
       }
     }
+    if (mediaAsset.parentType === "member" && mediaAsset.parentId) {
+      const space = snapshot.spaces.find((item) => item.id === mediaAsset.spaceId);
+      const member = space?.members.find((item) => item.id === mediaAsset.parentId);
+      if (!member) {
+        issues.push(`媒体素材 ${mediaAsset.id} 挂到了不存在的空间成员。`);
+      } else if (
+        member.id !== mediaAsset.ownerId ||
+        mediaAsset.kind !== "image" ||
+        mediaAsset.visibility !== "shared" ||
+        member.avatarMediaId !== mediaAsset.id
+      ) {
+        issues.push(`媒体素材 ${mediaAsset.id} 与成员头像的空间、归属、类型、可见性或反向引用不一致。`);
+      }
+    }
   });
 
   snapshot.sharedCardNotices.forEach((notice) => {

@@ -154,3 +154,75 @@ test("玫瑰夜雾独立保存，记录页可切回海盐静夜", async ({ page 
     await expect(page.locator("body")).toHaveCSS("background-color", id === "rose" ? "rgb(20, 16, 27)" : "rgb(17, 24, 34)");
   }
 });
+
+test("管理空间支持自定义头像与恢复默认，输入框聚焦无外框且按钮圆角一致", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "头像与统一风格");
+  try {
+    await openPrototypeTab(page, "设置");
+    const spaceCard = page.getByRole("region", { name: "双人空间" });
+    await spaceCard.getByRole("button", { name: "管理空间" }).click();
+    const manageDialog = page.getByRole("dialog", { name: "管理空间" });
+    await expect(manageDialog).toBeVisible();
+
+    // 修改称呼时输入框不出现刺眼外框 outline，取消和保存按钮风格统一
+    await manageDialog.getByRole("button", { name: "修改我的称呼" }).click();
+    const nameInput = manageDialog.getByLabel("新称呼");
+    await nameInput.focus();
+    await expect(nameInput).toHaveCSS("outline-style", "none");
+    const cancelBtn = manageDialog.getByRole("button", { name: "取消" });
+    const saveBtn = manageDialog.getByRole("button", { name: "保存" });
+    await expect(cancelBtn).toHaveCSS("border-top-left-radius", "999px");
+    await expect(saveBtn).toHaveCSS("border-top-left-radius", "999px");
+    const cancelBox = (await cancelBtn.boundingBox())!;
+    const saveBox = (await saveBtn.boundingBox())!;
+    expect(Math.abs(cancelBox.height - saveBox.height)).toBeLessThanOrEqual(1);
+    await cancelBtn.click();
+
+    // 上传自定义头像（1x1 PNG）
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+      "base64"
+    );
+    await manageDialog.locator('input[type="file"][aria-label="上传头像"]').setInputFiles({
+      name: "me.png",
+      mimeType: "image/png",
+      buffer: tinyPng
+    });
+    await expect(manageDialog.getByRole("status")).toContainText("头像已更新");
+    await expect(manageDialog.locator(".space-manage-profile img")).toBeVisible();
+    await expect(manageDialog.getByRole("button", { name: "恢复默认" })).toBeVisible();
+
+    // 伴侣端刷新后也能在设置页看到我的自定义头像
+    await partner.reload();
+    await openPrototypeTab(partner, "设置");
+    await expect(partner.getByRole("region", { name: "双人空间" }).locator(".settings-space-members img")).toHaveCount(1);
+
+    // 恢复默认首字头像
+    await manageDialog.getByRole("button", { name: "恢复默认" }).click();
+    await expect(manageDialog.getByRole("status")).toContainText("已恢复默认首字头像");
+    await expect(manageDialog.locator(".space-manage-profile img")).toHaveCount(0);
+  } finally {
+    await partner.context().close();
+  }
+});
+
+test("五套主题底栏保持高透磨砂质感且今日柱图无突兀纯白底块", async ({ page }) => {
+  await page.goto("/");
+  for (const theme of uiThemeIds) {
+    await page.evaluate(value => localStorage.setItem("yuer:ui-theme", value), theme);
+    await page.reload();
+    await openPrototypeTab(page, "记录");
+
+    const dockAlpha = await page.locator(".view-tabs.glass-dock").evaluate(el => {
+      const match = getComputedStyle(el).backgroundColor.match(/rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([0-9.]+))?\)/);
+      return match?.[1] ? Number(match[1]) : 1;
+    });
+    expect(dockAlpha, `${theme} 导航栏背景透明度`).toBeLessThanOrEqual(0.58);
+
+    const todayBg = await page.locator(".record-week-chart li:has(.time-bar-marker > span) > div").evaluate(el =>
+      getComputedStyle(el).backgroundColor
+    );
+    expect(todayBg, `${theme} 今日列不应为纯白底块`).not.toBe("rgb(255, 254, 251)");
+    expect(todayBg, `${theme} 今日列应为柔和半透明底`).toMatch(/rgba\(/);
+  }
+});

@@ -33,6 +33,7 @@ const sessionSchema = z.object({
 
 const memberSchema = z.object({
   cat: z.enum(catVariants).optional(),
+  avatarMediaId: z.string().trim().min(1).optional(),
   id: z.string().trim().min(1),
   accountId: z.string().trim().min(1).optional(),
   displayName: z.string().trim().min(1),
@@ -170,7 +171,7 @@ const mediaAssetSchema = z.object({
   filename: z.string().trim().min(1).optional(),
   mimeType: z.string().trim().min(1).optional(),
   size: z.number().int().nonnegative().optional(),
-  parentType: z.enum(["draft", "memory", "record", "footprint"]).optional(),
+  parentType: z.enum(["draft", "memory", "record", "footprint", "member"]).optional(),
   parentId: z.string().trim().min(1).optional(),
   visibility: z.enum(v2MemoryVisibilityValues),
   createdAt: z.string().trim().min(1)

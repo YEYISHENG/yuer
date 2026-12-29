@@ -309,9 +309,13 @@
   display: grid;
   gap: var(--space-2);
   padding: 13px 14px;
-  border: 0;
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-card);
-  background: var(--well);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .today-inspiration-card strong {
@@ -601,16 +605,20 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
-  background: var(--surface);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
   scroll-snap-align: start;
 }
 
 .draft-item.v2-draft-item {
   flex-basis: 230px;
-  border-color: var(--line);
-  background: var(--surface);
+  border-color: var(--glass-border);
+  background-color: var(--panel-fill, var(--surface));
 }
 
 .v2-draft-main {
@@ -762,7 +770,7 @@
 
 .proposal-card {
   --proposal-card-width: 184px;
-  --proposal-paper-bg: var(--well);
+  --proposal-paper-bg: var(--panel-fill, var(--surface));
   flex: 0 0 var(--proposal-card-width);
   width: var(--proposal-card-width);
   max-width: var(--proposal-card-width);
@@ -771,9 +779,13 @@
   scroll-snap-align: start;
   min-height: 104px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--proposal-paper-bg);
+  background-color: var(--proposal-paper-bg);
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
   transition:
     background-color 180ms ease,
     color 180ms ease,
@@ -785,23 +797,23 @@
 .proposal-card:hover,
 .proposal-card:focus-visible {
   border-color: var(--accent-line);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-card);
 }
 
 .proposal-card.completed {
   --proposal-paper-bg: var(--accent-soft);
-  background: var(--proposal-paper-bg);
+  background-color: var(--proposal-paper-bg);
 }
 
 .proposal-card.v2-main-proposal-card {
-  --proposal-paper-bg: var(--well);
-  border-color: var(--line);
-  background: var(--proposal-paper-bg);
+  --proposal-paper-bg: var(--panel-fill, var(--surface));
+  border-color: var(--glass-border);
+  background-color: var(--proposal-paper-bg);
 }
 
 .proposal-card.v2-main-proposal-card.completed {
   --proposal-paper-bg: var(--accent-soft);
-  background: var(--proposal-paper-bg);
+  background-color: var(--proposal-paper-bg);
 }
 
 .proposal-card.proposal-empty-card {
@@ -1012,16 +1024,15 @@
   margin-top: auto;
 }
 
-.proposal-actions button,
-.ghost-button {
+.proposal-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   min-height: 34px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  border: 1px solid var(--glass-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-control-bg);
   color: var(--ink);
   font-size: var(--font-caption);
   font-weight: var(--weight-medium);
@@ -1030,11 +1041,7 @@
 .proposal-actions .crossout-action {
   color: var(--danger-ink);
   background: var(--danger-soft);
-}
-
-.ghost-button.danger {
-  color: var(--danger-ink);
-  background: var(--danger-soft);
+  border-color: var(--danger-line);
 }
 
 .pending-proposals {

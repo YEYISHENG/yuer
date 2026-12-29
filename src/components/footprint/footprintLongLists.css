@@ -26,7 +26,7 @@
 }
 
 .footprint-visit-group-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -76,7 +76,7 @@
 }
 
 .footprint-list-more-button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
 
@@ -105,7 +105,8 @@
 }
 
 .footprint-all-areas-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .footprint-all-areas-search input {
@@ -118,8 +119,10 @@
   font-size: 14px;
 }
 
-.footprint-all-areas-search input:focus {
+.footprint-all-areas-search input:focus,
+.footprint-all-areas-search input:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 .footprint-search-clear {

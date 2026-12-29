@@ -9,6 +9,7 @@ import { type V3FootprintVisit } from "../../../shared/partnerSpaceContracts";
 import { describeSharedRecord } from "../../../shared/footprintVisit";
 import { Archive, ArrowLeft, BookOpen, ClipboardList, Link, MessageCircle, Send } from "lucide-react";
 import { OnboardingExample } from "../../components/OnboardingExample";
+import { MemberAvatar } from "../../components/MemberAvatar";
 import { FootprintVisitPhotos } from "../../components/footprint/FootprintVisits";
 import { localDateKey } from "../../services/calendar";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
@@ -65,6 +66,7 @@ export function FeedSection({
   page?: { limit: number; onMore: () => void };
   onOpenRecord: (recordKey: string) => void;
 }) {
+  const v2MemberById = new Map(v2Members.map((member) => [member.id, member]));
   const v2MemberNames = new Map(v2Members.map((member) => [member.id, member.displayName]));
   const memberSides = v2MemberSides ?? new Map(v2Members.map((member) => [member.id, member.role === "owner" ? "inviter" : "invitee"] as const));
   const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
@@ -146,6 +148,14 @@ export function FeedSection({
               >
                 <div className="record-meta">
                   <span>
+                    {record.source === "v2" && v2MemberById.get(record.authorId)?.avatarMediaId ? (
+                      <MemberAvatar
+                        name={record.authorLabel}
+                        avatarMediaId={v2MemberById.get(record.authorId)?.avatarMediaId}
+                        mediaById={v2MediaById}
+                        size="xs"
+                      />
+                    ) : null}
                     {record.authorLabel}
                   </span>
                   {date && <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}</time>}
@@ -181,6 +191,8 @@ export function FeedSection({
 
 export function RecordDetailView({
   record,
+  v2Members = [],
+  v2MediaAssets = [],
   comments,
   commentDraft,
   activeCommenterLabel,
@@ -190,6 +202,8 @@ export function RecordDetailView({
   backLabel = "返回想法"
 }: {
   record: FeedItem;
+  v2Members?: V2Member[];
+  v2MediaAssets?: V2MediaAsset[];
   comments: RecordComment[];
   commentDraft: string;
   activeCommenterLabel: string;
@@ -198,6 +212,8 @@ export function RecordDetailView({
   onBack: () => void;
   backLabel?: string;
 }) {
+  const v2MemberById = new Map(v2Members.map((member) => [member.id, member]));
+  const v2MediaById = new Map(v2MediaAssets.map((mediaAsset) => [mediaAsset.id, mediaAsset]));
   return (
     <section className="record-detail-view" aria-label="共享记录详情">
       <button className="back-button" type="button" onClick={onBack}>
@@ -207,7 +223,17 @@ export function RecordDetailView({
 
       <article className={`record-detail-card ${record.authorSide}-record-card ${record.source === "v2" ? "v2-record-card" : ""}`}>
         <div className="record-meta">
-          <span>{record.authorLabel}</span>
+          <span>
+            {record.source === "v2" && v2MemberById.get(record.authorId)?.avatarMediaId ? (
+              <MemberAvatar
+                name={record.authorLabel}
+                avatarMediaId={v2MemberById.get(record.authorId)?.avatarMediaId}
+                mediaById={v2MediaById}
+                size="xs"
+              />
+            ) : null}
+            {record.authorLabel}
+          </span>
           {record.visit ? <time dateTime={record.visit.visitedOn}>到访 {record.visit.visitedOn}</time> :
             <time>{new Date(record.createdAt).toLocaleString("zh-CN", { hour12: false })}</time>}
         </div>
@@ -241,7 +267,17 @@ export function RecordDetailView({
             {comments.map((comment) => (
               <article className="comment-item" key={comment.id}>
                 <div>
-                  <strong>{comment.authorLabel}</strong>
+                  <strong className="comment-author">
+                    {v2MemberById.get(comment.authorId)?.avatarMediaId ? (
+                      <MemberAvatar
+                        name={comment.authorLabel}
+                        avatarMediaId={v2MemberById.get(comment.authorId)?.avatarMediaId}
+                        mediaById={v2MediaById}
+                        size="xs"
+                      />
+                    ) : null}
+                    {comment.authorLabel}
+                  </strong>
                   <time>{new Date(comment.createdAt).toLocaleString("zh-CN", { hour12: false })}</time>
                 </div>
                 <p>{comment.content}</p>

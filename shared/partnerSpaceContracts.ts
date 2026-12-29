@@ -34,7 +34,7 @@ export function normalizeProposalStatus(status: V2ProposalStatus | (typeof legac
   }
 }
 export type V2MediaKind = "image" | "video" | "audio" | "link";
-export type V2MediaParentType = "draft" | "memory" | "record" | "footprint";
+export type V2MediaParentType = "draft" | "memory" | "record" | "footprint" | "member";
 export type V2SummaryCadence = "weekly" | "manual";
 export type V2ReminderStatus = "active" | "dismissed";
 export type V3TodayInspirationStatus = "candidate" | "accepted" | "dismissed" | "saved";
@@ -57,10 +57,16 @@ export type V2Session = {
 
 export const catVariants = ["calico", "silver", "orange", "black", "tuxedo"] as const;
 export type FootprintCatVariant = typeof catVariants[number];
-export type MemberSettings = { spaceName?: string; displayName?: string; cat?: FootprintCatVariant };
+export type MemberSettings = {
+  spaceName?: string;
+  displayName?: string;
+  cat?: FootprintCatVariant;
+  avatarMediaId?: string | null;
+};
 
 export type V2Member = {
   cat?: FootprintCatVariant;
+  avatarMediaId?: string;
   id: string;
   accountId?: string;
   displayName: string;

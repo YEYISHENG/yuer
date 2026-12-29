@@ -1,13 +1,15 @@
-import { useState } from "react";
-import { ChevronRight, Copy, Pencil, RotateCcw, UserPlus } from "lucide-react";
-import type { MemberSettings, V2Member, V2PartnerSpace } from "../../shared/partnerSpaceContracts";
+import { useMemo, useRef, useState } from "react";
+import { Camera, ChevronRight, Copy, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
+import type { MemberSettings, V2MediaAsset, V2Member, V2PartnerSpace } from "../../shared/partnerSpaceContracts";
 import { AppModal } from "./AppModal";
+import { MemberAvatar } from "./MemberAvatar";
 
 export type PartnerSpaceStatus = "idle" | "creating" | "inviting" | "accepting" | "refreshing" | "recovering";
 
 export type PartnerSpaceSettingsProps = {
   space: V2PartnerSpace | null;
   currentMember: V2Member | null;
+  mediaAssets?: V2MediaAsset[];
   inviteCode: string;
   status: PartnerSpaceStatus;
   error: string | null;
@@ -16,6 +18,8 @@ export type PartnerSpaceSettingsProps = {
   onCreateInvitation: () => Promise<void>;
   onAcceptInvitation: (displayName: string, code: string) => Promise<boolean>;
   onRename: (names: MemberSettings) => Promise<boolean>;
+  onUploadAvatar?: (file: File) => Promise<boolean>;
+  onRemoveAvatar?: () => Promise<boolean>;
   onRefreshSpace: () => Promise<boolean>;
 };
 
@@ -29,8 +33,8 @@ const dialogTitles: Record<SpaceDialog, string> = {
 };
 
 export function PartnerSpaceSettings({
-  space, currentMember, inviteCode, status, error, onClearError,
-  onCreateSpace, onCreateInvitation, onAcceptInvitation, onRename, onRefreshSpace
+  space, currentMember, mediaAssets = [], inviteCode, status, error, onClearError,
+  onCreateSpace, onCreateInvitation, onAcceptInvitation, onRename, onUploadAvatar, onRemoveAvatar, onRefreshSpace
 }: PartnerSpaceSettingsProps) {
   const [dialog, setDialog] = useState<SpaceDialog>();
   const [displayName, setDisplayName] = useState("我");
@@ -39,17 +43,52 @@ export function PartnerSpaceSettings({
   const [editing, setEditing] = useState<"spaceName" | "displayName">();
   const [value, setValue] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState("");
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const mediaById = useMemo(
+    () => new Map(mediaAssets.map(asset => [asset.id, asset])),
+    [mediaAssets]
+  );
   const joined = Boolean(space && currentMember);
   const paired = joined && space?.members.length === 2;
-  const isBusy = status !== "idle";
+  const isBusy = status !== "idle" || avatarBusy;
   const dialogTitle = dialog && dialogTitles[dialog];
 
   function openDialog(next: SpaceDialog) {
     onClearError();
     setEditing(undefined);
     setCopyStatus("");
+    setAvatarNotice("");
     setDialog(next);
     if (next === "invite" && !inviteCode) void onCreateInvitation();
+  }
+
+  async function handleAvatarChange(file?: File) {
+    if (!file || !onUploadAvatar || isBusy) return;
+    onClearError();
+    setAvatarNotice("");
+    setAvatarBusy(true);
+    try {
+      const ok = await onUploadAvatar(file);
+      if (ok) setAvatarNotice("头像已更新");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleAvatarReset() {
+    if (!onRemoveAvatar || isBusy) return;
+    onClearError();
+    setAvatarNotice("");
+    setAvatarBusy(true);
+    try {
+      const ok = await onRemoveAvatar();
+      if (ok) setAvatarNotice("已恢复默认首字头像");
+    } finally {
+      setAvatarBusy(false);
+    }
   }
 
   return (
@@ -63,7 +102,13 @@ export function PartnerSpaceSettings({
           <ul className="settings-space-members" aria-label="空间成员列表">
             {space?.members.map(member => (
               <li key={member.id}>
-                <span className="settings-member-initial" aria-hidden="true">{Array.from(member.displayName)[0]}</span>
+                <MemberAvatar
+                  name={member.displayName}
+                  avatarMediaId={member.avatarMediaId}
+                  mediaById={mediaById}
+                  size="sm"
+                  className="settings-member-initial"
+                />
                 <span>{member.displayName}{member.id === currentMember?.id ? "（我）" : ""}</span>
               </li>
             ))}
@@ -153,42 +198,139 @@ export function PartnerSpaceSettings({
               )}
               {dialog === "manage" && space && currentMember && (
                 <>
-                  <dl className="settings-space-details">
-                    {([
-                      { key: "spaceName", label: "空间名称", text: space.name, action: "修改空间名称" },
-                      { key: "displayName", label: "我的称呼", text: currentMember.displayName, action: "修改我的称呼" }
-                    ] as const).map(field => (
-                      <div key={field.key}>
-                        <dt>{field.label}</dt>
-                        <dd>
-                          {field.text}
-                          <button type="button" className="name-pencil" aria-label={field.action} disabled={isBusy}
-                            onClick={() => { onClearError(); setEditing(field.key); setValue(field.text); }}>
-                            <Pencil size={15} aria-hidden="true" />
+                  <div className="space-manage-profile">
+                    <button
+                      type="button"
+                      className="avatar-picker-trigger"
+                      aria-label="更换我的头像"
+                      disabled={isBusy || !onUploadAvatar}
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      <MemberAvatar
+                        name={currentMember.displayName}
+                        avatarMediaId={currentMember.avatarMediaId}
+                        mediaById={mediaById}
+                        size="lg"
+                      />
+                      <span className="avatar-picker-badge" aria-hidden="true">
+                        <Camera size={14} />
+                      </span>
+                    </button>
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      aria-label="上传头像"
+                      className="sr-only-input"
+                      disabled={isBusy || !onUploadAvatar}
+                      onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        void handleAvatarChange(file);
+                      }}
+                    />
+                    <div className="space-manage-identity">
+                      <strong>{currentMember.displayName}</strong>
+                      <small>自定义头像仅在当前双人空间内展示</small>
+                      {onUploadAvatar && (
+                        <div className="action-row space-avatar-actions">
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={isBusy}
+                            onClick={() => avatarInputRef.current?.click()}
+                          >
+                            <Camera size={15} aria-hidden="true" />
+                            {avatarBusy ? "上传中…" : currentMember.avatarMediaId ? "更换头像" : "上传头像"}
                           </button>
-                        </dd>
-                      </div>
-                    ))}
+                          {currentMember.avatarMediaId && onRemoveAvatar && (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              disabled={isBusy}
+                              onClick={() => void handleAvatarReset()}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                              恢复默认
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {avatarNotice && <p className="settings-status-note" role="status">{avatarNotice}</p>}
+
+                  <dl className="settings-modal-group settings-space-details">
+                    {([
+                      { key: "spaceName", label: "空间名称", editLabel: "新空间名称", maxLength: 40, text: space.name, action: "修改空间名称" },
+                      { key: "displayName", label: "我的称呼", editLabel: "新称呼", maxLength: 24, text: currentMember.displayName, action: "修改我的称呼" }
+                    ] as const).map(field => {
+                      const active = editing === field.key;
+                      return (
+                        <div key={field.key} className={`settings-space-row${active ? " is-editing" : ""}`}>
+                          <div className="settings-space-row-head">
+                            <div className="settings-space-row-copy">
+                              <dt>{field.label}</dt>
+                              <dd>{field.text}</dd>
+                            </div>
+                            <button
+                              type="button"
+                              className="icon-button settings-edit-icon"
+                              aria-label={field.action}
+                              aria-expanded={active}
+                              disabled={isBusy}
+                              onClick={() => {
+                                onClearError();
+                                if (active) {
+                                  setEditing(undefined);
+                                } else {
+                                  setEditing(field.key);
+                                  setValue(field.text);
+                                }
+                              }}
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                          {active && (
+                            <form
+                              className="settings-inline-editor"
+                              onSubmit={async event => {
+                                event.preventDefault();
+                                if (!isBusy && value.trim() && await onRename({ [field.key]: value.trim() })) {
+                                  setEditing(undefined);
+                                }
+                              }}
+                            >
+                              <label>
+                                {field.editLabel}
+                                <input
+                                  autoFocus
+                                  required
+                                  value={value}
+                                  maxLength={field.maxLength}
+                                  onChange={event => setValue(event.target.value)}
+                                  disabled={isBusy}
+                                />
+                              </label>
+                              <div className="action-row settings-inline-actions">
+                                <button type="button" className="ghost-button" disabled={isBusy} onClick={() => setEditing(undefined)}>取消</button>
+                                <button className="primary-button" disabled={isBusy || !value.trim()}>保存</button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })}
                   </dl>
-                  {editing && (
-                    <form className="settings-detail" onSubmit={async event => {
-                      event.preventDefault();
-                      if (!isBusy && value.trim() && await onRename({ [editing]: value.trim() })) setEditing(undefined);
-                    }}>
-                      <label>{editing === "spaceName" ? "新空间名称" : "新称呼"}
-                        <input autoFocus required value={value} maxLength={editing === "spaceName" ? 40 : 24}
-                          onChange={event => setValue(event.target.value)} disabled={isBusy} />
-                      </label>
-                      <div className="action-row">
-                        <button type="button" className="ghost-button" disabled={isBusy} onClick={() => setEditing(undefined)}>取消</button>
-                        <button className="primary-button" disabled={isBusy || !value.trim()}>保存</button>
-                      </div>
-                    </form>
-                  )}
+
                   {error && <p className="v2-error" role="alert">{error}</p>}
-                  <button type="button" className="ghost-button" disabled={isBusy} onClick={() => void onRefreshSpace()}>
-                    <RotateCcw size={16} aria-hidden="true" />{isBusy && !editing ? "刷新中…" : "刷新空间"}
-                  </button>
+
+                  <footer className="modal-footer settings-manage-footer">
+                    <button type="button" className="ghost-button" disabled={isBusy} onClick={() => void onRefreshSpace()}>
+                      <RotateCcw size={16} aria-hidden="true" />{status === "refreshing" && !editing ? "刷新中…" : "刷新空间"}
+                    </button>
+                  </footer>
                 </>
               )}
             </div>

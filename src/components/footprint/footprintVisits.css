@@ -73,10 +73,13 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
   overflow-wrap: anywhere;
 }
 
@@ -110,18 +113,24 @@
 }
 
 .footprint-visit-primary {
-  min-height: 42px;
+  min-height: var(--control-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-radius: var(--radius-pill);
+  background: var(--action-light, var(--action-fill));
+  box-shadow: var(--action-glow, none);
+  color: var(--action-ink);
   font-size: var(--font-body);
   font-weight: var(--weight-strong);
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.footprint-visit-primary:active {
+  transform: scale(0.97);
 }
 
 .footprint-visit-primary:disabled {
@@ -144,8 +153,29 @@
 
 .footprint-visit-form-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.visit-form-control {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.visit-form-control-label {
+  font-size: 13px;
+  font-weight: var(--weight-strong);
+}
+
+.visit-form-footer {
+  margin-top: 2px;
+}
+
+@media (max-width: 360px) {
+  .footprint-visit-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .footprint-visit-form label {
@@ -294,9 +324,9 @@
   display: grid;
   gap: 12px;
   padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid var(--glass-control-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-control-bg);
 }
 
 .visit-form-photo-grid {
@@ -483,6 +513,7 @@
   display: grid;
   gap: 10px;
   min-width: 0;
+  animation: glass-view-enter-forward var(--motion-page) cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .visit-detail-toolbar,
@@ -537,9 +568,13 @@
   display: grid;
   gap: 13px;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .visit-detail-paper :is(h2, h3, p, dl, dd) {
@@ -577,9 +612,10 @@
 
 .visit-detail-facts {
   display: flex;
-  gap: 13px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   padding-block: 8px;
-  border-block: 1px solid var(--line);
+  border-block: 1px solid var(--line-soft);
   font-size: 14px;
 }
 

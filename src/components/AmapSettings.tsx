@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { AmapAction, AmapStatus } from "../../shared/placeSearch";
 import { requestAmap } from "../services/amapClient";
 import { AppModal } from "./AppModal";
+import { confirmAction } from "./confirmDialog";
 
 export function AmapSettings({
   user,
@@ -19,7 +20,7 @@ export function AmapSettings({
   const [error, setError] = useState("");
   async function apply(action: Extract<AmapAction, { action: "save" | "delete" | "toggle" }>) {
     if (busy) return;
-    if (action.action === "delete" && !window.confirm("删除个人高德密钥？之后将使用当前底图的搜索服务。"))
+    if (action.action === "delete" && !(await confirmAction("删除个人高德密钥？之后将使用当前底图的搜索服务。")))
       return;
     setBusy(true);
     setError("");
@@ -102,6 +103,7 @@ export function AmapSettings({
               {status?.configured && (
                 <>
                   <button
+                    type="button"
                     className="ghost-button danger"
                     disabled={busy}
                     onClick={() => void apply({ action: "delete" })}
@@ -109,6 +111,7 @@ export function AmapSettings({
                     删除密钥
                   </button>
                   <button
+                    type="button"
                     className="ghost-button"
                     disabled={busy}
                     onClick={() => void apply({ action: "toggle", enabled: !status.enabled })}
@@ -118,6 +121,7 @@ export function AmapSettings({
                 </>
               )}
               <button
+                type="button"
                 className="primary-button"
                 disabled={busy || !key.trim()}
                 onClick={() => void apply({ action: "save", key: key.trim() })}

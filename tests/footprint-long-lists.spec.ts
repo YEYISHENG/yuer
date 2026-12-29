@@ -572,9 +572,15 @@ test.describe("足迹回顾", () => {
     await expectTrendAlignedWithMonthBars(page, "评分趋势");
     await expect(trend.locator(".time-trend-empty")).toHaveCount(9);
     await expect(trend.locator(".time-trend-month[data-focused]")).toHaveText("12");
+    const focusDot = trend.locator(".time-trend-focus-dot");
+    const initialDotX = Number(await focusDot.getAttribute("cx"));
+    const initialPillX = await trend.locator(".time-trend-month-pill").evaluate((el) => getComputedStyle(el).getPropertyValue("--trend-pill-x"));
     await trend.getByRole("button", { name: /^2026年10月/ }).click();
     await expect(trend.locator(".time-trend-readout")).toHaveText("2026年10月 · 4.3 分");
     await expect(trend.locator(".time-trend-month[data-focused]")).toHaveText("10");
+    await expect.poll(async () => Number(await focusDot.getAttribute("cx"))).toBeLessThan(initialDotX - 20);
+    const movedPillX = await trend.locator(".time-trend-month-pill").evaluate((el) => getComputedStyle(el).getPropertyValue("--trend-pill-x"));
+    expect(movedPillX).not.toBe(initialPillX);
     await trend.getByText("查看每月数据").click();
     await expect(trend.locator("dt")).toHaveText(["2026年12月", "2026年11月", "2026年10月"]);
     await expect(trend.getByText("2026年10月", { exact: true }).locator("..")).toContainText("4.3 分");

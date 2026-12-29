@@ -1,6 +1,6 @@
 import type { ClosePolicy } from "../../components/AppModal";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ImagePlus, Lock, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Check, ImagePlus, Lock, X } from "lucide-react";
 import {
   type CatalogWork,
   type MemoryJournal,
@@ -10,6 +10,10 @@ import {
   workStatusLabels
 } from "../../../shared/memoryJournal";
 import type { V2MediaAsset, V2MemoryCard, V2MemoryVisibility, V3FootprintArea } from "../../services/partnerSpaceClient";
+import { DatePicker } from "../../components/DatePicker";
+import { OptionPicker } from "../../components/OptionPicker";
+import { StarRating } from "../../components/StarRating";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { categoryOf, journalCategories, journalLabels, progressInfo, type JournalFilter } from "./journalPresentation";
 import { WorkCover, WorkPicker } from "./WorkPicker";
 import { type JournalWrite } from "./journalWrite";
@@ -95,9 +99,41 @@ export function MemoryJournalEditor({
   const progress = isMedia ? progressInfo(work ?? { kind }) : undefined;
   const canChangeVisibility = !card || (card.ownerId === memberId && !card.deleteRequestedBy);
   const otherReviewer = !!Object.keys(card?.reviews ?? {}).find((id) => id !== memberId);
-  const availableAreas = areas.filter(
-    (area) => area.visibility === "shared" || (visibility === "private" && area.creatorId === memberId)
+  const availableAreas = useMemo(
+    () => areas.filter((area) => area.visibility === "shared" || (visibility === "private" && area.creatorId === memberId)),
+    [areas, visibility, memberId]
   );
+  const areaOptions = useMemo(
+    () => [
+      {
+        value: "",
+        label: availableAreas.length ? "不关联足迹地点" : "暂无可选地点",
+        description: availableAreas.length ? undefined : "请先在足迹地图添加地点"
+      },
+      ...availableAreas.map((area) => ({ value: area.id, label: area.name }))
+    ],
+    [availableAreas]
+  );
+  const visibilityValues: readonly V2MemoryVisibility[] = ["shared", "private"];
+  const visibilityPill = useGlidingPill<HTMLDivElement>({
+    activeIndex: visibility === "private" ? 1 : 0,
+    itemCount: 2,
+    onSelectIndex: canChangeVisibility ? (index) => setVisibility(visibilityValues[index]) : undefined
+  });
+  const workStatusEntries = useMemo(
+    () => (work ? (Object.entries(workStatusLabels(work.kind)) as Array<[NonNullable<MemoryJournal["status"]>, string]>) : []),
+    [work]
+  );
+  const currentWorkStatus = journal.status ?? "doing";
+  const statusActiveIndex = Math.max(0, workStatusEntries.findIndex(([key]) => key === currentWorkStatus));
+  const statusPill = useGlidingPill<HTMLDivElement>({
+    activeIndex: statusActiveIndex,
+    itemCount: workStatusEntries.length,
+    onSelectIndex: (index) => {
+      const next = workStatusEntries[index]?.[0];
+      if (next) setJournal((old) => ({ ...old, status: next }));
+    }
+  });
   const photoIds = assetIds.filter((id) => id !== journal.posterId);
   const canSave = isMedia ? !!work : short ? !!content.trim() : !!title.trim() && (!isAnniversary || !!journal.date);
   const fileSlots = photoLimit - assetIds.length - files.length - (isMedia && work?.poster && !journal.posterId ? 1 : 0);
@@ -157,14 +193,29 @@ export function MemoryJournalEditor({
       </header>
 
       <div className="journal-sheet-body">
-        <div className="journal-scope journal-vis-banner" role="group" aria-label="可见范围">
+        <div
+          ref={visibilityPill.containerRef}
+          className="journal-scope journal-vis-banner glass-pill-bar glass-segment-track"
+          role="group"
+          aria-label="可见范围"
+          {...(canChangeVisibility ? visibilityPill.pointerHandlers : {})}
+        >
+          <GlassActivePill
+            pillRef={visibilityPill.pillRef}
+            style={visibilityPill.pillStyle}
+            ready={visibilityPill.isReady}
+            gliding={visibilityPill.isGliding}
+            dragging={visibilityPill.isDragging}
+            variant="segment"
+          />
           <button
             type="button"
             aria-pressed={visibility === "shared"}
             disabled={!canChangeVisibility}
             onClick={() => setVisibility("shared")}
           >
-            共享记忆 · 双方可见
+            <span>共享记忆</span>
+            <small>双方可见</small>
           </button>
           <button
             type="button"
@@ -173,7 +224,8 @@ export function MemoryJournalEditor({
             onClick={() => setVisibility("private")}
           >
             <Lock size={12} />
-            私密记忆 · 仅自己
+            <span>私密记忆</span>
+            <small>仅自己</small>
           </button>
         </div>
 
@@ -219,39 +271,43 @@ export function MemoryJournalEditor({
             )}
 
             {work && (
-              <div className="journal-field-row">
-                <label>
-                  状态
-                  <select
-                    value={journal.status ?? "doing"}
-                    onChange={(event) => setJournal({ ...journal, status: event.target.value as MemoryJournal["status"] })}
+              <div className="journal-media-controls">
+                <div className="journal-control-field">
+                  <span className="journal-field-caption">状态</span>
+                  <div
+                    ref={statusPill.containerRef}
+                    className="journal-status-segment glass-pill-bar glass-segment-track"
+                    role="group"
+                    aria-label="状态"
+                    {...statusPill.pointerHandlers}
                   >
-                    {Object.entries(workStatusLabels(work.kind)).map(([key, label]) => (
-                      <option key={key} value={key}>
+                    <GlassActivePill
+                      pillRef={statusPill.pillRef}
+                      style={statusPill.pillStyle}
+                      ready={statusPill.isReady}
+                      gliding={statusPill.isGliding}
+                      dragging={statusPill.isDragging}
+                      variant="segment"
+                    />
+                    {workStatusEntries.map(([key, label]) => (
+                      <button
+                        type="button"
+                        key={key}
+                        aria-pressed={currentWorkStatus === key}
+                        onClick={() => setJournal({ ...journal, status: key })}
+                      >
                         {label}
-                      </option>
+                      </button>
                     ))}
-                  </select>
-                </label>
-                <label>
-                  我的评分
-                  <select
-                    value={review.score ?? ""}
-                    onChange={(event) =>
-                      setReview({
-                        ...review,
-                        score: event.target.value ? Number(event.target.value) : undefined
-                      })
-                    }
-                  >
-                    <option value="">未评分</option>
-                    {Array.from({ length: 10 }, (_, index) => (index + 1) / 2).map((score) => (
-                      <option key={score} value={score}>
-                        {score} 星
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  </div>
+                </div>
+                <StarRating
+                  label="我的评分"
+                  unit="星"
+                  value={review.score}
+                  disabled={saving}
+                  onChange={(score) => setReview({ ...review, score })}
+                />
               </div>
             )}
 
@@ -291,15 +347,20 @@ export function MemoryJournalEditor({
               />
             </label>
             {isAnniversary && (
-              <label>
-                纪念日期
-                <input
-                  type="date"
-                  required
+              <div className="journal-control-field">
+                <span className="journal-field-caption">纪念日期</span>
+                <DatePicker
                   value={journal.date ?? ""}
-                  onChange={(event) => setJournal({ ...journal, date: event.target.value || undefined })}
+                  onChange={(nextDate) => setJournal({ ...journal, date: nextDate || undefined })}
+                  title="选择纪念日期"
+                  eyebrow="纪念日"
+                  ariaLabel="纪念日期"
+                  placeholder="请选择纪念日期"
+                  presets="past"
+                  allowClear={false}
+                  disabled={saving}
                 />
-              </label>
+              </div>
             )}
           </>
         )}
@@ -338,49 +399,73 @@ export function MemoryJournalEditor({
           </label>
         )}
         {(isMedia || isPlan) && (
-          <label>
-            {isMedia ? "记录日期" : "计划日期"}
-            <input type="date" value={journal.date ?? ""}
-              onChange={(event) => setJournal({ ...journal, date: event.target.value || undefined })} />
-          </label>
-        )}
-        <label>
-          地点 · 关联足迹
-          <select value={availableAreas.some((area) => area.id === journal.areaId) ? journal.areaId : ""}
-            onChange={(event) => setJournal({ ...journal, areaId: event.target.value || undefined })}>
-            <option value="">{availableAreas.length ? "选择地图上的足迹" : "暂无可选地点，请先在足迹地图添加"}</option>
-            {availableAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
-          </select>
-        </label>
-        {isAnniversary && (
-          <label className="journal-check">
-            <input
-              type="checkbox"
-              checked={journal.yearly ?? true}
-              onChange={(event) => setJournal({ ...journal, yearly: event.target.checked })}
+          <div className="journal-control-field">
+            <span className="journal-field-caption">{isMedia ? "记录日期" : "计划日期"}</span>
+            <DatePicker
+              value={journal.date ?? ""}
+              onChange={(nextDate) => setJournal({ ...journal, date: nextDate || undefined })}
+              title={isMedia ? "选择记录日期" : "选择计划日期"}
+              eyebrow={isMedia ? "书影音" : "计划"}
+              ariaLabel={isMedia ? "记录日期" : "计划日期"}
+              placeholder="选填日期"
+              presets={isPlan ? "future" : "past"}
+              disabled={saving}
             />
-            每年纪念，提前 14 天提示
-          </label>
+          </div>
+        )}
+        <div className="journal-control-field">
+          <span className="journal-field-caption">地点 · 关联足迹</span>
+          <OptionPicker
+            value={availableAreas.some((area) => area.id === journal.areaId) ? journal.areaId ?? "" : ""}
+            options={areaOptions}
+            onChange={(nextAreaId) => setJournal({ ...journal, areaId: nextAreaId || undefined })}
+            title="关联足迹地点"
+            eyebrow="地点"
+            ariaLabel="地点 · 关联足迹"
+            placeholder={availableAreas.length ? "选择地图上的足迹" : "暂无可选地点，请先在足迹地图添加"}
+            searchPlaceholder="搜索足迹地点"
+            searchable={availableAreas.length > 0}
+            disabled={saving || !availableAreas.length}
+          />
+        </div>
+        {isAnniversary && (
+          <button
+            type="button"
+            className="journal-toggle-chip"
+            aria-pressed={journal.yearly ?? true}
+            onClick={() => setJournal({ ...journal, yearly: !(journal.yearly ?? true) })}
+          >
+            <span className="journal-toggle-check" aria-hidden="true">
+              {(journal.yearly ?? true) ? <Check size={14} /> : null}
+            </span>
+            <span>每年纪念，提前 14 天提示</span>
+          </button>
         )}
 
         {isPlan && (
           <div className="journal-check-row">
-            <label className="journal-check">
-              <input
-                type="checkbox"
-                checked={!!journal.done}
-                onChange={(event) => setJournal({ ...journal, done: event.target.checked })}
-              />
-              已实现
-            </label>
-            <label className="journal-check">
-              <input
-                type="checkbox"
-                checked={!!journal.pinned}
-                onChange={(event) => setJournal({ ...journal, pinned: event.target.checked })}
-              />
-              优先展示
-            </label>
+            <button
+              type="button"
+              className="journal-toggle-chip"
+              aria-pressed={!!journal.done}
+              onClick={() => setJournal({ ...journal, done: !journal.done })}
+            >
+              <span className="journal-toggle-check" aria-hidden="true">
+                {journal.done ? <Check size={14} /> : null}
+              </span>
+              <span>已实现</span>
+            </button>
+            <button
+              type="button"
+              className="journal-toggle-chip"
+              aria-pressed={!!journal.pinned}
+              onClick={() => setJournal({ ...journal, pinned: !journal.pinned })}
+            >
+              <span className="journal-toggle-check" aria-hidden="true">
+                {journal.pinned ? <Check size={14} /> : null}
+              </span>
+              <span>优先展示</span>
+            </button>
           </div>
         )}
 

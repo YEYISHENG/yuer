@@ -77,7 +77,21 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
     }
   }
 
-  if (userId === undefined) return <p role="status">正在恢复登录…</p>;
+  if (userId === undefined) {
+    return (
+      <main className="app-shell">
+        <section className="phone-frame">
+          <div className="phone-content">
+            <section className="space-loading" aria-busy="true">
+              <p role="status">正在恢复登录…</p>
+              <div aria-hidden="true" />
+              <div aria-hidden="true" />
+            </section>
+          </div>
+        </section>
+      </main>
+    );
+  }
   if (userId && mode !== "reset") return <App key={userId} emailUserId={userId} />;
   const title = { login: "登录", signup: "注册并验证邮箱", forgot: "发送重置邮件", reset: "设置新密码" }[mode];
   return (

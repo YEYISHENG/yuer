@@ -868,6 +868,23 @@
 
 .space-loading > div {
   height: 112px;
+  border: 1px solid var(--glass-border);
   background: var(--panel-fill);
   border-radius: var(--radius-panel);
+  animation: space-loading-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes space-loading-pulse {
+  0%, 100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-loading > div {
+    animation: none;
+  }
 }

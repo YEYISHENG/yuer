@@ -383,7 +383,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-calendars > button:hover {
-  background-color: var(--well);
+  background-color: var(--glass-hover-bg);
 }
 
 .journal-calendars > .is-upcoming {
@@ -520,7 +520,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-group[data-category="anniversaries"] .journal-calendars > button:hover {
-  background-color: var(--neutral-fill);
+  background-color: var(--glass-hover-bg);
 }
 
 .journal-group[data-category="anniversaries"] .journal-calendar-leaf {
@@ -1156,8 +1156,8 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-search .journal-match:hover {
-  border-color: var(--accent-line);
-  background-color: var(--neutral-fill);
+  border-color: var(--glass-hover-border);
+  background-color: var(--glass-hover-bg);
 }
 
 .journal-hero {

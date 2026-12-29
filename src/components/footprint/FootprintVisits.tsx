@@ -149,7 +149,9 @@ export function FootprintVisitComposer({
   const outingOptionsId = useId();
   const revisitLabelId = useId();
   const categories = footprintCategoryLevels(category);
-  const isFood = /美食|餐饮|餐厅|咖啡|小吃|茶饮|甜品|奶茶|酒吧|烘焙|饭店|coffee|café/i.test(`${primaryCategory || category || ""} ${placeName}`);
+  const isFood = /美食|餐饮|餐厅|饭店|饭馆|菜馆|酒楼|酒家|食堂|小馆|餐馆|火锅|涮肉|串串|烧烤|烤肉|烤鱼|日料|寿司|居酒屋|拉面|面馆|粉面|米粉|螺蛳粉|米线|粤菜|川菜|湘菜|江浙菜|本帮菜|东北菜|西北菜|云南菜|贵州菜|泰餐|西餐|意餐|法餐|韩餐|自助|早茶|茶楼|茶馆|茶室|茶饮|奶茶|咖啡|甜品|甜点|糖水|蛋糕|烘焙|面包|冰激凌|冰淇淋|雪糕|炸鸡|汉堡|披萨|轻食|沙拉|小吃|夜市|排档|酒吧|清吧|酒馆|精酿|小酌|bistro|cafe|café|coffee|bar|pub|restaurant|bakery|dessert|ramen|sushi|hotpot|bbq/i.test(
+    `${primaryCategory || category || ""} ${subcategory || ""} ${placeName}`
+  );
   const photoCount = retainedPhotoIds.length + photos.length;
 
   return (
@@ -260,13 +262,15 @@ export function FootprintVisitComposer({
 
           <div className="visit-form-section">
             <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
-            <div className="footprint-visit-food">
-              <p className="visit-revisit-label">{isFood ? "人均和推荐菜（可选）" : "人均和亮点（可选）"}</p>
-              <div className="footprint-visit-form-grid">
-                <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
-                <label>{isFood ? "推荐菜" : "亮点推荐"}<input value={highlights} maxLength={200} placeholder="选填" onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
+            {isFood || cost || highlights ? (
+              <div className="footprint-visit-food">
+                <p className="visit-revisit-label">人均和推荐菜（可选）</p>
+                <div className="footprint-visit-form-grid">
+                  <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
+                  <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
+                </div>
               </div>
-            </div>
+            ) : null}
             <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
             <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
             <div>

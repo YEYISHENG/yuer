@@ -9,8 +9,10 @@ import {
   Lock,
   MapPin,
   Plus,
+  Users,
   X
 } from "lucide-react";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { anniversaryClock, localDate, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
 import type {
   V2MediaAsset,
@@ -194,6 +196,12 @@ export function MemoryJournal({
     setExpanded(new Set());
     if (filter === "other") setFilter("all");
   }
+
+  const scopePill = useGlidingPill<HTMLDivElement>({
+    activeIndex: scope === "shared" ? 0 : 1,
+    itemCount: 2,
+    onSelectIndex: (index) => switchScope(index === 0 ? "shared" : "private")
+  });
 
   function togglePlan(card: V2MemoryCard) {
     setError("");
@@ -412,21 +420,14 @@ export function MemoryJournal({
 
   return (
     <div className="memory-journal" ref={listRef} data-sheet-open={creating || Boolean(active) ? "true" : undefined}>
-      <div className="journal-toolbar">
-        <div className="journal-scope compact" role="group" aria-label="记忆可见范围" data-scope={scope}>
-          <span className="journal-scope-pill" aria-hidden="true" />
-          <button type="button" aria-pressed={scope === "shared"} onClick={() => switchScope("shared")}>
-            共享
-          </button>
-          <button type="button" aria-pressed={scope === "private"} onClick={() => switchScope("private")}>
-            私密
-          </button>
-        </div>
+      <header className="journal-header">
+        <h1 className="page-heading">记忆</h1>
         <div className="journal-actions">
           {organize}
           <button
             type="button"
             className="primary-button journal-create"
+            aria-label="新建记忆"
             onClick={(event) => {
               trigger.current = event.currentTarget;
               setError("");
@@ -434,26 +435,54 @@ export function MemoryJournal({
               setEditing(false);
             }}
           >
-            <Plus size={15} />
-            新建记忆
+            <Plus size={15} aria-hidden="true" />
+            新建
           </button>
         </div>
+      </header>
+
+      <div
+        ref={scopePill.containerRef}
+        className="journal-scope-glass glass-segment-track glass-pill-bar"
+        role="group"
+        aria-label="记忆可见范围"
+        data-scope={scope}
+        {...scopePill.pointerHandlers}
+      >
+        <GlassActivePill
+          pillRef={scopePill.pillRef}
+          style={scopePill.pillStyle}
+          ready={scopePill.isReady}
+          gliding={scopePill.isGliding}
+          dragging={scopePill.isDragging}
+          variant="segment"
+        />
+        <button type="button" aria-pressed={scope === "shared"} onClick={() => switchScope("shared")}>
+          <Users size={14} aria-hidden="true" />
+          共享
+        </button>
+        <button type="button" aria-pressed={scope === "private"} onClick={() => switchScope("private")}>
+          <Lock size={14} aria-hidden="true" />
+          私密
+        </button>
       </div>
 
-      <div className="journal-filter" role="group" aria-label="记忆分类">
-        {filters.map((value) => (
-          <button
-            type="button"
-            key={value}
-            aria-pressed={filter === value}
-            onClick={() => {
-              setFilter(value);
-              setKind("all");
-            }}
-          >
-            {value === "insideJokes" ? "梗" : journalLabels[value]}
-          </button>
-        ))}
+      <div className="journal-filter-tabs-wrap">
+        <div className="journal-filter journal-filter-tabs" role="group" aria-label="记忆分类">
+          {filters.map((value) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={filter === value}
+              onClick={() => {
+                setFilter(value);
+                setKind("all");
+              }}
+            >
+              {value === "insideJokes" ? "梗" : journalLabels[value]}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="journal-stream" aria-label="记忆卡片列表">

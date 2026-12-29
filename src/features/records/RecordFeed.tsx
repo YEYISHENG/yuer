@@ -1,3 +1,4 @@
+import { JournalCover } from "./JournalCover";
 import { type RecordComment, type SpaceData } from "../../domain";
 import { actorLabels, mediaKindLabels, type RelationshipSide } from "../shared/presentation";
 import {
@@ -49,6 +50,7 @@ export function FeedSection({
   v2MemberSides,
   v2MediaAssets,
   highlightRecordId,
+  journal,
   hideHeading = false,
   showExample = false,
   page,
@@ -61,6 +63,7 @@ export function FeedSection({
   v2MemberSides?: Map<string, RelationshipSide>;
   v2MediaAssets: V2MediaAsset[];
   highlightRecordId: string | null;
+  journal?: { archive: boolean; query: string };
   hideHeading?: boolean;
   showExample?: boolean;
   page?: { limit: number; onMore: () => void };
@@ -107,7 +110,12 @@ export function FeedSection({
   ].sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
 
   const byDate = new Map<string, FeedItem[]>();
-  for (const item of feedItems) {
+  const home = journal && !journal.archive;
+  const query = journal?.query.trim().toLowerCase();
+  const visible = home ? feedItems.slice(0, 3) : query
+    ? feedItems.filter(item => [item.content, item.authorLabel].some(value => value.toLowerCase().includes(query)))
+    : feedItems;
+  for (const item of visible) {
     const created = new Date(item.createdAt);
     const date = Number.isNaN(created.getTime()) ? "" : localDateKey(created);
     const records = byDate.get(date);
@@ -116,7 +124,8 @@ export function FeedSection({
   }
 
   return (
-    <section className="feed-section" aria-label="共享记录流">
+    <section className={home ? "feed-section journal-recent" : "feed-section"} aria-label={home ? "最近的日常" : "共享记录流"}>
+      {home && <JournalCover items={feedItems} onOpen={onOpenRecord} />}
       {hideHeading ? null : (
         <div className="section-heading">
           <Archive size={18} />
@@ -125,9 +134,9 @@ export function FeedSection({
       )}
 
       {showExample ? <OnboardingExample kind="record" /> : null}
-      {feedItems.length ? [...byDate].slice(0, page?.limit).map(([date, items]) => (
+      {visible.length ? [...byDate].slice(0, page?.limit).map(([date, items]) => (
         <section className="diary-day" key={date} aria-label={date || "未标日期"}>
-          <h3>{date ? <time dateTime={date}>{new Date(items[0].createdAt).toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" })}</time> : "未标日期"}</h3>
+          <h3>{date ? <time dateTime={date}>{new Date(items[0].createdAt).toLocaleDateString("zh-CN", { year: date.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric", month: "long", day: "numeric", weekday: "short" })}</time> : "未标日期"}</h3>
           {items.map(record => (
               <article
                 className={`record-card ${record.authorSide}-record-card ${record.source === "v2" ? "v2-record-card" : ""} ${
@@ -180,7 +189,7 @@ export function FeedSection({
             ))}
         </section>
       )) : (
-        showExample ? null : <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>
+        home || showExample ? null : query ? <p className="feed-empty">没有找到匹配的记录。</p> : <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>
       )}
       {page && byDate.size > page.limit && (
         <button className="ghost-button full-width-button" type="button" onClick={page.onMore}>查看更多记录</button>

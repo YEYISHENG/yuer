@@ -787,6 +787,7 @@ export function FootprintView({
           mapCenter={mapCenter}
           expanded={mapView.expanded}
           target={mapView.target}
+          preview={!serverActiveMemberId}
           partnerLocation={partnerLocation}
           savedPlaces={mapPlaceMarkers}
           onOpenPlace={(place) => {
@@ -829,6 +830,12 @@ export function FootprintView({
             <span className="location-switch-track" aria-hidden="true" />
           </button>
           <small role="status">{sharingStatusText}</small>
+          {!partnerLocation && serverMembers.length > 1 && (
+            <div className="resting-cat">
+              <IllustratedFootprintCat variant={partnerCatVariant} />
+              <span>TA 暂未共享位置</span>
+            </div>
+          )}
           {sharing.error ? <p role="alert">{sharing.error}</p> : null}
         </section>
       ) : null}

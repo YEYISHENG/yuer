@@ -70,6 +70,7 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
     await route.continue({ url: "http://127.0.0.1:8788" + path });
   });
   await page.goto("/");
+  await expect(page.getByText("两个人的生活，慢慢记下来。")).toBeVisible();
   await page.getByRole("button", { name: "忘记密码" }).click();
   await page.getByLabel("邮箱", { exact: true }).fill(user.email);
   const reset = page.waitForRequest(request => request.url().includes("/auth/v1/recover"));

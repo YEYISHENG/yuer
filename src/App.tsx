@@ -1,3 +1,4 @@
+import { useRecordSync } from "./features/records/useRecordSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
 import { resolveFootprintMapCenter, type FootprintMapCenter } from "./services/footprintMapProvider";
@@ -170,6 +171,7 @@ import {
   ClipboardList,
   Plus,
   Save,
+  Send,
   Swords,
   Trash2,
   X,
@@ -394,6 +396,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     emailUserId ? "settings" : readViewModeFromHash("records")
   );
+  const [archiveQuery, setArchiveQuery] = useState<string | null>(null);
   const [ideasMode, setIdeasMode] = useState<IdeasMode>("feed");
   const [ideasProposalCollapsed, setIdeasProposalCollapsed] = useState(false);
   const [ideasInspirationCollapsed, setIdeasInspirationCollapsed] = useState(true);
@@ -407,7 +410,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [publishMemoryIds, setPublishMemoryIds] = useState<Set<string>>(new Set());
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [organizeStatus, setOrganizeStatus] = useState<string>("AI 只会在你点击“帮我整理”后出现。");
+  const [organizeStatus, setOrganizeStatus] = useState<string>("");
   const [selectedMemoryId, setSelectedMemoryId] = useState<string | null>(null);
   const [journalFootprintId, setJournalFootprintId] = useState<string | null>(null);
   const [selectedV2MemoryId, setSelectedV2MemoryId] = useState<string | null>(null);
@@ -574,6 +577,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   });
 
   const activeSpaceId = v2Space?.id;
+  const recordsStale = useRecordSync(
+    v2Content && v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed"
+      && (viewMode === "records" || viewMode === "drafts") ? viewMode : null,
+    activeSpaceId, v2ActiveSessionToken, setV2Content
+  );
   useEffect(() => {
     if (viewMode !== "footprints" || !activeSpaceId || !v2ActiveSessionToken || v2Status !== "idle") return;
     const token = v2ActiveSessionToken;
@@ -976,6 +984,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   function openView(nextViewMode: ViewMode) {
     recordFeedScroll.current = undefined;
+    setArchiveQuery(null);
     setViewMode(nextViewMode);
     setNavIconPulse((current) => ({ tab: nextViewMode, nonce: (current?.nonce ?? 0) + 1 }));
     setIdeasMode("feed");
@@ -1012,10 +1021,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       window.removeEventListener("popstate", syncViewFromHash);
     };
   }, [emailUserId]);
-
-  function openIdeaComposer() {
-    openComposer();
-  }
 
   async function regenerateHomeSummary() {
     if (!v2Space || !v2ActiveMember) {
@@ -1113,8 +1118,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await publishV2Draft(v2Space.id, draft.id, memoryCardIds, v2ActiveSessionToken);
       clearComposerState();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      setViewMode("drafts");
       setIdeasMode("feed");
+      setArchiveQuery(null);
       setSelectedRecordId(null);
       setRecordCommentDraft("");
     } catch (caught) {
@@ -2124,24 +2129,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   function openComposer() {
-    spaceComposer.reset();
-    setViewMode("drafts");
+    clearComposerState();
     setIdeasMode("compose");
     setSelectedRecordId(null);
     setRecordCommentDraft("");
-    setActiveDraft(null);
     setComposerActor(activeActor);
-    setDraftContent("");
-    setCandidates([]);
-    setSelectedCandidateIds(new Set());
-    setConfirmedCandidateIds(new Set());
-    setPublishMemoryIds(new Set());
-    setError(null);
-    setOrganizeStatus("AI 只会在你点击“帮我整理”后出现。");
   }
 
   function openDraft(draft: Draft) {
-    setViewMode("drafts");
     setIdeasMode("compose");
     const draftMemories = spaceData.memories.filter((memory) => memory.sourceDraftId === draft.id && !memory.sourceRecordId);
     setActiveDraft(draft);
@@ -2215,7 +2210,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setConfirmedCandidateIds(new Set());
     setPublishMemoryIds(new Set());
     setError(null);
-    setOrganizeStatus("AI 只会在你点击“帮我整理”后出现。");
+    setOrganizeStatus("");
   }
 
   async function handleOrganize() {
@@ -2841,7 +2836,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     });
 
     clearComposerState();
-    setViewMode("drafts");
+    setArchiveQuery(null);
     setIdeasMode("feed");
     setSelectedRecordId(null);
     setRecordCommentDraft("");
@@ -2856,15 +2851,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       <div className="composer-header">
         <div>
           <p className="eyebrow">{currentDraftActorLabel}的私密草稿</p>
-          <h2>{currentDraftActorLabel}先放进自己的背包</h2>
+          <h2>写记录</h2>
         </div>
-        <button className="icon-button" type="button" onClick={() => void saveAndCloseDraft()} aria-label="保存并关闭草稿">
-          <Save size={18} />
-        </button>
-      </div>
-
-      <div className="composer-actor-note">
-        这条记录将以 <strong>{currentDraftActorLabel}</strong> 的身份发布。关闭时可以保存到草稿箱，也可以明确丢弃。
+        <small>发布前仅自己可见</small>
       </div>
 
       <textarea
@@ -2956,18 +2945,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           </button>
         </section>
       ) : (
-        <div className="empty-candidate">
+        organizeStatus && <div className="empty-candidate">
           <Check size={18} />
           {organizeStatus}
         </div>
       )}
 
-      <section className="publish-preview" aria-label="发布前确认">
-        <h3>发布前确认</h3>
-        <p>将发布为共享记录：</p>
-        <blockquote>{draftContent.trim() || "还没有可发布的内容。"}</blockquote>
-        <p>将跟随这条记录共享的记忆卡片：</p>
-        {activeDraftMemories.length || publishPreviewMemories.length ? (
+      {activeDraftMemories.length || publishPreviewMemories.length ? (
+        <section className="publish-preview" aria-label="发布前确认">
+          <h3>一起分享的记忆</h3>
           <div className="publish-memory-list">
             {[...activeDraftMemories, ...publishPreviewMemories]
               .filter((memory, index, all) => all.findIndex((item) => item.id === memory.id) === index)
@@ -2982,15 +2968,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 </label>
               ))}
           </div>
-        ) : (
-          <small>暂无已确认记忆。可以直接发布记录，也可以先保存为私密卡片。</small>
-        )}
-        <small>未勾选的私密卡片会继续留在自己的记忆库里。</small>
-        <button className="primary-button full-width-button" type="button" onClick={handlePublish} disabled={!draftContent.trim()}>
-          <Swords size={17} />
-          发布共享记录
-        </button>
-      </section>
+          <small>未勾选的私密卡片仍然仅自己可见。</small>
+        </section>
+      ) : null}
+      <button className="primary-button full-width-button" type="button" onClick={handlePublish} disabled={!draftContent.trim()}>
+        <Send size={17} />
+        发布共享记录
+      </button>
     </section>
   );
 
@@ -3274,14 +3258,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   useLayoutEffect(() => {
     const scroller = phoneContentRef.current;
     if (!scroller) return;
-    if (recordDetailKey) {
+    if (recordDetailKey || ideasMode === "compose") {
       scroller.scrollTop = 0;
       return;
     }
     const previous = recordFeedScroll.current;
     recordFeedScroll.current = undefined;
     if (previous?.view === viewMode) scroller.scrollTop = previous.top;
-  }, [recordDetailKey, viewMode]);
+  }, [recordDetailKey, viewMode, ideasMode]);
 
   const recordDetail = selectedRecordDetail ? (
     <RecordDetailView
@@ -3321,6 +3305,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     <main className="app-shell">
       <section className="phone-frame">
         <div className="phone-content" ref={phoneContentRef}>
+        {recordsStale && <p role="status">暂时无法同步，正在显示上次的记录。</p>}
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && (
@@ -3362,60 +3347,64 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           />
         )}
 
-        {viewMode === "records" && (recordDetail ?? (
+        {viewMode === "records" && ideasMode !== "compose" && (recordDetail ?? (
           <div className="diary-page">
             <header className="diary-heading">
               <h1 className="page-heading">记录</h1>
               <div className="action-row">
-                <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${diaryRecords.length} 条共享记录`}
-                  onClick={() => {
-                    setIdeasInspirationCollapsed(true);
-                    setIdeasRecordsCollapsed(false);
-                    openView("drafts");
-                  }}>
-                  全部记录
-                  <span aria-hidden="true">{diaryRecords.length}</span>
+                <button type="button" className="ghost-button" aria-label={archiveQuery === null ? "全部记录" : "返回首页"}
+                  aria-description={`共 ${diaryRecords.length} 条共享记录`}
+                  onClick={() => setArchiveQuery(archiveQuery === null ? "" : null)}>
+                  {archiveQuery === null ? <>全部记录 <span aria-hidden="true">{diaryRecords.length}</span></> : "返回首页"}
                 </button>
-                <button type="button" className="primary-button" onClick={() => {
-                  openView("drafts");
-                  openIdeaComposer();
-                }}><Plus size={16} aria-hidden="true" />写记录</button>
+                <button type="button" className="primary-button" onClick={openComposer}><Plus size={16} aria-hidden="true" />写记录</button>
               </div>
             </header>
-            <WeeklyReview
-              records={diaryRecords}
-              summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
-              members={v2ActiveMember ? v2Members : undefined}
-              preference={v2SummaryPreference}
-              isGenerating={v2SummaryStatus === "generating"}
-              preferenceDisabled={v2ContentStatus !== "idle"}
-              onUpdatePreference={handleUpdateV2SummaryPreference}
-              onGenerate={regenerateHomeSummary}
-              notice={summaryNotice}
-            />
-            {v2ActiveMember ? (
-              <HomeV2ReminderPanel
-                reminders={v2Reminders}
-                memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
-                reminderTitle={v2ReminderTitle}
-                reminderDate={v2ReminderDate}
-                reminderNote={v2ReminderNote}
-                reminderSourceMemoryId={v2ReminderSourceMemoryId}
-                disabled={v2ContentStatus !== "idle"}
-                onReminderTitleChange={setV2ReminderTitle}
-                onReminderDateChange={setV2ReminderDate}
-                onReminderNoteChange={setV2ReminderNote}
-                onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
-                onCreateReminder={handleCreateV2Reminder}
-                onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
-              />
-            ) : null}
+            {archiveQuery !== null && (
+              <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
+                onChange={event => setArchiveQuery(event.target.value)} />
+            )}
+            <FeedSection {...diaryProps} hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "" }}
+              page={{ limit: visibleDiaryDays, onMore: () => setVisibleDiaryDays(days => days + 14) }} />
+            {archiveQuery === null && <>
+              <details className="journal-week">
+                <summary>本周回顾</summary>
+                <WeeklyReview
+                  records={diaryRecords}
+                  summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
+                  members={v2ActiveMember ? v2Members : undefined}
+                  preference={v2SummaryPreference}
+                  isGenerating={v2SummaryStatus === "generating"}
+                  preferenceDisabled={v2ContentStatus !== "idle"}
+                  onUpdatePreference={handleUpdateV2SummaryPreference}
+                  onGenerate={regenerateHomeSummary}
+                  notice={summaryNotice}
+                />
+              </details>
+              {v2ActiveMember ? (
+                <HomeV2ReminderPanel
+                  reminders={v2Reminders}
+                  memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
+                  reminderTitle={v2ReminderTitle}
+                  reminderDate={v2ReminderDate}
+                  reminderNote={v2ReminderNote}
+                  reminderSourceMemoryId={v2ReminderSourceMemoryId}
+                  disabled={v2ContentStatus !== "idle"}
+                  onReminderTitleChange={setV2ReminderTitle}
+                  onReminderDateChange={setV2ReminderDate}
+                  onReminderNoteChange={setV2ReminderNote}
+                  onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
+                  onCreateReminder={handleCreateV2Reminder}
+                  onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
+                />
+              ) : null}
+            </>}
           </div>
         ))}
 
-        {viewMode === "drafts" ? (
+        {viewMode === "drafts" || (viewMode === "records" && ideasMode === "compose") ? (
           ideasMode === "compose" ? (
-            <section className="idea-compose-view" aria-label="想法新建">
+            <section className="idea-compose-view" aria-label="写记录">
               <button
                 className="back-button"
                 type="button"
@@ -3423,7 +3412,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 onClick={() => void saveAndCloseDraft(true)}
               >
                 <ArrowLeft size={17} />
-                返回想法
+                {viewMode === "records" ? "返回记录" : "返回想法"}
               </button>
               <fieldset className="compose-fields" disabled={spaceComposer.busy}>{draftComposer}</fieldset>
               <DraftBox
@@ -3499,7 +3488,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                       {ideasRecordsCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
                     </button>
                     {!ideasRecordsCollapsed ? (
-                      <button className="icon-button new-idea-button" type="button" onClick={openIdeaComposer} aria-label="新建想法">
+                      <button className="icon-button new-idea-button" type="button" onClick={openComposer} aria-label="新建想法">
                         <Plus size={19} />
                       </button>
                     ) : null}

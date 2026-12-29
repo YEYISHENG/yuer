@@ -57,7 +57,7 @@ export function WeeklyReview({
   return (
     <section className="summary-card" aria-label="本周值得回看">
       <div className="summary-title-row">
-        <h2 className="section-title">本周回顾</h2>
+        <h2 className="section-title">共同记录</h2>
         <button className="ghost-button" type="button" onClick={onGenerate} disabled={isGenerating}>
           {isGenerating ? "生成中…" : "生成本周摘要"}
         </button>

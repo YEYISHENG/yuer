@@ -30,7 +30,14 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   align-items: center;
 }
 
-/* 顶部标题栏：与其余页面统一的大标题 + 右上角同行「整理 / + 新建」 */
+.journal-actions .journal-search {
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
 .journal-header {
   justify-content: space-between;
   gap: 10px;
@@ -53,7 +60,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-header .ghost-button,
 .journal-toolbar .ghost-button {
-  min-height: 34px;
+  min-height: var(--control-height);
   padding: 0 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--glass-border, var(--line));
@@ -83,7 +90,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 
 .journal-header .journal-create,
 .journal-toolbar .journal-create {
-  min-height: 34px;
+  min-height: var(--control-height);
   padding: 0 13px;
   border-radius: var(--radius-pill);
   font-size: 0.78125rem;

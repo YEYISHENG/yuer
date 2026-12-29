@@ -66,6 +66,16 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   await createShortMemory(page, "阿叶的私密卡片", "只属于阿叶", "私密");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
 
+  await page.getByRole("button", { name: "搜索记忆", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "搜索记忆" });
+  await search.fill("不存在的记录");
+  await expect(page.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
+  await search.fill("只属于");
+  await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
+  await memoryScope(page, "共享").click();
+  await expect(search).toHaveCount(0);
+  await expect(page.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
+
   await openAppTab(partner, "记忆");
   await expect(partner.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
   await openAppTab(partner, "设置");
@@ -533,6 +543,7 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await page.getByRole("button", { name: /知道了/ }).click();
   await expect(sharedNotice).not.toBeVisible();
   await openAppTab(page, "记录");
+  await page.locator(".journal-week summary").click();
   await expect(page.getByLabel("本周值得回看")).toContainText("项目评审前的压力");
   await expect(page.getByLabel("本周值得回看")).toContainText(recordText);
   await page.getByRole("button", { name: /生成本周摘要/ }).click();
@@ -992,7 +1003,10 @@ test("想法页提案和共享记录支持折叠并保持置顶", async ({ page 
   expect(proposalSurface.background).toContain("rgba");
   expect(proposalSurface.backdropFilter).toContain("blur");
 
-  // 确认三个叠放面板在容器内不横向溢出
+  // 横向入场时视图仍有偏移，待切页结束后测量面板的实际布局。
+  await page.locator(".view-stage").evaluate(async view => {
+    await Promise.all(view.getAnimations().map(animation => animation.finished));
+  });
   const overflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 
@@ -1417,7 +1431,7 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "空间视图" });
   const tabs = [
-    ["记录", ".summary-card"],
+    ["记录", ".diary-cover"],
     ["想法", ".today-inspiration-panel"],
     ["记忆", ".sheet-board"],
     ["足迹", ".footprint-map"],
@@ -1515,7 +1529,7 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await expect(sharedCard).toBeVisible();
     await expect(sharedCard.locator(".record-comment-badge")).toHaveText("0");
     await expect(sharedCard.locator(".record-comment-badge")).not.toHaveClass(/has-comments/);
-    await partner.reload();
+
     await openIdeaComposer(partner);
     await expect(partner.getByText("私密的书单")).toHaveCount(0);
     await partner.getByRole("button", { name: "返回想法" }).click();
@@ -1523,8 +1537,7 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await partner.getByLabel("记录回复输入").fill("周六见");
     await partner.getByRole("button", { name: "发布留言" }).click();
     await expect(partner.getByLabel("共享记录留言")).toContainText("周六见");
-    await page.reload();
-    await openAppTab(page, "想法");
+    await openAppTab(page, "记录");
     const updatedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
     await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
@@ -1635,8 +1648,8 @@ test("两端各选自己的猫咪，足迹自动同步，刷新保留", async ({
     }
     await page.getByLabel("我的头像：橘猫").click();
     await partner.getByLabel("我的头像：黑猫").click();
-    await expect(page.locator(".cat-marker.partner .cat-illustration.black")).toBeVisible();
-    await expect(partner.locator(".cat-marker.partner .cat-illustration.orange")).toBeVisible();
+    await expect(page.locator(".resting-cat .cat-illustration.black")).toBeVisible();
+    await expect(partner.locator(".resting-cat .cat-illustration.orange")).toBeVisible();
     const cats = page.getByLabel("足迹猫咪头像选择");
     expect(await cats.locator("svg").evaluateAll(icons => icons.every(icon => {
       const parent = icon.parentElement!.getBoundingClientRect();
@@ -1878,6 +1891,7 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
         ["设置", ".phone-content"]
       ] as const) {
         await openAppTab(page, tab);
+        if (selector === ".summary-preference-controls") await page.locator(".journal-week summary").click();
         const card = page.locator(selector).first();
         await expect(card).toBeVisible();
         const result = await card.evaluate(element => {
@@ -1940,7 +1954,7 @@ test("瓷白设计统一导航和主题预览，保留全部已保存配色", as
   await expect(page.locator("body")).toHaveCSS("background-color", previewBackground);
 });
 
-test("记录首页专注本周整理总结，完整共享记录在想法页分批查看", async ({ page }) => {
+test("记录首页按日期回看，完整共享记录分批查看并恢复滚动位置", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-26T12:00:00Z"));
   await page.addInitScript(() => {
     const records = [
@@ -1957,26 +1971,27 @@ test("记录首页专注本周整理总结，完整共享记录在想法页分�
   });
   await page.goto("/");
   await openAppTab(page, "记录");
-  // 记录首页不再重复铺开逐条共享记录流，专注本周整理总结
+  await expect(page.getByLabel("最近的日常").locator(".record-card")).toHaveCount(3);
+  await page.locator(".journal-week summary").click();
   await expect(page.getByRole("region", { name: "共享记录流" })).toHaveCount(0);
   const week = page.getByRole("region", { name: "本周共享记录" });
   await expect(page.getByRole("region", { name: "本周值得回看" })).toBeVisible();
   await expect(week).toContainText("12月25日，2 条共享记录");
 
-  // 从记录页一键跳转到想法页的最近共享记录明细
+  // 查阅历史后回到原来的日期和滚动位置。
   await page.getByRole("button", { name: "全部记录", exact: true }).click();
   const diary = page.getByRole("region", { name: "共享记录流" });
   const friday = diary.getByRole("region", { name: "2026-12-25" });
   await expect(friday.getByRole("button")).toHaveCount(2);
   await friday.getByRole("button", { name: /一起喝了热茶/ }).click();
   await expect(page.getByLabel("共享记录详情")).toContainText("一起喝了热茶");
-  await page.getByRole("button", { name: "返回想法" }).click();
+  await page.getByRole("button", { name: "返回记录" }).click();
   await expect(friday).toBeVisible();
   await expect(diary.getByRole("button", { name: /旧日记录 13/ })).toHaveCount(0);
   await diary.getByRole("button", { name: "查看更多记录" }).click();
   const oldRecord = diary.getByRole("button", { name: /旧日记录 13/ });
   const scroller = page.locator(".phone-content");
-  const backButton = page.getByRole("button", { name: "返回想法" });
+  const backButton = page.getByRole("button", { name: "返回记录" });
   await oldRecord.scrollIntoViewIfNeeded();
   await oldRecord.click();
   await expect(backButton).toBeInViewport();
@@ -2154,6 +2169,7 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
 
     // 2. 回看节奏分段采用磨砂滑动胶囊
+    await page.locator(".journal-week summary").click();
     const cadenceGroup = page.getByRole("group", { name: "回看节奏" });
     const cadencePill = cadenceGroup.locator(".glass-active-pill");
     await expect(cadencePill).toHaveAttribute("data-ready", "true");

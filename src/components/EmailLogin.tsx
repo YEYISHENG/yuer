@@ -1,3 +1,4 @@
+import { Hills } from "../ui/Hills";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -87,7 +88,11 @@ export default function EmailLogin({ auth }: { auth: SupabaseClient["auth"] }) {
             event.preventDefault();
             if (!busy) void submit();
           }}>
-            <h1>与尔</h1>
+            <header className="welcome-landscape">
+              <Hills />
+              <h1>与尔</h1>
+              <p>两个人的生活，慢慢记下来。</p>
+            </header>
             {mode !== "reset" && <label>邮箱
               <input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
             </label>}

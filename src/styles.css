@@ -130,19 +130,25 @@
   font-size: var(--font-page-title);
 }
 
-.composer-actor-note {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--neutral-fill);
+.composer-header small {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-caption);
 }
 
-.composer-actor-note strong {
-  color: var(--ink);
+.composer-panel > .primary-button { margin-top: var(--space-4); }
+.composer-panel .triple-actions {
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--space-1);
 }
+.composer-panel .triple-actions button {
+  padding-inline: var(--space-1);
+  font-size: var(--font-label);
+  min-height: var(--control-height);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.composer-panel .triple-actions .danger-button { order: 1; color: var(--danger-ink); }
 
 .icon-button {
   display: grid;
@@ -190,9 +196,6 @@ input {
   margin-top: 12px;
 }
 
-.triple-actions {
-  grid-template-columns: repeat(3, 1fr);
-}
 
 .compact-action-btn {
   min-height: 36px;
@@ -348,23 +351,11 @@ button:disabled {
   font-size: 16px;
 }
 
-.publish-preview p,
 .publish-preview small {
   margin: 0 0 8px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.publish-preview blockquote {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent);
-  border-radius: 10px;
-  background: var(--neutral-fill);
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.55;
 }
 
 .publish-memory-list {
@@ -623,8 +614,7 @@ button:disabled {
     font-size: 26px;
   }
 
-  .composer-actions,
-  .triple-actions {
+  .composer-actions {
     grid-template-columns: 1fr;
   }
 

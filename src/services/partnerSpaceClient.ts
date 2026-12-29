@@ -329,8 +329,9 @@ export async function acceptInvitation(
   });
 }
 
-export async function getSpaceContent(spaceId: string, sessionToken?: string): Promise<V2SpaceContent> {
+export async function getSpaceContent(spaceId: string, sessionToken?: string, signal?: AbortSignal): Promise<V2SpaceContent> {
   const response = await requestJson<GetContentResponse>(`/api/v2/spaces/${spaceId}/content`, {
+    signal,
     headers: authHeaders(sessionToken)
   });
   return response.content;

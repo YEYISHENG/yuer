@@ -253,3 +253,25 @@ test("记录列表悬停采用圆角半透明磨砂高亮且不产生横向溢�
   expect(style.bg).toMatch(/^rgba\(/);
   expect(style.overflow).toBeLessThanOrEqual(0);
 });
+
+test("导航栏五枚图标选中时触发专属动画并自动复原原样", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "空间视图" });
+  await expect(nav.locator('[data-animating="true"]')).toHaveCount(0);
+
+  const tabs = [
+    ["想法", "drafts"],
+    ["记忆", "memories"],
+    ["足迹", "footprints"],
+    ["设置", "settings"],
+    ["记录", "records"]
+  ] as const;
+
+  for (const [label, id] of tabs) {
+    await nav.getByRole("button", { name: label, exact: true }).click();
+    const icon = nav.locator(`[data-nav-icon="${id}"]`);
+    await expect(icon).toHaveAttribute("data-animating", "true");
+    await expect(nav.locator('[data-animating="true"]')).toHaveCount(1);
+    await expect(icon).toHaveAttribute("data-animating", "false", { timeout: 2500 });
+  }
+});

@@ -659,18 +659,23 @@ function MemoryJournalDetail({
                   {workLabels[work.kind]}
                   {journal?.status ? ` · ${workStatusLabels(work.kind)[journal.status]}` : ""}
                 </small>
-                <h3><a className="journal-work-title" href={actions?.douban} target="_blank" rel="noopener noreferrer"
-                  aria-label={`${work.title} · 在豆瓣查看`}>{work.title} <ArrowUpRight size={14} /></a></h3>
+                <h3><a className="journal-work-title" href={actions?.doubanLogin} target="_blank" rel="noopener noreferrer"
+                  aria-label={`${work.title} · 登录豆瓣查看`}>{work.title} <ArrowUpRight size={14} /></a></h3>
                 {(work.released || work.creators) && (
                   <small className="journal-hero-meta">{[work.released, work.creators].filter(Boolean).join(" · ")}</small>
                 )}
-                {actions?.primary && (
-                  <div className="journal-links">
+                <div className="journal-links">
+                  {actions?.primary && (
                     <a href={actions.primary.url} target="_blank" rel="noopener noreferrer">
                       {work.kind === "book" ? "阅读" : "播放"} <ArrowUpRight size={12} />
                     </a>
-                  </div>
-                )}
+                  )}
+                  {actions?.doubanLogin && (
+                    <a href={actions.doubanLogin} target="_blank" rel="noopener noreferrer">
+                      豆瓣登录查看 <ArrowUpRight size={12} />
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
 

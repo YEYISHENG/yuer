@@ -31,7 +31,8 @@ export function workActions(work: CatalogWork) {
     : player;
   const subject = first(/^https:\/\/(?:movie|book|music)\.douban\.com\/subject\/\d+\/?(?:[?#]|$)/);
   const douban = subject?.url ?? `https://www.douban.com/search?q=${encodeURIComponent(work.title)}`;
-  return { primary, douban };
+  const doubanLogin = `https://accounts.douban.com/passport/login?redir=${encodeURIComponent(douban)}`;
+  return { primary, douban, doubanLogin };
 }
 
 export const memoryReviewSchema = z.object({

@@ -1,7 +1,16 @@
 .footprint-view .footprint-head {
   background: transparent;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
   border: 0;
   padding: var(--space-3) 0 var(--space-1);
+}
+
+.footprint-view .footprint-head h1 {
+  margin: 0 0 4px;
+  line-height: 1.3;
 }
 
 .footprint-view .footprint-map {
@@ -66,7 +75,7 @@
   flex-wrap: wrap;
   gap: 7px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-label);
 }
 
 .footprint-visit-card {

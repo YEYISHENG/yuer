@@ -46,7 +46,8 @@
 .section-heading h1,
 .section-heading h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--font-section-title);
+  line-height: 1.35;
   font-family: var(--font-display);
   font-weight: var(--font-display-weight);
 }
@@ -674,7 +675,7 @@ button:disabled {
   border-radius: 8px;
   background: transparent;
   color: inherit;
-  font-size: 0.84rem;
+  font-size: var(--font-label);
   text-align: left;
   cursor: pointer;
 }

@@ -17,11 +17,11 @@
 
 .footprint-review h2 {
   padding: var(--space-2) 0 0;
-  font-size: 26px;
+  font-size: var(--font-section-title);
 }
 
 .footprint-review h3 {
-  font-size: 18px;
+  font-size: var(--font-card-title);
 }
 
 .footprint-review-sheet {
@@ -47,7 +47,7 @@
 .footprint-review-totals dt,
 .footprint-review-rank small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .footprint-review-total strong {
@@ -70,7 +70,7 @@
 .footprint-review-day h4 {
   padding-top: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-medium);
 }
 
@@ -103,7 +103,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-body);
   text-align: start;
 }
 
@@ -123,7 +123,7 @@
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   white-space: nowrap;
 }
 

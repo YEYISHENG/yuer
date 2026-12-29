@@ -14,7 +14,7 @@
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
   text-align: left;
 }
@@ -40,7 +40,7 @@
 
 .footprint-visit-group-title {
   margin-inline-start: 0;
-  font-size: 13px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -51,7 +51,7 @@
   flex-shrink: 0;
   margin-inline-start: auto;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-medium);
 }
 
@@ -71,7 +71,7 @@
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--accent-ink);
-  font-size: 13px;
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
 }
 
@@ -116,7 +116,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--font-body);
 }
 
 .footprint-all-areas-search input:focus,
@@ -160,7 +160,7 @@
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }
@@ -174,7 +174,7 @@
 .footprint-all-areas-count {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .footprint-all-areas-empty {

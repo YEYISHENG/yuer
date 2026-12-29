@@ -19,6 +19,7 @@ import {
 } from "../../services/footprintListModel";
 import { FootprintCoverImage, FootprintDialogShell } from "./FootprintPlaceDetails";
 import { OptionPicker } from "../OptionPicker";
+import { preparePhotoFiles } from "../../services/photoUpload";
 import "./footprintLongLists.css";
 
 const visitSortDescriptions: Record<FootprintVisitSorting, string> = {
@@ -142,6 +143,7 @@ export function FootprintVisitComposer({
   const [outingName, setOutingName] = useState(visit?.outingName ?? "");
   const [retainedPhotoIds, setRetainedPhotoIds] = useState(existing?.photoIds ?? []);
   const [photos, setPhotos] = useState<File[]>([]);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const outingOptionsId = useId();
@@ -199,17 +201,42 @@ export function FootprintVisitComposer({
           <div className="visit-form-section">
             <label className="footprint-visit-photo-picker">
               <Camera size={17} />
-              <span>{photoCount ? `添加照片 · ${photoCount}/${footprintVisitPhotoLimit}` : "添加照片"}</span>
-              <input aria-label="添加到访照片" type="file" multiple accept="image/*" disabled={saving} onChange={(event) => {
-                const selected = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                if (photoCount + selected.length > footprintVisitPhotoLimit || selected.some((photo) => !photo.type.startsWith("image/") || photo.size > maxPhotoBytes)) {
-                  setError(`可选至多 ${footprintVisitPhotoLimit} 张图片，每张不超过 ${Math.floor(maxPhotoBytes / 1024)} KB。`);
-                  return;
-                }
-                setError("");
-                setPhotos((current) => [...current, ...selected]);
-              }} />
+              <span>
+                {processingPhotos
+                  ? "正在压缩照片…"
+                  : photoCount
+                    ? `添加照片 · ${photoCount}/${footprintVisitPhotoLimit}`
+                    : "添加照片"}
+              </span>
+              <input
+                aria-label="添加到访照片"
+                type="file"
+                multiple
+                accept="image/*"
+                disabled={saving || processingPhotos}
+                onChange={async (event) => {
+                  const selected = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  if (!selected.length) return;
+                  const remaining = footprintVisitPhotoLimit - photoCount;
+                  if (remaining <= 0) {
+                    setError(`最多可添加 ${footprintVisitPhotoLimit} 张照片。`);
+                    return;
+                  }
+                  setProcessingPhotos(true);
+                  setError("");
+                  try {
+                    const { files: ready, error: photoError } = await preparePhotoFiles(selected, {
+                      maxCount: remaining,
+                      maxBytes: maxPhotoBytes
+                    });
+                    if (ready.length) setPhotos((current) => [...current, ...ready]);
+                    if (photoError) setError(photoError);
+                  } finally {
+                    setProcessingPhotos(false);
+                  }
+                }}
+              />
             </label>
             {photoCount ? (
               <div className="visit-form-photo-grid">
@@ -233,15 +260,13 @@ export function FootprintVisitComposer({
 
           <div className="visit-form-section">
             <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
-            {isFood || cost || highlights ? (
-              <div className="footprint-visit-food">
-                <p className="visit-revisit-label">人均和推荐菜（可选）</p>
-                <div className="footprint-visit-form-grid">
-                  <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
-                  <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
-                </div>
+            <div className="footprint-visit-food">
+              <p className="visit-revisit-label">{isFood ? "人均和推荐菜（可选）" : "人均和亮点（可选）"}</p>
+              <div className="footprint-visit-form-grid">
+                <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
+                <label>{isFood ? "推荐菜" : "亮点推荐"}<input value={highlights} maxLength={200} placeholder="选填" onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
               </div>
-            ) : null}
+            </div>
             <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
             <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
             <div>
@@ -258,8 +283,8 @@ export function FootprintVisitComposer({
           </div>
 
           {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
-          <button className="footprint-visit-primary" type="submit" disabled={saving}>
-            <Plus size={17} />{saving ? "保存中" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
+          <button className="footprint-visit-primary" type="submit" disabled={saving || processingPhotos}>
+            <Plus size={17} />{saving ? "保存中" : processingPhotos ? "处理照片中…" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
           </button>
         </form>
       )}

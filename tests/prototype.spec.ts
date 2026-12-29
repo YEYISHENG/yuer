@@ -798,12 +798,12 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   const v2Detail = page.getByRole("dialog", { name: "记忆卡片详情" });
   await expect(v2Detail).toContainText("私密");
   await v2Detail.getByRole("button", { name: "编辑" }).click();
-  await v2Detail.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划" }).click();
-  await v2Detail.getByLabel("标题", { exact: true }).fill("私密卡片编辑后");
-  await v2Detail.getByLabel("备注").fill("编辑后的私密内容。");
+  await expect(v2Detail.getByRole("group", { name: "记忆分类" })).toHaveCount(0);
+  await v2Detail.getByLabel("小标题", { exact: true }).fill("私密卡片编辑后");
+  await v2Detail.getByLabel("内容").fill("编辑后的私密内容。");
   await v2Detail.getByRole("button", { name: "保存", exact: true }).click();
   await expect(v2Detail).toContainText("私密卡片编辑后");
-  await expect(v2Detail.getByRole("heading", { name: "计划" })).toBeVisible();
+  await expect(v2Detail).toContainText("编辑后的私密内容。");
   await v2Detail.getByRole("button", { name: "转为共享" }).click();
   await expect(v2Detail.getByRole("button", { name: "转为私密" })).toBeVisible();
   await v2Detail.getByRole("button", { name: "转为私密" }).click();

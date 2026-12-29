@@ -1,4 +1,5 @@
 import { createTwoPersonSpace, openSettingsDialog } from "./helpers/settings";
+import { respondConfirm } from "./helpers/uiPickers";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, test } from "@playwright/test";
@@ -134,8 +135,8 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await expect(mapDialog).toHaveCount(0);
   await expect(amap).toContainText("已停用");
   await amap.click();
-  page.once("dialog",d=>d.accept());
   await mapDialog.getByRole("button",{name:"删除密钥"}).click();
+  await respondConfirm(page);
   await expect(mapDialog).toHaveCount(0);
   await expect(amap).toContainText("未配置");
   await map.getByRole("button", { name: "关闭地图服务" }).click();
@@ -164,8 +165,8 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await expect(ai).toHaveCount(0);
   const accountDialog = await openSettingsDialog(page, "账号与设备");
   await expect(accountDialog.getByRole("button", { name: "查看恢复码" })).toHaveCount(0);
-  page.once("dialog", dialog => dialog.accept());
   await accountDialog.getByRole("button", { name: "退出本设备" }).click();
+  await respondConfirm(page);
   await expect(page.getByRole("button",{name:"登录",exact:true})).toBeVisible();
   account = { ...user, id: crypto.randomUUID(), email: "other@example.test" };
   await page.getByLabel("邮箱", { exact: true }).fill(account.email);

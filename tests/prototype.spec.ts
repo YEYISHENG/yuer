@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { strFromU8, strToU8, zipSync, unzipSync } from "fflate";
 import { downloadPersonalBackup, joinTwoPersonSpace, openSettingsDialog, refreshTwoPersonSpace } from "./helpers/settings";
+import { pickDate, pickOption, pickTime, respondConfirm } from "./helpers/uiPickers";
 import {
   acceptTodayInspirationAsProposal,
   dismissTodayInspiration,
@@ -82,8 +83,8 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   const account = await openSettingsDialog(partner, "账号与设备");
   await account.getByRole("button", { name: "查看恢复码" }).click();
   const recoveryCode = await account.getByLabel("当前恢复码").inputValue();
-  partner.once("dialog", (dialog) => dialog.accept());
   await account.getByRole("button", { name: "退出本设备" }).click();
+  await respondConfirm(partner);
   await expect(account).toHaveCount(0);
   await openSettingsDialog(partner, "账号与设备");
   await account.getByLabel("恢复码输入").fill(recoveryCode);
@@ -125,10 +126,11 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   for (const [date, note] of [["2026-06-20", "第一次坐窗边"], ["2026-06-27", "第二次下雨"]]) {
     await place.getByRole("button", { name: "记一次到访" }).click();
     const form = page.getByRole("dialog", { name: "记一次到访" });
-    await form.getByLabel("到访日期").fill(date);
+    await expect(form.locator('input[type="date"], input[type="time"]')).toHaveCount(0);
+    await pickDate(page, form, "到访日期", date);
     await form.getByLabel("到访备注").fill(note);
     if (date === "2026-06-20") {
-      await form.getByLabel("到访时间").fill("14:20");
+      await pickTime(page, form, "到访时间", "14:20");
       await form.getByLabel("分类", { exact: true }).fill("餐饮");
       await form.getByLabel("细分", { exact: true }).fill("咖啡厅");
       await form.getByLabel("标签").fill("安静、窗边");
@@ -224,8 +226,8 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await expect(visitDetail.getByRole("link", { name: "店铺链接" })).toHaveAttribute("href", "https://example.com/coffee");
   await visitDetail.getByRole("button", { name: "编辑", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "编辑到访" });
-  await expect(edit.getByLabel("到访时间")).toHaveValue("14:20");
-  await edit.getByLabel("到访时间").fill("15:10");
+  await expect(edit.getByRole("button", { name: "到访时间" })).toContainText("14:20");
+  await pickTime(page, edit, "到访时间", "15:10");
   await edit.getByLabel("归入出行").fill("六月散步");
   await edit.getByRole("button", { name: "保存修改" }).click();
   await expect(edit).toHaveCount(0);
@@ -259,11 +261,11 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await firstVisit.click();
   const remove = visitDetail.getByRole("button", { name: "删除这次到访" });
   await expect(remove).toBeVisible({ timeout: 2500 });
-  page.once("dialog", (dialog) => dialog.dismiss());
   await remove.click();
+  await respondConfirm(page, false);
   await expect(visitDetail).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
+  await respondConfirm(page, true);
   await expect(firstVisit).toHaveCount(0);
   await expect(ownReview.getByLabel("到访统计")).toContainText("2 个地点 · 2 次到访 · 平均 5.0 分");
 
@@ -373,7 +375,7 @@ test("本机备份可带照片导出，预览合并并恢复到访", async ({ pa
   const place = page.getByRole("dialog", { name: "核桃书吧" });
   await place.getByRole("button", { name: "记一次到访" }).click();
   const form = page.getByRole("dialog", { name: "记一次到访" });
-  await form.getByLabel("到访日期").fill("2026-06-28");
+  await pickDate(page, form, "到访日期", "2026-06-28");
   await form.getByLabel("到访备注").fill("备份测试的照片");
   await form.getByLabel("添加到访照片").setInputFiles({
     name: "book.png", mimeType: "image/png",
@@ -467,8 +469,8 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   });
   await expect(editor.getByRole("img", { name: /待上传实拍封面/ })).toBeVisible();
   const savedCover = page.waitForResponse((response) => response.url().endsWith("/cover") && response.request().method() === "PATCH");
-  page.once("dialog", (dialog) => dialog.accept());
   await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await respondConfirm(page);
   expect((await savedCover).status()).toBe(200);
   await expect(editor).toHaveCount(0);
 
@@ -536,8 +538,8 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await openIdeaComposer(page);
   await page.getByLabel("草稿箱").getByRole("button", { name: "继续" }).click();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: /发布共享记录/ }).click();
+  await respondConfirm(page);
 
   const ownerRecord = page.locator(".record-card").filter({ hasText: recordText });
   await expect(ownerRecord).toBeVisible();
@@ -655,8 +657,8 @@ test("首次使用的示例独立展示，保存并删除真实卡片后也不�
   await page.getByRole("button", { name: "保存卡片" }).click();
   await expect(example).toHaveCount(0);
   await page.getByLabel("记忆卡片列表").getByRole("button", { name: /自己记的一件事/ }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "删除卡片" }).click();
+  await respondConfirm(page);
   await page.reload();
   await openAppTab(page, "记忆");
   await expect(example).toHaveCount(0);
@@ -810,8 +812,8 @@ test("记忆卡片可以不经过 AI 手动创建并删除", async ({ page }) =>
   await expect(editCategory.getByRole("radio", { name: "暂不归类" })).toBeChecked();
   await memoryDetail.getByRole("button", { name: "完成编辑" }).click();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: /删除卡片/ }).click();
+  await respondConfirm(page);
   await expect(page.getByLabel("记忆卡片列表")).not.toContainText("手动保存的口味偏好");
 });
 
@@ -836,8 +838,8 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   await v2Detail.getByRole("button", { name: "转为私密" }).click();
   await expect(v2Detail.getByRole("button", { name: "转为共享" })).toBeVisible();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "删除私密" }).click();
+  await respondConfirm(page);
   await expect(mainMemoryList).not.toContainText("私密卡片编辑后");
 
   await createShortMemory(page, "共享卡片待确认删除", "共享卡片需要双方都点头才会删除。", "共享");
@@ -845,17 +847,17 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   await mainMemoryList.getByRole("button", { name: /共享卡片待确认删除/ }).click();
   await expect(v2Detail).not.toContainText("V2");
 
-  page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "请求删除" }).click();
+  await respondConfirm(page);
   await expect(v2Detail).toContainText("阿叶 已发起删除请求");
   await expect(v2Detail).toContainText("已发起删除请求");
 
-  page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "撤回删除请求" }).click();
+  await respondConfirm(page);
   await expect(v2Detail).not.toContainText("已发起删除请求");
 
-  page.once("dialog", (dialog) => dialog.accept());
   await v2Detail.getByRole("button", { name: "请求删除" }).click();
+  await respondConfirm(page);
   await expect(v2Detail).toContainText("阿叶 已发起删除请求");
   await partner.reload();
   await openAppTab(partner, "记忆");
@@ -864,8 +866,8 @@ test("V2 主记忆卡片支持编辑、私密删除和共享删除确认", async
   await sharedCard.click();
   const partnerDetail = partner.getByRole("dialog", { name: "记忆卡片详情" });
   await expect(partnerDetail.getByRole("button", { name: "同意删除" })).toBeVisible();
-  partner.once("dialog", (dialog) => dialog.accept());
   await partnerDetail.getByRole("button", { name: "同意删除" }).click();
+  await respondConfirm(partner);
   await expect(partnerList).not.toContainText("共享卡片待确认删除");
   await partner.context().close();
 });
@@ -908,9 +910,15 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     await progress.fill("65");
     await form.getByLabel("搜索作品").fill("悉达多");
     await form.getByRole("button", { name: /悉达多.*选择/ }).click();
+    await expect(form.locator('select, input[type="date"]')).toHaveCount(0);
+    await form.getByRole("group", { name: "状态" }).getByRole("button", { name: "读过" }).click();
+    const bookStar = form.getByRole("radio", { name: "4.5 星", exact: true });
+    await bookStar.locator("..").click();
+    await expect(bookStar).toBeChecked();
+    await pickDate(page, form, "记录日期", "2026-05-18");
     await form.getByLabel("书评与回忆").fill("想再读一遍渡船夫那章。");
     await expect(form.getByLabel("阅读进度")).toHaveValue("65");
-    await form.getByLabel("关联足迹").selectOption({ label: "测试书店" });
+    await pickOption(page, form, "地点 · 关联足迹", "测试书店");
     await form.getByRole("button", { name: "保存", exact: true }).click();
     await expect(form).toHaveCount(0);
     expect(searches).toBe(1);
@@ -1379,8 +1387,8 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   const savedEditor = page.getByRole("dialog", { name: "小街咖啡" });
   await expect(savedEditor.getByLabel("足迹游玩备注")).toHaveValue("雨天坐在窗边，桂花拿铁很好喝。");
   await expect(savedEditor.getByRole("img", { name: "小街咖啡代表图片" })).toHaveAttribute("src", /^blob:/);
-  page.once("dialog", (dialog) => dialog.accept());
   await savedEditor.getByRole("button", { name: "转为共享" }).click();
+  await respondConfirm(page);
   await savedEditor.getByRole("button", { name: "关闭弹窗" }).click();
 
   await expect(page.getByRole("button", { name: "定位到我的位置" })).toBeVisible();
@@ -1410,8 +1418,8 @@ test("双人足迹只在位置同步成功后显示共享，关闭就清除对�
   const sharing = page.getByRole("switch", { name: "共享我的位置" });
   await expect(sharing).toBeVisible({ timeout: 2500 });
   await expect(sharing).toHaveAttribute("aria-checked", "false");
-  page.once("dialog", (dialog) => dialog.dismiss());
   await sharing.click();
+  await respondConfirm(page, false);
   await expect(sharing).toHaveAttribute("aria-checked", "false");
   let releaseFirstLocation!: () => void;
   const firstLocationGate = new Promise<void>((resolve) => { releaseFirstLocation = resolve; });
@@ -1419,8 +1427,8 @@ test("双人足迹只在位置同步成功后显示共享，关闭就清除对�
     await firstLocationGate;
     await route.continue();
   });
-  page.once("dialog", (dialog) => dialog.accept());
   await sharing.click();
+  await respondConfirm(page, true);
   await expect(page.getByText("正在定位和同步", { exact: true })).toBeVisible();
   await expect(sharing).toHaveAttribute("aria-checked", "false");
   releaseFirstLocation();
@@ -1630,8 +1638,8 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await openAppTab(page, "记忆");
       await memoryScope(page, "私密").click();
       await cards.getByRole("button", { name: /密封书签/ }).click();
-      page.once("dialog", d => d.accept());
       await page.getByRole("button", { name: "删除私密" }).click();
+      await respondConfirm(page);
       await expect(cards).not.toContainText("密封书签");
       await openAppTab(page, "设置");
       const backup = await openSettingsDialog(page, "备份与恢复");

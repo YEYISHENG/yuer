@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { confirmAction } from "../components/confirmDialog";
 import {
   createBrowserFootprintLocationAdapter,
   createFootprintLocationSession,
@@ -92,13 +93,13 @@ export function useFootprintSharing(
     }
   }
 
-  function toggle() {
+  async function toggle() {
     if (current.current) {
       void stop();
       return;
     }
     if (!spaceId || !token) return;
-    if (!window.confirm("共享后，TA 可以看到你的最新位置。你可以随时关闭共享。继续吗？")) return;
+    if (!(await confirmAction("共享后，TA 可以看到你的最新位置。你可以随时关闭共享。继续吗？"))) return;
 
     const adapter = createBrowserFootprintLocationAdapter(navigator.geolocation);
     if (!adapter) {

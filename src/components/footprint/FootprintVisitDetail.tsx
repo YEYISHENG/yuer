@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
+import { confirmAction } from "../confirmDialog";
 import { formatFootprintVisitDay, resolveFootprintVisitCategory } from "../../services/footprintVisitReview";
 import { VisitCover, revisitLabels, type FootprintVisitEntry } from "./FootprintVisits";
 
@@ -33,7 +34,7 @@ export function FootprintVisitDetail({
     const message = local
       ? "删除这次到访及其照片？"
       : "删除这次到访及其照片？这条记录将从双方的足迹和共享记录中移除。";
-    if (deleting || !window.confirm(message)) return;
+    if (deleting || !(await confirmAction(message))) return;
     setDeleting(true);
     setError("");
     try {

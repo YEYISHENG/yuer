@@ -157,6 +157,7 @@
   display: grid;
   gap: 14px;
   margin-top: 18px;
+  animation: glass-view-enter-forward var(--motion-page) cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .back-button {
@@ -164,28 +165,44 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 8px 11px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
+  min-height: var(--control-height);
+  padding: 8px 14px;
+  border: 1px solid var(--glass-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-control-bg);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  color: var(--ink);
+  font-size: var(--font-label);
   font-weight: var(--weight-strong);
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.back-button:hover {
+  border-color: var(--accent-line);
+  background: var(--glass-hover-bg);
+}
+
+.back-button:active {
+  transform: scale(0.96);
 }
 
 .record-detail-card,
 .record-comments {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
+  padding: var(--space-4);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--surface);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .record-detail-card.v2-record-card {
-  border-color: var(--line);
+  border-color: var(--glass-border);
 }
 
 .record-detail-content {
@@ -287,11 +304,9 @@
   display: grid;
   gap: 6px;
   padding: 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background-color: var(--panel-fill, var(--surface));
-  background-image: var(--panel-light, none);
-  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
+  border: 1px solid var(--glass-control-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-control-bg);
 }
 
 .comment-item div {
@@ -406,9 +421,13 @@
 .journal-recent .diary-day {
   margin-top: var(--space-4);
   padding: var(--space-2) var(--space-4) 0;
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--panel-light), var(--panel-fill);
-  box-shadow: var(--shadow-card);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .journal-recent .diary-day h3 {
@@ -423,7 +442,12 @@
   min-height: var(--control-height);
   cursor: pointer;
   padding: var(--space-3) var(--space-4);
-  background: var(--panel-fill);
+  border: 1px solid var(--glass-border);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
   border-radius: var(--radius-card);
   font: var(--font-display-weight) var(--font-card-title)/1.5 var(--font-display);
 }

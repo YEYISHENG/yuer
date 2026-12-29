@@ -4,11 +4,11 @@
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  min-height: 42px;
+  min-height: var(--control-height);
   padding: 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-control-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field-fill);
   color: var(--ink);
   font-size: var(--font-label);
   font-weight: var(--weight-strong);
@@ -18,7 +18,7 @@
 
 .option-picker-trigger:hover:not(:disabled) {
   border-color: var(--accent-line);
-  background: var(--neutral-fill);
+  background: var(--glass-hover-bg);
 }
 
 .option-picker-trigger:focus-visible {
@@ -29,11 +29,11 @@
 
 .option-picker-trigger.compact {
   width: auto;
-  min-height: 32px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--paper);
-  font-size: 12px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-control-bg);
+  font-size: var(--font-caption);
   font-weight: var(--weight-strong);
   color: var(--accent-ink);
 }
@@ -96,7 +96,7 @@
 .option-picker-search input {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--control-height);
   border: 0;
   padding: 0;
   background: transparent;
@@ -122,9 +122,10 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 11px 12px;
+  min-height: var(--control-height);
+  padding: 10px 12px;
   border: 1px solid var(--glass-control-border);
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background: var(--glass-control-bg);
   color: var(--ink);
   text-align: left;

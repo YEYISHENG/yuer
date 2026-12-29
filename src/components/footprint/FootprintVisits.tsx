@@ -1,5 +1,5 @@
-import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, StarHalf, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   footprintRevisitValues,
   footprintVisitPhotoLimit,
@@ -18,7 +18,10 @@ import {
   type VisitGroupDisclosure
 } from "../../services/footprintListModel";
 import { FootprintCoverImage, FootprintDialogShell } from "./FootprintPlaceDetails";
+import { DatePicker } from "../DatePicker";
 import { OptionPicker } from "../OptionPicker";
+import { StarRating } from "../StarRating";
+import { TimePicker } from "../TimePicker";
 import { preparePhotoFiles } from "../../services/photoUpload";
 import "./footprintLongLists.css";
 
@@ -54,45 +57,6 @@ export function VisitCover({ entry, local, mediaAssets, index = 0, alt }: {
     mediaAssets={mediaAssets} alt={title} />;
   return photo ? <FootprintCoverImage localMediaId={local ? photo : undefined}
     serverMediaAssetId={local ? undefined : photo} mediaAssets={mediaAssets} alt={title} fallback={cover} /> : cover;
-}
-
-function FootprintStarRating({ value, onChange, disabled }: {
-  value?: number;
-  onChange: (value: number | undefined) => void;
-  disabled: boolean;
-}) {
-  const groupName = useId();
-  const score = value ?? 0;
-
-  return (
-    <fieldset className="footprint-star-rating" disabled={disabled}>
-      <legend>评分</legend>
-      <div className="footprint-rating-stars">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <div className={score > star - 1 ? "footprint-rating-star selected" : "footprint-rating-star"} key={star}>
-            <span className="footprint-rating-glyph" aria-hidden="true">
-              <Star size={27} fill={score >= star ? "currentColor" : "none"} />
-              {score === star - 0.5 ? <StarHalf size={27} fill="currentColor" /> : null}
-            </span>
-            {[star - 0.5, star].map((option) => (
-              <label className="footprint-rating-hit" key={option}>
-                <input
-                  type="radio" name={groupName} value={option} aria-label={`${option} 星`}
-                  checked={value === option} onChange={() => onChange(option)}
-                />
-              </label>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="footprint-rating-feedback">
-        <output>{value === undefined ? "选填，点星星左半边可以打半星" : `${value} 分 / 5 分`}</output>
-        {value !== undefined ? (
-          <button type="button" onClick={() => onChange(undefined)}>清除评分</button>
-        ) : null}
-      </div>
-    </fieldset>
-  );
 }
 
 export const revisitLabels: Record<FootprintRevisit, string> = {
@@ -155,14 +119,24 @@ export function FootprintVisitComposer({
     `${primaryCategory || category || ""} ${subcategory || ""} ${placeName}`
   );
   const photoCount = retainedPhotoIds.length + photos.length;
+  const formSnapshot = JSON.stringify({
+    date, time, rating, primaryCategory, subcategory, cost, highlights, content, tags, shopUrl, revisit, outingName, retainedPhotoIds
+  });
+  const initialSnapshotRef = useRef(formSnapshot);
+  const dirty = formSnapshot !== initialSnapshotRef.current || photos.length > 0;
+  const closePolicy = saving || processingPhotos ? "block" : dirty ? "confirm" : "allow";
 
   return (
-    <FootprintDialogShell title={existing ? "编辑到访" : "记一次到访"} onClose={onClose}>
+    <FootprintDialogShell title={existing ? "编辑到访" : "记一次到访"} closePolicy={closePolicy} onClose={onClose}>
       {(close) => (
         <form className="footprint-visit-form" onSubmit={async (event) => {
           event.preventDefault();
           if (saving) return;
 
+          if (!date) {
+            setError("请选择到访日期。");
+            return;
+          }
           const tagList = [...new Set(tags.split(/[、,，]/).map((tag) => tag.trim()).filter(Boolean))];
           if (tagList.length > 8 || tagList.some((tag) => tag.length > 24)) {
             setError("最多可填 8 个标签，每个不超过 24 个字符。");
@@ -184,7 +158,7 @@ export function FootprintVisitComposer({
               tags: tagList.length ? tagList : undefined,
               shopUrl: shopUrl.trim() || undefined, revisit, outingName: outingName.trim() || undefined
             }, photos, retainedPhotoIds, expectedRevision);
-            close();
+            onClose();
           } catch (caught) {
             setError(caught instanceof Error ? caught.message : "暂时没保存成功，请再试一次。");
           } finally {
@@ -193,10 +167,34 @@ export function FootprintVisitComposer({
         }}>
           <div className="visit-form-section">
             <p className="footprint-visit-venue"><MapPin size={16} /> {placeName}</p>
-            <FootprintStarRating value={rating} onChange={setRating} disabled={saving} />
+            <StarRating label="评分" unit="分" value={rating} onChange={setRating} disabled={saving} />
             <div className="footprint-visit-form-grid">
-              <label>到访日期<input type="date" required value={date} onChange={(event) => setDate(event.currentTarget.value)} /></label>
-              <label>到访时间<input type="time" value={time} onChange={(event) => setTime(event.currentTarget.value)} /></label>
+              <div className="visit-form-control">
+                <span className="visit-form-control-label">到访日期</span>
+                <DatePicker
+                  value={date}
+                  onChange={setDate}
+                  title="选择到访日期"
+                  eyebrow="到访记录"
+                  ariaLabel="到访日期"
+                  placeholder="请选择日期"
+                  presets="past"
+                  allowClear={false}
+                  disabled={saving}
+                />
+              </div>
+              <div className="visit-form-control">
+                <span className="visit-form-control-label">到访时间</span>
+                <TimePicker
+                  value={time}
+                  onChange={setTime}
+                  title="选择到访时间"
+                  eyebrow="到访记录"
+                  ariaLabel="到访时间"
+                  placeholder="选填时间"
+                  disabled={saving}
+                />
+              </div>
               <label>分类<input value={primaryCategory} maxLength={40} placeholder={categories.category ?? "选填"} onChange={(event) => setPrimaryCategory(event.currentTarget.value)} /></label>
               <label>细分<input value={subcategory} maxLength={40} placeholder={primaryCategory ? "选填" : categories.subcategory ?? "选填"} onChange={(event) => setSubcategory(event.currentTarget.value)} /></label>
             </div>
@@ -290,9 +288,14 @@ export function FootprintVisitComposer({
           </div>
 
           {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
-          <button className="footprint-visit-primary" type="submit" disabled={saving || processingPhotos}>
-            <Plus size={17} />{saving ? "保存中" : processingPhotos ? "处理照片中…" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
-          </button>
+          <footer className="modal-footer visit-form-footer">
+            <button type="button" className="ghost-button" disabled={saving} onClick={close}>
+              取消
+            </button>
+            <button className="primary-button" type="submit" disabled={saving || processingPhotos}>
+              <Plus size={17} />{saving ? "保存中" : processingPhotos ? "处理照片中…" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
+            </button>
+          </footer>
         </form>
       )}
     </FootprintDialogShell>

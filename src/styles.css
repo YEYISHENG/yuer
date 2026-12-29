@@ -799,10 +799,64 @@ button:disabled {
 
 .ai-organize-modal-body,
 .ai-organize-inbox-pane,
-.proposal-history-modal-body {
+.proposal-history-modal-body,
+.map-key-dialog-body {
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+/* 全站剩余复选框统一视觉：主题化圆角磨砂勾选框，告别原生浏览器方框 */
+:is(.candidate-card, .publish-memory-list, .v2-private-authorization) input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--glass-control-border);
+  border-radius: 6px;
+  background: var(--field-fill);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+:is(.candidate-card, .publish-memory-list, .v2-private-authorization) input[type="checkbox"]::after {
+  content: "";
+  width: 10px;
+  height: 6px;
+  border-left: 2px solid var(--action-ink);
+  border-bottom: 2px solid var(--action-ink);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform 150ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+:is(.candidate-card, .publish-memory-list, .v2-private-authorization) input[type="checkbox"]:checked {
+  border-color: var(--action-fill);
+  background: var(--action-fill);
+}
+
+:is(.candidate-card, .publish-memory-list, .v2-private-authorization) input[type="checkbox"]:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+:is(.candidate-card, .publish-memory-list, .v2-private-authorization) input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.idea-compose-view {
+  animation: glass-view-enter-forward var(--motion-page) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idea-compose-view {
+    animation: none;
+  }
 }
 
 .confirm-modal-body p {
@@ -853,17 +907,19 @@ button:disabled {
 
 .ai-profile {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center;
-  padding: 9px 10px; border-radius: var(--radius-control); border: 1px solid var(--line);
+  padding: 10px 12px; border-radius: var(--radius-control); border: 1px solid var(--glass-control-border);
+  background: var(--glass-control-bg);
 }
 .ai-profile.selected { background: var(--accent-soft); border-color: var(--accent-line); }
 .ai-profile strong, .ai-profile small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-profile strong { font-size: var(--font-body); }
 .ai-presets, .ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ai-actions { justify-content: flex-end; }
-.ai-actions .name-pencil { color: var(--accent); margin-right: auto; }
+.ai-actions .name-pencil { color: var(--danger-ink); margin-right: auto; }
 .ai-presets button {
-  max-width: 100%; color: var(--muted); background: var(--surface); border: 1px solid var(--line);
-  font-size: var(--font-caption); padding: 7px 10px; border-radius: 20px; overflow-wrap: anywhere;
+  max-width: 100%; min-height: 38px; color: var(--muted); background: var(--glass-control-bg);
+  border: 1px solid var(--glass-control-border); font-size: var(--font-caption); padding: 7px 12px;
+  border-radius: var(--radius-pill); overflow-wrap: anywhere;
 }
 .ai-presets button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
 .ai-model-list { max-height: 152px; overflow: auto; }

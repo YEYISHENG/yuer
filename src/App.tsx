@@ -181,6 +181,7 @@ import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalCard, ProposalEmptyCard, V2MainProposalCard } from "./features/ideas/ProposalCards";
 import { OnboardingExample } from "./components/OnboardingExample";
 import { AppModal } from "./components/AppModal";
+import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext } from "./services/mediaAssetUrl";
 import { HomeV2ReminderPanel, WeeklyReview } from "./features/records/WeeklyReview";
@@ -885,14 +886,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleLeaveV2LocalSession() {
     if (emailAuth) {
-      if (!window.confirm("退出当前账号？下次可用邮箱和密码登录。")) return false;
+      if (!await confirmAction("退出当前账号？下次可用邮箱和密码登录。")) return false;
       await sharing.stop();
       const { error } = await emailAuth.signOut({ scope: "local" });
       if (error) setV2Error("暂时无法退出，请稍后重试。");
       return !error;
     }
     if (!v2Space) return false;
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       "退出后只会清除这台设备上的登录状态，不会删除伴侣空间、共享记录、共享卡片或双方私密内容。请确认已经保存恢复码或个人备份。继续吗？"
     );
     if (!confirmed) return false;
@@ -1110,7 +1111,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     if (
       selectedPrivateMemories.length &&
-      !window.confirm("发布后，勾选的私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
+      !await confirmAction("发布后，勾选的私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
     ) {
       return;
     }
@@ -1168,7 +1169,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDiscardV2Draft(draft: V2Draft) {
     if (!v2Space || !v2ActiveMember) return;
-    if (!window.confirm("这条私密草稿会被丢弃，不会通知 TA。继续吗？")) return;
+    if (!await confirmAction("这条私密草稿会被丢弃，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1208,7 +1209,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDeleteV2PrivateMemory(memory: V2MemoryCard) {
     if (!v2Space || !v2ActiveMember) return;
-    if (!window.confirm("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
+    if (!await confirmAction("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1243,7 +1244,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         : action === "withdraw"
           ? "撤回这次共享卡片删除请求？"
           : "同意后，这张共享卡片会从双方记忆中移除。继续吗？";
-    if (!window.confirm(confirmMessage)) return;
+    if (!await confirmAction(confirmMessage)) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
@@ -1454,7 +1455,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleSaveV2Suggestion(suggestionId: string, visibility: V2MemoryVisibility) {
     if (!v2Space || !v2ActiveMember) return;
-    if (visibility === "shared" && !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")) {
+    if (visibility === "shared" && !await confirmAction("保存为共享卡片后，TA 也可以看到。继续吗？")) {
       return;
     }
 
@@ -1596,7 +1597,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember) return;
     if (
       draft.memoryVisibility === "shared" &&
-      !window.confirm("存为共享记忆后，TA 也可以看到标题、内容和归类。继续吗？")
+      !await confirmAction("存为共享记忆后，TA 也可以看到标题、内容和归类。继续吗？")
     ) {
       return;
     }
@@ -1654,7 +1655,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember || area.source === "proposal" || area.relatedMemoryCardId) return;
     if (
       area.visibility === "shared" &&
-      !window.confirm("存入共享记忆后，TA 也可以看到区域名称、备注和归类。继续吗？")
+      !await confirmAction("存入共享记忆后，TA 也可以看到区域名称、备注和归类。继续吗？")
     ) {
       return;
     }
@@ -2004,7 +2005,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleUpdateServerFootprintCover(area: V3FootprintArea, file: File | null) {
     if (!v2Space || !v2ActiveMember) return;
-    if (area.visibility === "shared" && !window.confirm("这张地点实拍照片会对 TA 可见，继续吗？")) return;
+    if (area.visibility === "shared" && !await confirmAction("这张地点实拍照片会对 TA 可见，继续吗？")) return;
     const maxBytes = apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES;
     if (file && file.size > maxBytes) throw new Error(`照片请控制在 ${formatBytes(maxBytes)} 以内。`);
 
@@ -2051,7 +2052,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleShareV3PrivateFootprintArea(area: V3FootprintArea) {
     if (!v2Space || !v2ActiveMember || area.visibility !== "private") return;
-    if (!window.confirm("转为共享足迹后，TA 也可以看到区域名称、时间和备注。继续吗？")) return;
+    if (!await confirmAction("转为共享足迹后，TA 也可以看到区域名称、时间和备注。继续吗？")) return;
     setV2ContentStatus("footprint");
     setV2ContentError(null);
 
@@ -2068,7 +2069,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDeleteV3PrivateFootprintArea(area: V3FootprintArea) {
     if (!v2Space || !v2ActiveMember || area.visibility !== "private") return;
-    if (!window.confirm("删除私密足迹只会移除当前成员自己的私密标记。继续吗？")) return;
+    if (!await confirmAction("删除私密足迹只会移除当前成员自己的私密标记。继续吗？")) return;
     setV2ContentStatus("footprint");
     setV2ContentError(null);
 
@@ -2093,13 +2094,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (!v2Space || !v2ActiveMember || area.source === "proposal" || area.visibility !== "shared") return;
     if (
       action === "request" &&
-      !window.confirm("共享足迹区域需要 TA 同意后才会删除。现在先发起删除确认吗？")
+      !await confirmAction("共享足迹区域需要 TA 同意后才会删除。现在先发起删除确认吗？")
     ) {
       return;
     }
     if (
       action === "approve" &&
-      !window.confirm("同意后这个共享足迹区域会从双方视角移除。继续吗？")
+      !await confirmAction("同意后这个共享足迹区域会从双方视角移除。继续吗？")
     ) {
       return;
     }
@@ -2316,11 +2317,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function addManualMemoryCard() {
+  async function addManualMemoryCard() {
     if (!memoryFormTitle.trim() || !memoryFormContent.trim()) return;
     if (
       memoryFormVisibility === "shared" &&
-      !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")
+      !await confirmAction("保存为共享卡片后，TA 也可以看到。继续吗？")
     ) {
       return;
     }
@@ -2472,11 +2473,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setSelectedFootprintAreaId(areaId);
   }
 
-  function shareFootprintArea(areaId: string) {
+  async function shareFootprintArea(areaId: string) {
     const area = spaceData.footprintAreas.find((item) => item.id === areaId);
     if (!area || area.visibility === "shared") return;
     if (area.createdBy !== activeActor) return;
-    if (!window.confirm("转为共享足迹后，TA 也可以看到这个区域名称、时间和备注。继续吗？")) return;
+    if (!await confirmAction("转为共享足迹后，TA 也可以看到这个区域名称、时间和备注。继续吗？")) return;
 
     setSpaceData((current) => ({
       ...current,
@@ -2494,13 +2495,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function updateFootprintAreaDeleteRequest(areaId: string) {
+  async function updateFootprintAreaDeleteRequest(areaId: string) {
     const area = spaceData.footprintAreas.find((item) => item.id === areaId);
     if (!area) return;
 
     if (area.visibility === "shared") {
       if (!area.deleteRequestedBy) {
-        if (!window.confirm("要发起删除这个共享足迹区域吗？需要 TA 也同意后才会真正删除。")) return;
+        if (!await confirmAction("要发起删除这个共享足迹区域吗？需要 TA 也同意后才会真正删除。")) return;
         setSpaceData((current) => ({
           ...current,
           footprintAreas: current.footprintAreas.map((item) =>
@@ -2513,7 +2514,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
 
       if (area.deleteRequestedBy === activeActor) {
-        if (!window.confirm("要撤回这次共享足迹删除请求吗？撤回后，这个区域会继续保留。")) return;
+        if (!await confirmAction("要撤回这次共享足迹删除请求吗？撤回后，这个区域会继续保留。")) return;
         setSpaceData((current) => ({
           ...current,
           footprintAreas: current.footprintAreas.map((item) =>
@@ -2524,10 +2525,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
 
       const requesterLabel = actorLabels[area.deleteRequestedBy];
-      if (!window.confirm(`${requesterLabel} 已发起删除这个共享足迹区域。你同意后，它会从足迹中移除。`)) {
+      if (!await confirmAction(`${requesterLabel} 已发起删除这个共享足迹区域。你同意后，它会从足迹中移除。`)) {
         return;
       }
-    } else if (!window.confirm("确认删除这个私密足迹标记吗？这个动作不会通知 TA。")) {
+    } else if (!await confirmAction("确认删除这个私密足迹标记吗？这个动作不会通知 TA。")) {
       return;
     }
 
@@ -2629,10 +2630,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function saveSuggestionAsMemory(suggestionId: string, visibility: MemoryVisibility) {
+  async function saveSuggestionAsMemory(suggestionId: string, visibility: MemoryVisibility) {
     const suggestion = spaceData.suggestions.find((item) => item.id === suggestionId);
     if (!suggestion) return;
-    if (visibility === "shared" && !window.confirm("保存为共享卡片后，TA 也可以看到。继续吗？")) return;
+    if (visibility === "shared" && !await confirmAction("保存为共享卡片后，TA 也可以看到。继续吗？")) return;
 
     const memory = createMemoryCardFromSuggestion(suggestion, visibility);
     setSpaceData((current) => ({
@@ -2663,13 +2664,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function deleteMemoryCard(memoryId: string) {
+  async function deleteMemoryCard(memoryId: string) {
     const memory = spaceData.memories.find((item) => item.id === memoryId);
     if (!memory) return;
 
     if (memory.visibility === "shared") {
       if (!memory.deleteRequestedBy) {
-        if (!window.confirm("要发起删除这张共享卡片吗？需要 TA 也同意后才会真正删除。")) return;
+        if (!await confirmAction("要发起删除这张共享卡片吗？需要 TA 也同意后才会真正删除。")) return;
         setSpaceData((current) => ({
           ...current,
           memories: current.memories.map((item) =>
@@ -2682,7 +2683,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
 
       if (memory.deleteRequestedBy === activeActor) {
-        if (!window.confirm("要撤回这次共享卡片删除请求吗？撤回后，这张卡片会继续保留。")) return;
+        if (!await confirmAction("要撤回这次共享卡片删除请求吗？撤回后，这张卡片会继续保留。")) return;
         setSpaceData((current) => ({
           ...current,
           memories: current.memories.map((item) =>
@@ -2693,10 +2694,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
 
       const requesterLabel = actorLabels[memory.deleteRequestedBy];
-      if (!window.confirm(`${requesterLabel} 已发起删除这张共享卡片。你同意后，它会从共享记忆中移除。`)) {
+      if (!await confirmAction(`${requesterLabel} 已发起删除这张共享卡片。你同意后，它会从共享记忆中移除。`)) {
         return;
       }
-    } else if (!window.confirm("确认删除这张私密卡片吗？删除后无法恢复。")) {
+    } else if (!await confirmAction("确认删除这张私密卡片吗？删除后无法恢复。")) {
       return;
     }
 
@@ -2790,7 +2791,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     window.setTimeout(() => setHighlightRecordId(null), 1800);
   }
 
-  function handlePublish() {
+  async function handlePublish() {
     if (!draftContent.trim()) return;
     const selectedMemoryIdList = Array.from(publishMemoryIds);
     if (v2Space) {
@@ -2808,7 +2809,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     if (
       privateCardsToShare.length &&
-      !window.confirm("发布后，勾选的私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
+      !await confirmAction("发布后，勾选的私密卡片会变为共享卡片，TA 也可以看到。继续吗？")
     ) {
       return;
     }
@@ -3141,18 +3142,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   const proposalCreationDialog = proposalFormOpen ? (
-    <AppModal label="创建提案弹窗" className="proposal-modal" onClose={closeProposalCreationDialog}>
+    <AppModal
+      label="创建提案弹窗"
+      eyebrow={proposalInspirationId ? "接下今日灵感" : "新的冒险纸条"}
+      title={proposalInspirationId ? "确认后转为正式提案" : "创建提案"}
+      closeLabel="关闭创建提案"
+      className="proposal-modal"
+      onClose={closeProposalCreationDialog}
+    >
       {(closeModal) => (
-        <>
-        <div className="modal-heading">
-          <div>
-            <p className="eyebrow">{proposalInspirationId ? "接下今日灵感" : "新的冒险纸条"}</p>
-            <h2>{proposalInspirationId ? "确认后转为正式提案" : "创建提案"}</h2>
-          </div>
-          <button className="icon-button" type="button" onClick={closeModal} aria-label="关闭创建提案">
-            <X size={18} />
-          </button>
-        </div>
         <form
           className="proposal-form modal-proposal-form"
           onSubmit={(event) => {
@@ -3184,12 +3182,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             placeholder="写一点轻轻的说明，不需要像任务描述。"
             aria-label="提案说明"
           />
-          <div className="composer-actions">
-            <button className="proposal-modal-action proposal-cancel-button" type="button" onClick={closeProposalCreationDialog}>
+          <footer className="modal-footer">
+            <button className="ghost-button proposal-cancel-button" type="button" onClick={closeModal}>
               取消
             </button>
             <button
-              className="proposal-modal-action proposal-create-button"
+              className="primary-button proposal-create-button"
               type="submit"
               disabled={
                 !proposalTitle.trim() ||
@@ -3199,9 +3197,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <Plus size={16} />
               创建
             </button>
-          </div>
+          </footer>
         </form>
-        </>
       )}
     </AppModal>
   ) : null;
@@ -3209,20 +3206,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const proposalDetailDialog = selectedProposalDetail && selectedProposalMeta ? (
     <AppModal
       label="提案详情弹窗"
+      eyebrow={proposalLabels[selectedProposalMeta.kind]}
+      title={selectedProposalMeta.title}
+      closeLabel="关闭提案详情"
       className={`proposal-modal proposal-detail-modal ${proposalDetailTearing ? "tearing" : ""}`}
       onClose={closeProposalDetail}
     >
-      {(closeModal) => (
+      {() => (
         <>
-        <div className="modal-heading">
-          <div>
-            <p className="eyebrow">{proposalLabels[selectedProposalMeta.kind]}</p>
-            <h2>{selectedProposalMeta.title}</h2>
-          </div>
-          <button className="icon-button" type="button" onClick={closeModal} aria-label="关闭提案详情">
-            <X size={18} />
-          </button>
-        </div>
         <div className="proposal-detail-meta">
           <span>由 {selectedProposalMeta.creator} 提议</span>
           <span>{statusLabels[selectedProposalMeta.status]}</span>
@@ -3231,7 +3222,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           ) : null}
         </div>
         <p className="proposal-detail-note">{selectedProposalMeta.note}</p>
-        {selectedProposalDetail.source === "v2" && v2ContentError ? <p role="alert">{v2ContentError}</p> : null}
+        {selectedProposalDetail.source === "v2" && v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         {selectedProposalMeta.status === "active" ? (
           <div className="proposal-actions proposal-detail-actions">
             <button

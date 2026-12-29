@@ -8,12 +8,16 @@ import "leaflet/dist/leaflet.css";
 import App from "./App";
 import { emailAuth } from "./services/emailAuth";
 import EmailLogin from "./components/EmailLogin";
+import { ConfirmDialogHost } from "./components/confirmDialog";
 import { ThemeProvider } from "./components/ThemeService";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>{emailAuth ? <EmailLogin auth={emailAuth} /> : <App />}</ThemeProvider>
+    <ThemeProvider>
+      {emailAuth ? <EmailLogin auth={emailAuth} /> : <App />}
+      <ConfirmDialogHost />
+    </ThemeProvider>
   </StrictMode>
 );
 

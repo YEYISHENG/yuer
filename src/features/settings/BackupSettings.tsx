@@ -123,7 +123,7 @@ export default function BackupSettings({ local, personal }: SettingsBackupProps)
             <div className="settings-backup-preview">
               <p>新增 {preview.added} 条 · 重复 {preview.duplicates} 条</p>
               <div className="action-row">
-                <button className="ghost-button" type="button" disabled={busy || !preview.added} onClick={() => void run(async () => {
+                <button className="primary-button" type="button" disabled={busy || !preview.added} onClick={() => void run(async () => {
                   const merged = await mergeLocalBackup(backup, local.data, local.comments);
                   local.onChange(merged.data, merged.comments);
                   setBackup(undefined);

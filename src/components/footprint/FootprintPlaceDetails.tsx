@@ -6,7 +6,7 @@ import type { FootprintPlace } from "../../services/baiduMapSdk";
 import { useV2MediaHref } from "../../services/mediaAssetUrl";
 import { loadLocalFootprintCover } from "../../services/localFootprintMedia";
 import { preparePhotoFile } from "../../services/photoUpload";
-import { AppModal } from "../AppModal";
+import { AppModal, type ClosePolicy } from "../AppModal";
 
 export function FootprintCoverImage({
   localMediaId,
@@ -59,16 +59,26 @@ export function FootprintCoverImage({
 export function FootprintDialogShell({
   title,
   eyebrow,
+  closePolicy,
   onClose,
   children
 }: {
   title: string;
   eyebrow?: string;
+  closePolicy?: ClosePolicy;
   onClose: () => void;
   children: (close: () => void) => ReactNode;
 }) {
   return (
-    <AppModal label={title} title={title} eyebrow={eyebrow} closeLabel="关闭弹窗" className="footprint-dialog" onClose={onClose}>
+    <AppModal
+      label={title}
+      title={title}
+      eyebrow={eyebrow}
+      closeLabel="关闭弹窗"
+      closePolicy={closePolicy}
+      className="footprint-dialog"
+      onClose={onClose}
+    >
       {children}
     </AppModal>
   );

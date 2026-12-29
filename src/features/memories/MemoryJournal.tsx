@@ -535,7 +535,6 @@ export function MemoryJournal({
 
       {(creating || active) && (
         <AppModal
-          key={editing ? "edit" : "view"}
           label={creating ? "新建记忆" : "记忆卡片详情"}
           className="journal-modal"
           closePolicy={closePolicy}

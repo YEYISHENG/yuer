@@ -138,7 +138,7 @@ export function QuestGuideBanner({
   guide: NextQuestGuide<ProposalLike>;
   disabled?: boolean;
   onOpenProposal: (proposalId: string) => void;
-  onCompleteStep: (proposalId: string, stageId: string, stepId: string) => void;
+  onCompleteStep: (proposalId: string, stageId: string, stepId: string, element:HTMLElement) => void;
 }) {
   return (
     <article className="quest-guide-card" aria-label="当前副本下一步引导">
@@ -165,7 +165,7 @@ export function QuestGuideBanner({
         type="button"
         className="secondary-button reminder-dismiss-btn"
         disabled={disabled}
-        onClick={() => onCompleteStep(guide.proposal.id, guide.stage.id, guide.step.id)}
+        onClick={event => onCompleteStep(guide.proposal.id, guide.stage.id, guide.step.id,event.currentTarget)}
       >
         <Check size={14} />
         完成
@@ -207,9 +207,9 @@ export function HomeV2ReminderPanel({
   onReminderNoteChange: (note: string) => void;
   onReminderSourceMemoryChange: (memoryId: string) => void;
   onCreateReminder: () => Promise<boolean>;
-  onDismissReminder: (reminderId: string) => void;
+  onDismissReminder: (reminderId: string,element:HTMLElement) => void;
   onOpenProposal?: (proposalId: string) => void;
-  onCompleteQuestStep?: (proposalId: string, stageId: string, stepId: string) => void;
+  onCompleteQuestStep?: (proposalId: string, stageId: string, stepId: string, element:HTMLElement) => void;
 }) {
   const [composerOpen, setComposerOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -284,7 +284,7 @@ export function HomeV2ReminderPanel({
                 <button
                   className="ghost-button reminder-dismiss-btn"
                   type="button"
-                  onClick={() => onDismissReminder(reminder.id)}
+                  onClick={event => onDismissReminder(reminder.id,event.currentTarget)}
                   disabled={disabled}
                 >
                   <Check size={14} />
@@ -323,7 +323,7 @@ export function HomeV2ReminderPanel({
                 <DatePicker
                   value={reminderDate}
                   onChange={onReminderDateChange}
-                  eyebrow="安静提醒"
+
                   title="选择提醒日期"
                   ariaLabel="安静提醒日期"
                   placeholder="选择提醒日期"

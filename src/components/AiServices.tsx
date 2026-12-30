@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { Collection } from "../ui/Collection";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Eye, EyeOff, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -72,10 +73,12 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
         setModalNotice(`已获取 ${result.models.length} 个模型，也可以手动输入。`);
       } else if (action.action === "test") {
         await send(user, action);
+        feedback("success","action");
         setModalNotice("连接成功，模型已回复。");
       } else {
         const updated = await send<AiSettings>(user, action);
         setSettings(updated);
+        if(action.action!=="delete")feedback("confirm","action");
         if (action.action === "save" || action.action === "delete") {
           setConfirmDeleteId(null);
           openEditor();

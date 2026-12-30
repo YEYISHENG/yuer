@@ -1,3 +1,5 @@
+import {prepareSand} from "../../ui/effects";
+import {feedback} from "../../ui/feedback";
 import { proposalStageLimit, proposalStepLimits } from "../../../shared/partnerSpaceContracts";
 import { useState } from "react";
 import { BellPlus, BookmarkPlus, Check, Plus, Sparkles, Trash2, X } from "lucide-react";
@@ -29,7 +31,6 @@ export function ProposalDetailModal({
   operator,
   sourceMemoryTitle,
   stages,
-  tearing,
   busy,
   error,
   reminders,
@@ -52,14 +53,13 @@ export function ProposalDetailModal({
   operator: string | null;
   sourceMemoryTitle?: string | null;
   stages: ProposalStage[];
-  tearing: boolean;
   busy: boolean;
   error: string | null;
   reminders: V2ExplicitReminder[];
   canCreateReminder: boolean;
   memberNameOf: (id?: string) => string | null;
   onClose: () => void;
-  onChangeStatus: (next: V2ProposalTerminalStatus) => Promise<void>;
+  onChangeStatus: (next: V2ProposalTerminalStatus,element:HTMLElement) => Promise<void>;
   onSaveStages: (next: ProposalStageDraft[]) => Promise<boolean>;
   onRequestAiBreakdown: () => Promise<ProposalBreakdownStage[]>;
   onOpenAiSettings?: () => void;
@@ -104,7 +104,7 @@ export function ProposalDetailModal({
     }
   }
 
-  async function handleToggleStep(stageId: string, stepId: string) {
+  async function handleToggleStep(stageId: string, stepId: string,button:HTMLElement) {
     if (!isActive) return;
     const next = toStageDrafts(stages).map((stage) =>
       stage.id !== stageId
@@ -114,7 +114,12 @@ export function ProposalDetailModal({
             steps: stage.steps.map((step) => (step.id === stepId ? { ...step, done: !step.done } : step))
           }
     );
-    await commitStages(next);
+    const done=next.find(s=>s.id===stageId)?.steps.find(s=>s.id===stepId)?.done;
+    const finish=prepareSand(button.querySelector(".proposal-step-box"),"success","task",true);
+    if(await commitStages(next)){
+      if(done)finish();
+      else feedback("selection","control");
+    }
   }
 
   async function handleAddStep(stageId: string) {
@@ -130,21 +135,23 @@ export function ProposalDetailModal({
     }
   }
 
-  async function handleRemoveStep(stageId: string, stepId: string) {
+  async function handleRemoveStep(stageId: string, stepId: string,btn:HTMLElement) {
+    const finish=prepareSand(btn.closest("li"),"sand","danger");
     if (!isActive) return;
     const next = toStageDrafts(stages).map((stage) =>
       stage.id !== stageId
         ? stage
         : { ...stage, steps: stage.steps.filter((step) => step.id !== stepId) }
     );
-    await commitStages(next);
+    if(await commitStages(next))finish();
   }
 
-  async function handleRemoveStage(stageId: string, stageTitle: string) {
+  async function handleRemoveStage(stageId: string, stageTitle: string,btn:HTMLElement) {
+    const finish=prepareSand(btn.closest("article"),"sand","danger");
     if (!isActive) return;
     if (!(await confirmAction(`删除阶段「${stageTitle}」及其全部步骤？`))) return;
     const next = toStageDrafts(stages).filter((stage) => stage.id !== stageId);
-    await commitStages(next);
+    if(await commitStages(next))finish();
   }
 
   async function handleCreateManualStage() {
@@ -207,6 +214,7 @@ export function ProposalDetailModal({
     }
     const merged = [...toStageDrafts(stages), ...cleaned];
     if (await commitStages(merged)) {
+      feedback("confirm","action");
       setPreviewStages(null);
     }
   }
@@ -229,7 +237,7 @@ export function ProposalDetailModal({
     setSavingMemory(true);
     setStageError(null);
     try {
-      if (await onSaveAsSharedMemory()) setSavedMemoryTip(true);
+      if (await onSaveAsSharedMemory()) { feedback("success","action");setSavedMemoryTip(true); }
     } catch (caught) {
       setStageError(caught instanceof Error ? caught.message : "沉淀为共享记忆失败。");
     } finally {
@@ -237,7 +245,7 @@ export function ProposalDetailModal({
     }
   }
 
-  const controlsBusy = tearing || busy || savingStages || breakingDown;
+  const controlsBusy = busy || savingStages || breakingDown;
 
   return (
     <AppModal
@@ -245,7 +253,7 @@ export function ProposalDetailModal({
       eyebrow={proposalLabels[kind]}
       title={title}
       closeLabel="关闭提案详情"
-      className={`proposal-modal proposal-detail-modal ${tearing ? "tearing" : ""}`}
+      className="proposal-modal proposal-detail-modal"
       onClose={onClose}
     >
       {() => (
@@ -483,7 +491,7 @@ export function ProposalDetailModal({
                               className="proposal-inline-icon-btn"
                               aria-label={`删除阶段 ${stage.title}`}
                               disabled={controlsBusy}
-                              onClick={() => void handleRemoveStage(stage.id, stage.title)}
+                              onClick={e => void handleRemoveStage(stage.id, stage.title,e.currentTarget)}
                             >
                               <Trash2 size={13} aria-hidden="true" />
                             </button>
@@ -502,7 +510,7 @@ export function ProposalDetailModal({
                                 role="checkbox"
                                 aria-checked={step.done}
                                 disabled={!isActive || controlsBusy}
-                                onClick={() => void handleToggleStep(stage.id, step.id)}
+                                onClick={event => void handleToggleStep(stage.id, step.id,event.currentTarget)}
                               >
                                 <span className="proposal-step-box" aria-hidden="true">
                                   {step.done ? <Check size={12} /> : null}
@@ -531,7 +539,7 @@ export function ProposalDetailModal({
                                     className="proposal-inline-icon-btn"
                                     aria-label={`删除步骤：${step.title}`}
                                     disabled={controlsBusy}
-                                    onClick={() => void handleRemoveStep(stage.id, step.id)}
+                                    onClick={e => void handleRemoveStep(stage.id, step.id,e.currentTarget)}
                                   >
                                     <X size={13} aria-hidden="true" />
                                   </button>
@@ -591,7 +599,7 @@ export function ProposalDetailModal({
                 className="secondary-button"
                 type="button"
                 disabled={controlsBusy}
-                onClick={() => void onChangeStatus("completed")}
+                onClick={event => void onChangeStatus("completed",event.currentTarget)}
               >
                 <Check size={15} />
                 完成
@@ -600,7 +608,7 @@ export function ProposalDetailModal({
                 className="crossout-action"
                 type="button"
                 disabled={controlsBusy}
-                onClick={() => void onChangeStatus("abandoned")}
+                onClick={event => void onChangeStatus("abandoned",event.currentTarget)}
               >
                 放弃
               </button>

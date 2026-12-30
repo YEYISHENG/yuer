@@ -1,0 +1,250 @@
+import { flushSync } from "react-dom";
+import type { UiThemeId } from "../components/ThemeService";
+import { feedback, motionAllowed, type Effect, type Scene } from "./feedback";
+
+let release: (() => void) | undefined;
+type Paint = (ctx: CanvasRenderingContext2D, t: number, dt: number, quality: number) => void;
+function animate(name: string, duration: number, paint: Paint, ghost?: HTMLElement) {
+  release?.();
+  const layer = document.createElement("canvas");
+  const ctx = layer.getContext("2d");
+  if (!ctx) return;
+  const ratio = Math.min(devicePixelRatio, 1.6);
+  layer.width = Math.ceil(innerWidth * ratio);
+  layer.height = Math.ceil(innerHeight * ratio);
+  layer.dataset.effect = name;
+  layer.ariaHidden = "true";
+  layer.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483646";
+  if (name !== "sand") layer.style.viewTransitionName = "motif";
+  ctx.scale(ratio, ratio);
+  if (ghost) document.body.append(ghost);
+  document.body.append(layer);
+  let frame = 0,
+    previous = performance.now(),
+    quality = 1;
+  const start = previous;
+  function finish() {
+    cancelAnimationFrame(frame);
+    layer.remove();
+    ghost?.remove();
+    document.removeEventListener("visibilitychange", finish);
+    window.removeEventListener("pagehide", finish);
+    if (release === finish) release = undefined;
+  }
+  release = finish;
+  document.addEventListener("visibilitychange", finish);
+  window.addEventListener("pagehide", finish);
+  const draw = (now: number) => {
+    const t = (now - start) / duration,
+      dt = Math.max(0, now - previous);
+    previous = now;
+    if (t >= 1 || document.hidden) {
+      finish();
+      return;
+    }
+    if (dt > 38) quality = Math.max(0.42, quality * 0.85);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    paint(ctx, Math.max(0, t), Math.min(dt, 45) / 1000, quality);
+    frame = requestAnimationFrame(draw);
+  };
+  draw(start);
+}
+
+// 先记住交互目标，调用方在写入成功后才释放粒子。
+export function prepareSand(
+  element: Element | null,
+  effect: Effect = "sand",
+  scene: Scene = "task",
+  local = false
+) {
+  const box = element?.getBoundingClientRect();
+  const following: [Element, number][] = [];
+  if (element && !local && motionAllowed()) {
+    let next = element.nextElementSibling;
+    while (next && following.length < 12) {
+      const top = next.getBoundingClientRect().top;
+      if (top >= innerHeight) break;
+      following.push([next, top]);
+      next = next.nextElementSibling;
+    }
+  }
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const ghost = element && box && !local && motionAllowed() ? (element.cloneNode(true) as HTMLElement) : undefined;
+  if (ghost && box) {
+    ghost.inert = true;
+    ghost.ariaHidden = "true";
+    ghost.removeAttribute("role");
+    ghost.removeAttribute("aria-label");
+    ghost.removeAttribute("id");
+    ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    ghost.querySelectorAll('img,video,audio,iframe,[role="alert"]').forEach((n) => n.remove());
+    Object.assign(ghost.style, {
+      position: "fixed",
+      left: box.left + "px",
+      top: box.top + "px",
+      width: box.width + "px",
+      height: box.height + "px",
+      margin: "0",
+      pointerEvents: "none",
+      zIndex: "2147483645",
+      animation: "none",
+      transform: "none",
+      overflow: "hidden"
+    });
+  }
+  return () => {
+    feedback(effect, scene);
+    if (!box || !box.width || !motionAllowed()) return;
+    if (following.length)
+      requestAnimationFrame(() => {
+        for (const [sibling, top] of following) {
+          if (!sibling.isConnected) continue;
+          const dy = top - sibling.getBoundingClientRect().top;
+          if (dy > 1)
+            sibling.animate([{ translate: "0 " + dy + "px" }, { translate: "0 0" }], {
+              duration: 360,
+              delay: 120,
+              fill: "backwards",
+              easing: "cubic-bezier(.2,.8,.2,1)"
+            });
+        }
+      });
+    const floor = Math.min(innerHeight - 8, box.bottom + Math.min(46, box.height * 0.38));
+    const duration = local ? 530 : 870;
+    const grains = Array.from(
+      { length: local ? 58 : Math.min(1050, Math.round((box.width * box.height) / 62) + 150) },
+      () => {
+        const depth = Math.random();
+        const y = box.top + depth * box.height;
+        return {
+          x: box.left + Math.random() * box.width,
+          y,
+          origin: y,
+          start: depth * 0.38 + Math.random() * 0.05,
+          vx: (Math.random() - 0.5) * 135,
+          vy: Math.random() * 65,
+          r: 1.1 + Math.random() * 2.6,
+          tint: Math.random() < 0.16 ? accent : "#fffaf1",
+          bounce: 0.19 + Math.random() * 0.17
+        };
+      }
+    );
+    animate(
+      "sand",
+      duration,
+      (ctx, t, dt, q) => {
+        if (ghost) ghost.style.clipPath = `inset(${Math.min(100, t * 250)}% 0 0 round 14px)`;
+        for (let i = 0; i < grains.length * q; i++) {
+          const g = grains[i];
+          if (t < g.start) continue;
+          g.vy += Math.max(1850, box.height * 8) * dt;
+          g.y += g.vy * dt;
+          g.x += g.vx * dt;
+          g.vx *= Math.exp(-1.7 * dt);
+          if (g.y >= floor) {
+            g.y = floor;
+            g.vy = -Math.abs(g.vy) * g.bounce;
+            g.vx *= 0.78;
+          }
+          const r = g.r * Math.max(0.22, 1 - (0.82 * (g.y - g.origin)) / Math.max(1, floor - g.origin));
+          ctx.globalAlpha = Math.min(0.96, (1 - t) * 3.4);
+          ctx.fillStyle = g.tint;
+          ctx.beginPath();
+          ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          if (r < g.r * 0.6 && q > 0.65) {
+            ctx.fillRect(g.x + g.vx * 0.13, g.y - r * 2, r, r);
+            ctx.fillRect(g.x - g.vx * 0.18, g.y - r * 4, r * 0.8, r * 0.8);
+          }
+        }
+        ctx.globalAlpha = 1;
+      },
+      ghost
+    );
+  };
+}
+
+export function revealTheme(theme: UiThemeId, button: HTMLElement, apply: () => void) {
+  if (!motionAllowed()) {
+    apply();
+    return;
+  }
+  const rect = button.getBoundingClientRect(),
+    x = rect.left + rect.width / 2,
+    y = rect.top + rect.height / 2;
+  const root = document.documentElement;
+  root.style.setProperty("--reveal-point", x + "px " + y + "px");
+  function update() {
+    flushSync(apply);
+    const palette = getComputedStyle(root).getPropertyValue("--motif-colors").trim().split(/\s+/),
+      dust = theme === "warm" || theme === "night";
+    const pieces = Array.from({ length: dust ? 144 : 62 }, (_, i) => ({
+      a: Math.random() * Math.PI * 2,
+      spin: Math.random() * 8 - 4,
+      size: (dust ? 1.8 : 12) * (0.4 + Math.random()),
+      distance: Math.random() ** 0.7 * Math.hypot(innerWidth, innerHeight) * 0.66,
+      shade: palette[i % 3]
+    }));
+    animate(theme, 1080, (ctx, t, _, q) => {
+      const ease = 1 - (1 - t) ** 3,
+        fade = Math.sin(t * Math.PI) ** 0.72;
+      const radius = Math.max(1, ease * Math.max(innerWidth, innerHeight));
+      const mist = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      mist.addColorStop(0, palette[1] + "55");
+      mist.addColorStop(0.52, palette[0] + "66");
+      mist.addColorStop(1, palette[0] + "00");
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, 0, innerWidth, innerHeight);
+      if (theme === "night") {
+        for (const offset of [0, 0.12, 0.24]) {
+          if (t < offset) continue;
+          ctx.beginPath();
+          ctx.ellipse(x, y, (t - offset) * innerWidth * 1.4, (t - offset) * innerHeight * 0.74, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = palette[1] + "99";
+          ctx.lineWidth = 2 - t;
+          ctx.stroke();
+        }
+      }
+      for (let i = 0; i < pieces.length * q; i++) {
+        const p = pieces[i],
+          d = p.distance * ease;
+        ctx.save();
+        ctx.translate(
+          x + Math.cos(p.a) * d + Math.sin(p.a + 6 * t) * t * 45,
+          y + Math.sin(p.a) * d + (theme === "warm" ? -120 : 170) * t * t
+        );
+        ctx.rotate(p.a + p.spin * t);
+        ctx.scale(p.size * Math.cos(p.a + t * 5), p.size);
+        ctx.fillStyle = p.shade;
+        ctx.globalAlpha = fade * (0.55 + 0.4 * Math.cos(p.a + t * 4));
+        ctx.beginPath();
+        if (dust) ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        else if (theme === "sage") {
+          ctx.moveTo(0, -1.6);
+          ctx.quadraticCurveTo(1.2, -0.1, 0, 1.6);
+          ctx.quadraticCurveTo(-1.1, 0, 0, -1.6);
+        } else {
+          ctx.moveTo(0, 1.2);
+          ctx.bezierCurveTo(-1.7, 0.15, -1.1, -1.45, 0, theme === "rose" ? -0.98 : -0.54);
+          ctx.bezierCurveTo(1, -1.5, 1.7, 0.1, 0, 1.2);
+        }
+        if (!dust) {
+          const silk = ctx.createLinearGradient(-1, -1, 1, 1);
+          silk.addColorStop(0, palette[2]);
+          silk.addColorStop(0.53, p.shade);
+          silk.addColorStop(1, palette[0]);
+          ctx.fillStyle = silk;
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+  }
+  if (!document.startViewTransition) {
+    update();
+    return;
+  }
+  const transition = document.startViewTransition(update);
+  void transition.ready.catch(() => {});
+}

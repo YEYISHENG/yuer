@@ -1,3 +1,4 @@
+import {feedback} from "../../ui/feedback";
 import { useState } from "react";
 import { AppModal } from "../../components/AppModal";
 import { DatePicker } from "../../components/DatePicker";
@@ -153,7 +154,7 @@ export function ScheduleEditor({
           <input
             type="checkbox"
             checked={value.share}
-            onChange={(e) => set({ ...value, share: e.target.checked })}
+            onChange={(e) => {feedback("selection","control");set({ ...value, share: e.target.checked })}}
           />
           允许 TA 的灵感参考我的忙闲
         </label>
@@ -161,7 +162,7 @@ export function ScheduleEditor({
           <input
             type="checkbox"
             checked={value.automatic}
-            onChange={(e) => set({ ...value, automatic: e.target.checked })}
+            onChange={(e) => {feedback("selection","control");set({ ...value, automatic: e.target.checked })}}
           />
           每日打开应用自动准备灵感
         </label>

@@ -36,7 +36,7 @@ export function TodayInspirationPanel({
   onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onAccept: (inspiration: TodayInspiration) => void;
-  onDismiss: (inspirationId: string) => void;
+  onDismiss: (inspirationId: string,element:HTMLElement) => void;
   onSaveAsMemory: (inspiration: TodayInspiration) => void;
 }) {
   return (
@@ -85,7 +85,7 @@ export function TodayInspirationPanel({
                       <Check size={14} />
                       接下
                     </button>
-                    <button className="inspiration-dismiss-btn" type="button" onClick={() => onDismiss(inspiration.id)}>
+                    <button className="inspiration-dismiss-btn" type="button" onClick={event => onDismiss(inspiration.id,event.currentTarget)}>
                       <X size={14} />
                       划掉
                     </button>
@@ -133,7 +133,7 @@ export function ServerInspirationPreview({
   onTakePlan:AcceptPlan;
   onRevokeLocation: () => Promise<unknown>;
   onAccept: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
-  onDismiss: (inspirationId: string) => void;
+  onDismiss: (inspirationId: string,element:HTMLElement) => void;
   onSaveAsMemory: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, V3ServerInspirationDraft>>({});
@@ -188,7 +188,7 @@ export function ServerInspirationPreview({
           ) : null}
           <div className="server-inspiration-preview-list">
             {inspirations.map((inspiration) => inspiration.plan?
-              <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={()=>onDismiss(inspiration.id)}/> : (
+              <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
               <article key={inspiration.id}>
                 <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
                   {proposalLabels[inspiration.kindHint as ProposalKind]}倾向
@@ -210,7 +210,7 @@ export function ServerInspirationPreview({
                   <button
                     className="inspiration-dismiss-btn"
                     type="button"
-                    onClick={() => onDismiss(inspiration.id)}
+                    onClick={event => onDismiss(inspiration.id,event.currentTarget)}
                     disabled={isBusy}
                   >
                     划掉

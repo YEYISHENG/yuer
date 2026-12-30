@@ -1,3 +1,4 @@
+import { ratingSchema } from "../../shared/rating.js";
 import { z } from "zod";
 import {
   footprintRevisitValues,
@@ -84,7 +85,7 @@ export const createFootprintAreaSchema = z.object({
 export const footprintVisitFieldsSchema = z.object({
   visitedOn: z.iso.date(),
   visitedTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
-  rating: z.number().min(0.5).max(5).multipleOf(0.5).optional(),
+  rating: ratingSchema.optional(),
   pricePerPerson: z.number().min(0).max(100_000).optional(),
   highlights: z.string().trim().max(200).optional(),
   category: z.string().trim().min(1).max(40).optional(),

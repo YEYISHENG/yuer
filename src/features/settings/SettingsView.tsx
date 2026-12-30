@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import type { Schedule } from "../../../shared/planner";
 import { ScheduleEditor } from "./ScheduleEditor";
-import { CalendarDays, ChevronRight, DatabaseBackup, Map, Palette, Layers, CircleHelp, MonitorSmartphone, Sparkles, type LucideIcon } from "lucide-react";
+import {FeedbackSettings} from "./FeedbackSettings";
+import { Vibrate, CalendarDays, ChevronRight, DatabaseBackup, Map, Palette, Layers, CircleHelp, MonitorSmartphone, Sparkles, type LucideIcon } from "lucide-react";
 import { AppModal } from "../../components/AppModal";
 import { MapSettings, MapStyleModal, useMapService } from "../../components/MapService";
 import { PartnerSpaceSettings, type PartnerSpaceSettingsProps } from "../../components/PartnerSpaceSettings";
@@ -13,7 +14,7 @@ import { SettingsHelp } from "./SettingsHelp";
 const AiServices = lazy(() => import("../../components/AiServices"));
 const BackupSettings = lazy(() => import("./BackupSettings"));
 
-type SettingsDialog = "schedule" | "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
+type SettingsDialog = "feedback" | "schedule" | "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
 
 function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
   icon: LucideIcon;
@@ -69,6 +70,7 @@ export function SettingsView({
           <SettingsRow icon={Palette} title="界面主题" value={themeConfig.label}
             preview={<span className="style-swatch settings-home-swatch" data-theme-swatch={theme} aria-hidden="true"><span /><span /><span /></span>}
             onOpen={() => open("theme")} />
+          <SettingsRow icon={Vibrate} title="触感反馈" value="触感与动效" onOpen={()=>open("feedback")}/>
           <SettingsRow icon={Layers} title="地图风格" value={mapStyleConfig.label} onOpen={() => open("mapStyle")} />
         </div>
       </section>
@@ -111,6 +113,7 @@ export function SettingsView({
       {dialog === "map" && (
         <AppModal label="地图服务" title="地图服务" className="settings-modal" onClose={close}><MapSettings /></AppModal>
       )}
+      {dialog==="feedback"&&<FeedbackSettings close={close}/>}
       {dialog === "help" && <SettingsHelp onClose={close} />}
     </div>
   );

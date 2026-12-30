@@ -77,13 +77,11 @@ export function ProposalHistoryItem({
 export function V2MainProposalCard({
   proposal,
   members,
-  isRemoving,
   variant = "card",
   onOpen
 }: {
   proposal: V2GameProposal;
   members: V2Member[];
-  isRemoving: boolean;
   variant?: "card" | "history";
   onOpen: () => void;
 }) {
@@ -102,7 +100,7 @@ export function V2MainProposalCard({
   }
   return (
     <article
-      className={`proposal-card v2-main-proposal-card ${proposal.status} ${isRemoving ? "removing" : ""}`}
+      className={`proposal-card v2-main-proposal-card ${proposal.status}`}
       aria-label={`提案：${proposal.title}`}
       role="button"
       tabIndex={0}
@@ -131,12 +129,10 @@ export function V2MainProposalCard({
 
 export function ProposalCard({
   proposal,
-  isRemoving,
   variant = "card",
   onOpen
 }: {
   proposal: GameProposal;
-  isRemoving: boolean;
   variant?: "card" | "history";
   onOpen: () => void;
 }) {
@@ -154,7 +150,7 @@ export function ProposalCard({
 
   return (
     <article
-      className={`proposal-card ${proposal.status} ${isRemoving ? "removing" : ""}`}
+      className={`proposal-card ${proposal.status}`}
       role="button"
       tabIndex={0}
       onClick={onOpen}

@@ -1,17 +1,9 @@
+import {feedback} from "../../ui/feedback";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { workLabels, workStatusLabels } from "../../../shared/memoryJournal";
 import type { V2MediaAsset, V2Member, V2MemoryCard } from "../../services/partnerSpaceClient";
 import { WorkCover } from "./WorkPicker";
-
-function triggerGentleDetent() {
-  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
-  try {
-    navigator.vibrate(14);
-  } catch {
-    // 忽略不支持振动的设备与浏览器限制
-  }
-}
 
 function summarizeSpotlight(
   card: V2MemoryCard,
@@ -152,7 +144,7 @@ export function MediaPosterShelf({
       if (closestIdx !== focusRef.current) {
         focusRef.current = closestIdx;
         setFocusIndex(closestIdx);
-        if (hasInteractedRef.current) triggerGentleDetent();
+        if (hasInteractedRef.current) feedback("snap","navigation");
       }
     };
 
@@ -162,18 +154,19 @@ export function MediaPosterShelf({
       }
     };
 
+    hasInteractedRef.current=false;
     updateTransforms();
 
-    const onScroll = () => {
-      hasInteractedRef.current = true;
-      scheduleUpdate();
-    };
+    const onScroll = scheduleUpdate;
 
+    const settled=()=>{hasInteractedRef.current=false;};
+    rail.addEventListener("scrollend",settled);
     rail.addEventListener("scroll", onScroll, { passive: true });
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleUpdate) : null;
     observer?.observe(rail);
 
     return () => {
+      rail.removeEventListener("scrollend",settled);
       rail.removeEventListener("scroll", onScroll);
       observer?.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
@@ -190,7 +183,9 @@ export function MediaPosterShelf({
         ref={railRef}
         className="journal-posters journal-poster-shelf"
         data-single={entries.length === 1 ? "true" : undefined}
+        onWheel={()=>{hasInteractedRef.current=true}}
         onPointerDown={(event) => {
+          hasInteractedRef.current=true;
           if (event.pointerType === "touch" || event.button !== 0) return;
           const rail = railRef.current;
           if (!rail) return;
@@ -245,7 +240,8 @@ export function MediaPosterShelf({
                   return;
                 }
                 if (!isFocused && entries.length > 1) {
-                  hasInteractedRef.current = true;
+                  hasInteractedRef.current = false;
+                  feedback("snap","navigation");
                   setFocusIndex(idx);
                   event.currentTarget.scrollIntoView({
                     behavior: "smooth",

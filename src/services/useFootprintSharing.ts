@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { shouldPublish } from "./syncPolicy";
 import { useEffect, useRef, useState } from "react";
 import { confirmAction } from "../components/confirmDialog";
@@ -71,6 +72,7 @@ export function useFootprintSharing(
 
     try {
       await releaseSharing(run);
+      if(!error)feedback("confirm","action");
     } catch {
       error = "暂时无法确认共享已关闭，最后一次位置会自动失效。";
     }
@@ -92,6 +94,7 @@ export function useFootprintSharing(
       const location = run.latest;
       run.upload = updateV3FootprintLocation(run.spaceId, location, run.token);
       await run.upload;
+      if(!run.sent&&!run.stopped)feedback("confirm","action");
       run.sent = location;
       run.sentAt = performance.now();
       if (!run.stopped) setState({ status: "sharing" });

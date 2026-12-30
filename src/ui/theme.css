@@ -12,6 +12,7 @@
   --line: #d8d0c3;
   --line-soft: #e6dfd4;
   --accent: #bd512e;
+  --motif-colors: #f6ba69 #ffebbe #fff7e5;
   --accent-ink: #8c391e;
   --accent-soft: rgb(189 81 46 / 0.12);
   --accent-line: rgb(189 81 46 / 0.34);
@@ -146,6 +147,7 @@
   --line: #c7d7c7;
   --line-soft: #d9e5d8;
   --accent: #2f6f58;
+  --motif-colors: #759579 #b8cfa0 #dee7bb;
   --accent-ink: #1f513f;
   --accent-soft: rgb(47 111 88 / 0.13);
   --accent-line: rgb(47 111 88 / 0.34);
@@ -216,6 +218,7 @@
   --line: #e2cccb;
   --line-soft: #eddcdc;
   --accent: #a6445f;
+  --motif-colors: #f3a7bd #ffe6e3 #fff5ee;
   --accent-ink: #823047;
   --accent-soft: rgb(166 68 95 / 0.12);
   --accent-line: rgb(166 68 95 / 0.34);
@@ -287,6 +290,7 @@
   --line: #324359;
   --line-soft: #273649;
   --accent: #e5a657;
+  --motif-colors: #6ca7d9 #b9e4fc #dceefe;
   --accent-ink: #f0be7a;
   --accent-soft: rgb(229 166 87 / 0.18);
   --accent-line: rgb(229 166 87 / 0.42);
@@ -373,6 +377,7 @@
   --line: #57475e;
   --line-soft: #47394e;
   --accent: #f09bb0;
+  --motif-colors: #a2375b #d36383 #f7b2bd;
   --accent-ink: #ffbfd1;
   --accent-soft: rgb(240 155 176 / 0.18);
   --accent-line: rgb(240 155 176 / 0.42);

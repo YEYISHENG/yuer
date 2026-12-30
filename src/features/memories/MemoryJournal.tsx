@@ -1,3 +1,4 @@
+import {ScoreStars} from "../../components/StarRating";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -57,7 +58,7 @@ const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "
 
 function formatScore(score?: number) {
   if (!score) return null;
-  return `${"★".repeat(Math.floor(score))}${score % 1 ? "½" : ""} ${score.toFixed(1)}`;
+  return <><ScoreStars score={score}/> {score.toFixed(1)}</>;
 }
 
 function calendarDate(card: V2MemoryCard) {

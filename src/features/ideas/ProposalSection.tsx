@@ -13,14 +13,12 @@ export type MainProposalDetail =
   | { source: "v2"; proposal: V2GameProposal };
 
 export function ProposalSection({
-  localProposals, v2Proposals, v2Members, removingProposalIds, removingV2ProposalIds,
+  localProposals, v2Proposals, v2Members,
   showExample, ideasProposalCollapsed, onToggle, onCreate, setSelectedProposalDetail
 }: {
   localProposals: GameProposal[];
   v2Proposals: V2GameProposal[];
   v2Members: V2Member[];
-  removingProposalIds: ReadonlySet<string>;
-  removingV2ProposalIds: ReadonlySet<string>;
   showExample: boolean;
   ideasProposalCollapsed: boolean;
   onToggle: () => void;
@@ -34,9 +32,8 @@ export function ProposalSection({
     ...localProposals.map((proposal) => ({
       kind: proposal.kind,
       status: proposal.status,
-      isRemoving: removingProposalIds.has(proposal.id),
       card: (variant: "card" | "history") => <ProposalCard
-        key={proposal.id} proposal={proposal} isRemoving={removingProposalIds.has(proposal.id)}
+        key={proposal.id} proposal={proposal}
         variant={variant}
         onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "local", proposal }); }}
       />
@@ -44,15 +41,14 @@ export function ProposalSection({
     ...v2Proposals.map((proposal) => ({
       kind: proposal.kind,
       status: proposal.status,
-      isRemoving: removingV2ProposalIds.has(proposal.id),
       card: (variant: "card" | "history") => <V2MainProposalCard
-        key={proposal.id} proposal={proposal} members={v2Members} isRemoving={removingV2ProposalIds.has(proposal.id)}
+        key={proposal.id} proposal={proposal} members={v2Members}
         variant={variant}
         onOpen={() => { setProposalHistoryOpen(false); setSelectedProposalDetail({ source: "v2", proposal }); }}
       />
     }))
   ];
-  const activeProposalCards = proposalCards.filter(({ status, isRemoving }) => status === "active" || isRemoving);
+  const activeProposalCards = proposalCards.filter(({ status }) => status === "active");
   const completedProposalCards = proposalCards.filter(({ status }) => status === "completed");
 
   const proposalList = proposalCards.filter(item => item.status === proposalMode &&

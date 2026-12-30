@@ -50,3 +50,7 @@
 
 - [多图切换](../src/components/footprint/FootprintVisitDetail.tsx) · [副本详情](../src/features/ideas/ProposalDetailModal.tsx) · [下一步选择](../src/features/ideas/proposalStages.ts) · [移动端交互用例](../tests/prototype.spec.ts)
 - [共享契约](../shared/partnerSpaceContracts.ts) · [双人协作与提醒联动](../server/partnerSpace.test.ts) · [AI 拆解解析](../server/aiMemory.test.ts)
+
+## 触感与动效验收
+
+- [悬浮转筒](../DESIGN.md#转筒与消散) · [交互验收](../tests/interaction.spec.ts) · [数值与触感边界](../src/ui/interaction.test.ts) · [表单选择与确认](../tests/helpers/uiPickers.ts)

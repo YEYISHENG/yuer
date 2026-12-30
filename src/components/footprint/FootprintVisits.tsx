@@ -176,10 +176,10 @@ export function FootprintVisitComposer({
                   value={date}
                   onChange={setDate}
                   title="选择到访日期"
-                  eyebrow="到访记录"
+
                   ariaLabel="到访日期"
                   placeholder="请选择日期"
-                  presets="past"
+
                   allowClear={false}
                   disabled={saving}
                 />
@@ -190,7 +190,7 @@ export function FootprintVisitComposer({
                   value={time}
                   onChange={setTime}
                   title="选择到访时间"
-                  eyebrow="到访记录"
+
                   ariaLabel="到访时间"
                   placeholder="选填时间"
                   disabled={saving}

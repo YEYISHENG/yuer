@@ -12,3 +12,5 @@
 - 足迹地图交互见 [ADR-0041](docs/adr/0041-footprint-place-search.md)，聚合与同址选点见[移动端用例](tests/footprint-density.spec.ts)。
 
 - 资源审计与云端验收见[审计入口](docs/resource-audit.md)。私有频道只传变更提示，读取内容仍走原有鉴权接口。
+
+- 触感与动效按[设计规范](DESIGN.md#触感反馈)选择，浏览器振动仅由[共享入口](src/ui/feedback.ts)调用。

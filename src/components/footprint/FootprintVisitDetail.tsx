@@ -1,3 +1,5 @@
+import {feedback} from "../../ui/feedback";
+import {prepareSand} from "../../ui/effects";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
@@ -32,7 +34,8 @@ export function FootprintVisitDetail({
   const safeLink = link && /^https?:\/\//i.test(link) ? link : undefined;
 
   function stepPhoto(delta: -1 | 1) {
-    if (photoIds.length < 2) return;
+    if (photoIds.length < 2 || currentPhoto+delta<0 || currentPhoto+delta>=photoIds.length) return;
+    feedback("tick","navigation");
     setPhotoIndex((index) => Math.max(0, Math.min(photoIds.length - 1, Math.min(index, photoIds.length - 1) + delta)));
   }
 
@@ -53,6 +56,7 @@ export function FootprintVisitDetail({
   }
 
   async function deleteVisit() {
+    const finish=prepareSand(document.querySelector(".visit-detail-gallery"),"sand","danger");
     const message = local
       ? "删除这次到访及其照片？"
       : "删除这次到访及其照片？这条记录将从双方的足迹和共享记录中移除。";
@@ -61,6 +65,7 @@ export function FootprintVisitDetail({
     setError("");
     try {
       await onDelete();
+      finish();
       onBack();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "删除失败，请再试一次。");

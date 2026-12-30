@@ -16,7 +16,7 @@ export function PlanCandidate({
 }: {
   item: V3TodayInspiration;
   onTake: AcceptPlan;
-  onDismiss: () => void;
+  onDismiss: (element:HTMLElement) => void;
   busy: boolean;
 }) {
   const plan = item.plan!;
@@ -63,7 +63,7 @@ export function PlanCandidate({
         >
           换个时间
         </button>
-        <button className="inspiration-dismiss-btn" disabled={busy} onClick={onDismiss}>
+        <button className="inspiration-dismiss-btn" disabled={busy} onClick={event=>onDismiss(event.currentTarget)}>
           划掉
         </button>
       </div>

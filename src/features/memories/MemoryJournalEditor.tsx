@@ -1,3 +1,4 @@
+import {feedback} from "../../ui/feedback";
 import type { ClosePolicy } from "../../components/AppModal";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Check, ImagePlus, Lock, X } from "lucide-react";
@@ -78,7 +79,7 @@ export function MemoryJournalEditor({
   const [assetIds, setAssetIds] = useState(card?.mediaAssetIds ?? []);
   const [files, setFiles] = useState<File[]>([]);
   const [processingPhotos, setProcessingPhotos] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const [feedbackText, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
 
   const fields = JSON.stringify({ category, visibility, title, content, journal, review, assetIds });
@@ -234,7 +235,7 @@ export function MemoryJournalEditor({
             {journalCategories
               .filter((item) => !card || item !== "media")
               .map((item) => (
-                <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>
+                <button type="button" key={item} aria-pressed={category === item} onClick={() => {if(category!==item)feedback("tick","control");setCategory(item)}}>
                   {item === "insideJokes" ? "梗" : journalLabels[item]}
                 </button>
               ))}
@@ -294,7 +295,7 @@ export function MemoryJournalEditor({
                         type="button"
                         key={key}
                         aria-pressed={currentWorkStatus === key}
-                        onClick={() => setJournal({ ...journal, status: key })}
+                        onClick={() => {if(currentWorkStatus!==key)feedback("selection","control"); setJournal({ ...journal, status: key })}}
                       >
                         {label}
                       </button>
@@ -353,10 +354,10 @@ export function MemoryJournalEditor({
                   value={journal.date ?? ""}
                   onChange={(nextDate) => setJournal({ ...journal, date: nextDate || undefined })}
                   title="选择纪念日期"
-                  eyebrow="纪念日"
+
                   ariaLabel="纪念日期"
                   placeholder="请选择纪念日期"
-                  presets="past"
+
                   allowClear={false}
                   disabled={saving}
                 />
@@ -405,10 +406,10 @@ export function MemoryJournalEditor({
               value={journal.date ?? ""}
               onChange={(nextDate) => setJournal({ ...journal, date: nextDate || undefined })}
               title={isMedia ? "选择记录日期" : "选择计划日期"}
-              eyebrow={isMedia ? "书影音" : "计划"}
+
               ariaLabel={isMedia ? "记录日期" : "计划日期"}
               placeholder="选填日期"
-              presets={isPlan ? "future" : "past"}
+
               disabled={saving}
             />
           </div>
@@ -564,9 +565,9 @@ export function MemoryJournalEditor({
           </label>
         )}
 
-        {feedback && (
+        {feedbackText && (
           <p className="journal-error" role="alert">
-            {feedback}
+            {feedbackText}
           </p>
         )}
       </div>

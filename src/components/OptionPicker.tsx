@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { Collection } from "../ui/Collection";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -101,7 +102,7 @@ export function OptionPicker<T extends string>({
                         aria-selected={selected}
                         className={selected ? "option-picker-item selected" : "option-picker-item"}
                         onClick={() => {
-                          onChange(item.value);
+                          if(!selected)feedback("selection","control"); onChange(item.value);
                           close();
                         }}
                       >

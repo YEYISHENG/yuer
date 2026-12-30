@@ -3,6 +3,8 @@ import type { MemoryJournal, MemoryReview } from "./memoryJournal.js";
 export const v2MemoryVisibilityValues = ["private", "shared"] as const;
 export const v2SheetIdValues = ["preferences", "plans", "anniversaries", "insideJokes"] as const;
 export const v2SuggestionSourceValues = ["weekly", "aiQuestion", "draft"] as const;
+export const proposalStageLimit = 6;
+export const proposalStepLimits = { count: 12, title: 120 } as const;
 export const v2ProposalKindValues = ["main", "side", "dlc"] as const;
 export const v2ProposalTerminalStatusValues = ["completed", "abandoned"] as const;
 export const v2ProposalStatusValues = ["active", ...v2ProposalTerminalStatusValues] as const;
@@ -251,6 +253,26 @@ export type V2WeeklyOrganizationSchedule = {
   note: string;
 };
 
+export type ProposalStageDraft = {
+  id?: string;
+  title: string;
+  steps: Array<{ id?: string; title: string; done?: boolean }>;
+};
+
+export type V2ProposalStep = {
+  id: string;
+  title: string;
+  done: boolean;
+  doneBy?: string;
+  doneAt?: string;
+};
+
+export type V2ProposalStage = {
+  id: string;
+  title: string;
+  steps: V2ProposalStep[];
+};
+
 export type V2GameProposal = {
   id: string;
   spaceId: string;
@@ -258,6 +280,8 @@ export type V2GameProposal = {
   status: V2ProposalStatus;
   title: string;
   note: string;
+  sourceMemoryId?: string;
+  stages?: V2ProposalStage[];
   createdBy: string;
   createdAt: string;
   statusChangedBy?: string;
@@ -298,6 +322,8 @@ export type V2ExplicitReminder = {
   note: string;
   remindAt: string;
   sourceMemoryId?: string;
+  sourceProposalId?: string;
+  sourceStepId?: string;
   status: V2ReminderStatus;
   createdAt: string;
   updatedAt: string;

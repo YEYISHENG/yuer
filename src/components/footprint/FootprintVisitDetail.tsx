@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
 import { confirmAction } from "../confirmDialog";
 import { formatFootprintVisitDay, resolveFootprintVisitCategory } from "../../services/footprintVisitReview";
@@ -23,12 +23,34 @@ export function FootprintVisitDetail({
   const [photoIndex, setPhotoIndex] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const { visit, photoIds } = entry;
   const currentPhoto = Math.min(photoIndex, photoIds.length - 1);
   const levels = resolveFootprintVisitCategory(visit, category);
   const categoryLabel = [levels.category, levels.subcategory].filter(Boolean).join(" · ");
   const link = visit.shopUrl ?? placeUrl;
   const safeLink = link && /^https?:\/\//i.test(link) ? link : undefined;
+
+  function stepPhoto(delta: -1 | 1) {
+    if (photoIds.length < 2) return;
+    setPhotoIndex((index) => Math.max(0, Math.min(photoIds.length - 1, Math.min(index, photoIds.length - 1) + delta)));
+  }
+
+  function handleSwipeStart(x: number, y: number) {
+    if (photoIds.length < 2) return;
+    swipeStart.current = { x, y };
+  }
+
+  function handleSwipeEnd(x: number, y: number) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || photoIds.length < 2) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      stepPhoto(dx < 0 ? 1 : -1);
+    }
+  }
 
   async function deleteVisit() {
     const message = local
@@ -54,14 +76,52 @@ export function FootprintVisitDetail({
         {onEdit ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
       </div>
       {currentPhoto >= 0 || entry.place ? (
-        <div className="visit-detail-gallery">
+        <div
+          className={`visit-detail-gallery${photoIds.length > 1 ? " is-swipeable" : ""}`}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            if (touch) handleSwipeStart(touch.clientX, touch.clientY);
+          }}
+          onTouchEnd={(event) => {
+            const touch = event.changedTouches[0];
+            if (touch) handleSwipeEnd(touch.clientX, touch.clientY);
+          }}
+          onPointerDown={(event) => {
+            if (event.pointerType !== "touch") handleSwipeStart(event.clientX, event.clientY);
+          }}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "touch") handleSwipeEnd(event.clientX, event.clientY);
+          }}
+        >
           <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} index={Math.max(0,currentPhoto)}
             alt={visit.placeName + (currentPhoto >= 0 ? "到访照片 " + (currentPhoto+1) : "地点封面")} />
           {photoIds.length > 1 ? (
-            <div className="visit-detail-photo-pages">
-              <button className="icon-button" type="button" aria-label="上一张照片" disabled={currentPhoto === 0} onClick={() => setPhotoIndex(currentPhoto - 1)}><ChevronLeft size={16} /></button>
-              <span>{currentPhoto + 1} / {photoIds.length}</span>
-              <button className="icon-button" type="button" aria-label="下一张照片" disabled={currentPhoto >= photoIds.length - 1} onClick={() => setPhotoIndex(currentPhoto + 1)}><ChevronRight size={16} /></button>
+            <div className="visit-detail-photo-pages" role="group" aria-label="照片切换">
+              <button
+                className="visit-photo-nav-btn"
+                type="button"
+                aria-label="上一张照片"
+                disabled={currentPhoto === 0}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  stepPhoto(-1);
+                }}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <span className="visit-photo-page-count">{currentPhoto + 1} / {photoIds.length}</span>
+              <button
+                className="visit-photo-nav-btn"
+                type="button"
+                aria-label="下一张照片"
+                disabled={currentPhoto >= photoIds.length - 1}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  stepPhoto(1);
+                }}
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
             </div>
           ) : null}
         </div>

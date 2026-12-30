@@ -45,3 +45,8 @@
 - [留言接收与确认](../server/partnerSpace.ts) · [快照字段](../server/space/snapshotSchema.ts) · [前台同步](../src/services/useSpaceSync.ts) · [离线确认](../src/services/useCommentUnread.ts) · [阅读位置](../src/features/records/useCommentWindow.ts)
 - [归档检索与分块](../shared/recordBrowsing.ts) · [归档窗口](../src/services/useRecordArchive.ts) · [集合控件](../src/ui/Collection.tsx) · [分类总览](../src/features/memories/MemoryJournal.tsx) · [提案](../src/features/ideas/ProposalSection.tsx)
 - [双人未读、窄屏书影音、偏好与日期回看](../tests/prototype.spec.ts) · [到访历史](../tests/footprint-long-lists.spec.ts) · [权限与千条数据](../server/partnerSpace.test.ts)
+
+## 到访照片与计划副本验收
+
+- [多图切换](../src/components/footprint/FootprintVisitDetail.tsx) · [副本详情](../src/features/ideas/ProposalDetailModal.tsx) · [下一步选择](../src/features/ideas/proposalStages.ts) · [移动端交互用例](../tests/prototype.spec.ts)
+- [共享契约](../shared/partnerSpaceContracts.ts) · [双人协作与提醒联动](../server/partnerSpace.test.ts) · [AI 拆解解析](../server/aiMemory.test.ts)

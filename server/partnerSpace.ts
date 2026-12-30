@@ -19,6 +19,9 @@ import {
   type V2OrganizationSuggestion,
   type V2PartnerSpace,
   type V2ProposalKind,
+  type V2ProposalStage,
+  type ProposalStageDraft,
+  type V2ProposalStep,
   type V2ProposalTerminalStatus,
   type V2Session,
   type V2SharedCardNotice,
@@ -85,7 +88,9 @@ export type {
   V2OrganizationSuggestion,
   V2PartnerSpace,
   V2ProposalKind,
+  V2ProposalStage,
   V2ProposalStatus,
+  V2ProposalStep,
   V2ReminderStatus,
   V2SharedCardNotice,
   V2SharedRecord,
@@ -142,6 +147,8 @@ export {
   saveSuggestionSchema,
   runWeeklyOrganizationJobSchema,
   createProposalSchema,
+  updateProposalStagesSchema,
+  breakdownProposalSchema,
   updateProposalStatusSchema,
   inspirationLocationSchema,
   runTodayInspirationJobSchema,
@@ -1130,9 +1137,18 @@ export class InMemoryPartnerSpaceStore {
     kind: V2ProposalKind;
     title: string;
     note?: string;
+    sourceMemoryId?: string;
+    stages?: ProposalStageDraft[];
   }): V2GameProposal {
     this.requireMember(options.spaceId, options.memberId);
+    if (options.sourceMemoryId) {
+      const memory = this.requireMemory(options.sourceMemoryId);
+      this.requireMemoryVisibleToMember(memory, options.spaceId, options.memberId);
+    }
     const now = new Date().toISOString();
+    const stages = options.stages?.length
+      ? normalizeProposalStagesInput(options.stages, undefined, options.memberId, now)
+      : undefined;
     const proposal: V2GameProposal = {
       id: crypto.randomUUID(),
       spaceId: options.spaceId,
@@ -1140,13 +1156,47 @@ export class InMemoryPartnerSpaceStore {
       status: "active",
       title: options.title,
       note: options.note?.trim() || "先把这个想法放在这里，之后再慢慢补细节。",
+      ...(options.sourceMemoryId ? { sourceMemoryId: options.sourceMemoryId } : {}),
+      ...(stages?.length ? { stages } : {}),
       createdBy: options.memberId,
       createdAt: now
     };
 
     this.proposals.set(proposal.id, proposal);
     this.afterMutation();
-    return { ...proposal };
+    return cloneProposal(proposal);
+  }
+
+  getProposalForMember(spaceId: string, memberId: string, proposalId: string): V2GameProposal {
+    this.requireMember(spaceId, memberId);
+    const proposal = this.requireProposal(proposalId);
+    if (proposal.spaceId !== spaceId) {
+      throw new PartnerSpaceError("PROPOSAL_NOT_FOUND", "提案不存在或不可访问。");
+    }
+    return cloneProposal(proposal);
+  }
+
+  updateProposalStages(options: {
+    spaceId: string;
+    memberId: string;
+    proposalId: string;
+    stages: ProposalStageDraft[];
+  }): V2GameProposal {
+    this.requireMember(options.spaceId, options.memberId);
+    const proposal = this.requireProposal(options.proposalId);
+    if (proposal.spaceId !== options.spaceId) {
+      throw new PartnerSpaceError("PROPOSAL_NOT_FOUND", "提案不存在或不可访问。");
+    }
+    if (proposal.status !== "active") {
+      throw new PartnerSpaceError("INVALID_OPERATION", "这条提案已结束，不能再修改阶段步骤。");
+    }
+    const now = new Date().toISOString();
+    const normalized = normalizeProposalStagesInput(options.stages, proposal.stages, options.memberId, now);
+    if (normalized.length) proposal.stages = normalized;
+    else delete proposal.stages;
+    this.syncProposalReminders(proposal, now);
+    this.afterMutation();
+    return cloneProposal(proposal);
   }
 
   updateProposalStatus(options: {
@@ -1160,7 +1210,7 @@ export class InMemoryPartnerSpaceStore {
     if (proposal.spaceId !== options.spaceId) {
       throw new PartnerSpaceError("PROPOSAL_NOT_FOUND", "提案不存在或不可访问。");
     }
-    if (proposal.status === options.status) return { ...proposal };
+    if (proposal.status === options.status) return cloneProposal(proposal);
     if (proposal.status !== "active") {
       throw new PartnerSpaceError("INVALID_OPERATION", "这条提案已结束。");
     }
@@ -1169,8 +1219,9 @@ export class InMemoryPartnerSpaceStore {
     proposal.status = options.status;
     proposal.statusChangedBy = options.memberId;
     proposal.statusChangedAt = now;
+    this.syncProposalReminders(proposal, now);
     this.afterMutation();
-    return { ...proposal };
+    return cloneProposal(proposal);
   }
 
   generateTodayInspirations(options: {
@@ -2154,11 +2205,27 @@ export class InMemoryPartnerSpaceStore {
     note?: string;
     remindAt: string;
     sourceMemoryId?: string;
+    sourceProposalId?: string;
+    sourceStepId?: string;
   }): V2ExplicitReminder {
     this.requireMember(options.spaceId, options.memberId);
     if (options.sourceMemoryId) {
       const memory = this.requireMemory(options.sourceMemoryId);
       this.requireMemoryVisibleToMember(memory, options.spaceId, options.memberId);
+    }
+    if (options.sourceProposalId || options.sourceStepId) {
+      if (!options.sourceProposalId || !options.sourceStepId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "请选择副本中的具体步骤。");
+      }
+      const proposal = this.requireProposal(options.sourceProposalId);
+      if (proposal.spaceId !== options.spaceId) {
+        throw new PartnerSpaceError("PROPOSAL_NOT_FOUND", "提案不存在或不可访问。");
+      }
+      if (proposal.status !== "active" || !proposal.stages?.some(stage =>
+        stage.steps.some(step => step.id === options.sourceStepId && !step.done)
+      )) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "只能为待完成的步骤添加提醒。");
+      }
     }
 
     const now = new Date().toISOString();
@@ -2169,7 +2236,9 @@ export class InMemoryPartnerSpaceStore {
       title: options.title,
       note: options.note?.trim() || "",
       remindAt: options.remindAt,
-      sourceMemoryId: options.sourceMemoryId,
+      ...(options.sourceMemoryId ? { sourceMemoryId: options.sourceMemoryId } : {}),
+      ...(options.sourceProposalId ? { sourceProposalId: options.sourceProposalId } : {}),
+      ...(options.sourceProposalId && options.sourceStepId ? { sourceStepId: options.sourceStepId } : {}),
       status: "active",
       createdAt: now,
       updatedAt: now
@@ -2180,11 +2249,41 @@ export class InMemoryPartnerSpaceStore {
     return cloneReminder(reminder);
   }
 
+  private syncProposalReminders(proposal: V2GameProposal, now: string) {
+    const pending = new Set(proposal.status === "active"
+      ? proposal.stages?.flatMap(stage => stage.steps.filter(step => !step.done).map(step => step.id))
+      : []);
+    for (const reminder of this.reminders.values()) {
+      if (reminder.sourceProposalId !== proposal.id || !reminder.sourceStepId || reminder.status !== "active") continue;
+      if (!pending.has(reminder.sourceStepId)) {
+        reminder.status = "dismissed";
+        reminder.updatedAt = now;
+      }
+    }
+  }
+
   dismissReminder(options: { spaceId: string; memberId: string; reminderId: string }): V2ExplicitReminder {
     this.requireMember(options.spaceId, options.memberId);
     const reminder = this.requireOwnReminder(options.spaceId, options.memberId, options.reminderId);
+    if (reminder.status === "dismissed") return cloneReminder(reminder);
+    const now = new Date().toISOString();
     reminder.status = "dismissed";
-    reminder.updatedAt = new Date().toISOString();
+    reminder.updatedAt = now;
+    if (reminder.sourceProposalId && reminder.sourceStepId) {
+      const proposal = this.proposals.get(reminder.sourceProposalId);
+      if (proposal && proposal.spaceId === options.spaceId && proposal.status === "active" && proposal.stages) {
+        for (const stage of proposal.stages) {
+          const step = stage.steps.find((item) => item.id === reminder.sourceStepId);
+          if (step && !step.done) {
+            step.done = true;
+            step.doneBy = options.memberId;
+            step.doneAt = now;
+            this.syncProposalReminders(proposal, now);
+            break;
+          }
+        }
+      }
+    }
     this.afterMutation();
     return cloneReminder(reminder);
   }
@@ -2220,7 +2319,7 @@ export class InMemoryPartnerSpaceStore {
       summaryPreference: this.getSummaryPreference(spaceId, memberId),
       proposals: Array.from(this.proposals.values())
         .filter((proposal) => proposal.spaceId === spaceId && proposal.status !== "abandoned")
-        .map((proposal) => ({ ...proposal })),
+        .map(cloneProposal),
       mediaAssets: Array.from(this.mediaAssets.values())
         .filter(asset => this.isMediaVisible(asset, spaceId, memberId))
         .map((mediaAsset) => ({ ...mediaAsset })),
@@ -2321,7 +2420,7 @@ export class InMemoryPartnerSpaceStore {
       suggestions: Array.from(this.suggestions.values()).map(cloneSuggestion),
       organizationJobs: Array.from(this.organizationJobs.values()).map(cloneOrganizationJob),
       summaryPreferences: Array.from(this.summaryPreferences.values()).map(cloneSummaryPreference),
-      proposals: Array.from(this.proposals.values()).map((proposal) => ({ ...proposal })),
+      proposals: Array.from(this.proposals.values()).map(cloneProposal),
       mediaAssets: Array.from(this.mediaAssets.values()).map((mediaAsset) => ({ ...mediaAsset })),
       sharedCardNotices: Array.from(this.sharedCardNotices.values()).map(cloneSharedCardNotice),
       reminders: Array.from(this.reminders.values()).map(cloneReminder),
@@ -2346,7 +2445,12 @@ export class InMemoryPartnerSpaceStore {
     this.summaryPreferences = new Map(
       (snapshot.summaryPreferences ?? []).map((preference) => [summaryPreferenceKey(preference.spaceId, preference.memberId), cloneSummaryPreference(preference)])
     );
-    this.proposals = new Map(snapshot.proposals.map((proposal) => [proposal.id, { ...proposal, status: normalizeProposalStatus(proposal.status) }]));
+    this.proposals = new Map(
+      snapshot.proposals.map((proposal) => [
+        proposal.id,
+        cloneProposal({ ...proposal, status: normalizeProposalStatus(proposal.status) })
+      ])
+    );
     this.mediaAssets = new Map(snapshot.mediaAssets.map((mediaAsset) => [mediaAsset.id, { ...mediaAsset }]));
     this.sharedCardNotices = new Map(
       (snapshot.sharedCardNotices ?? []).map((notice) => [notice.id, cloneSharedCardNotice(notice)])
@@ -2503,6 +2607,11 @@ export class InMemoryPartnerSpaceStore {
         delete reminder.sourceMemoryId;
       }
     });
+    if (deleting) {
+      this.proposals.forEach(proposal => {
+        if (proposal.sourceMemoryId === memory.id) delete proposal.sourceMemoryId;
+      });
+    }
   }
 
   private detachMemoryMedia(memory: V2MemoryCard): void {
@@ -2967,6 +3076,47 @@ function cloneSharedCardNotice(notice: V2SharedCardNotice): V2SharedCardNotice {
     ...notice,
     dismissedBy: [...notice.dismissedBy]
   };
+}
+
+function cloneProposal(proposal: V2GameProposal): V2GameProposal {
+  return {
+    ...proposal,
+    ...(proposal.stages
+      ? {
+          stages: proposal.stages.map((stage) => ({
+            ...stage,
+            steps: stage.steps.map((step) => ({ ...step }))
+          }))
+        }
+      : {})
+  };
+}
+
+function normalizeProposalStagesInput(
+  stages: ProposalStageDraft[],
+  previous: V2ProposalStage[] | undefined,
+  memberId: string,
+  now: string
+): V2ProposalStage[] {
+  const prevSteps = new Map<string, V2ProposalStep>();
+  previous?.forEach((stage) => stage.steps.forEach((step) => prevSteps.set(step.id, step)));
+  return stages.map((stage) => ({
+    id: stage.id?.trim() || crypto.randomUUID(),
+    title: stage.title.trim(),
+    steps: stage.steps.map((step) => {
+      const id = step.id?.trim() || crypto.randomUUID();
+      const done = Boolean(step.done);
+      const existing = prevSteps.get(id);
+      if (!done) return { id, title: step.title.trim(), done: false };
+      return {
+        id,
+        title: step.title.trim(),
+        done: true,
+        doneBy: existing?.done ? existing.doneBy ?? memberId : memberId,
+        doneAt: existing?.done ? existing.doneAt ?? now : now
+      };
+    })
+  }));
 }
 
 function cloneReminder(reminder: V2ExplicitReminder): V2ExplicitReminder {

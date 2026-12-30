@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   v2MemoryVisibilityValues,
+  proposalStageLimit,
+  proposalStepLimits,
   v2ProposalKindValues,
   v2ProposalTerminalStatusValues,
   v2SheetIdValues,
@@ -33,9 +35,33 @@ export const runWeeklyOrganizationJobSchema = z.object({
   batchMode: z.enum(["normal", "more"]).default("normal")
 });
 
+export const proposalStepInputSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().min(1, "请输入步骤内容。").max(proposalStepLimits.title, `步骤内容先控制在 ${proposalStepLimits.title} 个字符以内。`),
+  done: z.boolean().default(false)
+});
+
+export const proposalStageInputSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().min(1, "请输入阶段标题。").max(60, "阶段标题先控制在 60 个字符以内。"),
+  steps: z.array(proposalStepInputSchema).max(proposalStepLimits.count, `每个阶段最多保留 ${proposalStepLimits.count} 条步骤。`).default([])
+});
+
 export const createProposalSchema = z.object({
   kind: z.enum(v2ProposalKindValues),
   title: z.string().trim().min(1, "请输入提案标题。").max(80, "标题先控制在 80 个字符以内。"),
+  note: z.string().trim().max(600, "说明先控制在 600 个字符以内。").optional(),
+  sourceMemoryId: z.string().trim().min(1).optional(),
+  stages: z.array(proposalStageInputSchema).max(proposalStageLimit, `最多拆分成 ${proposalStageLimit} 个阶段。`).optional()
+});
+
+export const updateProposalStagesSchema = z.object({
+  stages: z.array(proposalStageInputSchema).max(proposalStageLimit, `最多拆分成 ${proposalStageLimit} 个阶段。`)
+});
+
+export const breakdownProposalSchema = z.object({
+  kind: z.enum(v2ProposalKindValues).default("main"),
+  title: z.string().trim().min(1, "请输入副本标题。").max(80, "标题先控制在 80 个字符以内。"),
   note: z.string().trim().max(600, "说明先控制在 600 个字符以内。").optional()
 });
 

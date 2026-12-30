@@ -2,6 +2,21 @@ import { ChevronRight } from "lucide-react";
 import { type V2GameProposal, type V2Member } from "../../services/partnerSpaceClient";
 import { actorLabels, proposalLabels, statusLabels } from "../shared/presentation";
 import { type GameProposal, type ProposalKind } from "../../domain";
+import { proposalProgress } from "./proposalStages";
+
+function ProposalProgressBar({ stages }: { stages?: GameProposal["stages"] }) {
+  const { done, total, stageCount } = proposalProgress({ stages });
+  if (!total) return null;
+  const percent = Math.round((done / total) * 100);
+  return (
+    <div className="proposal-card-progress" aria-label={`进度 ${done}/${total}`}>
+      <div className="proposal-card-progress-track">
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <small>{stageCount} 阶段 · {done}/{total}</small>
+    </div>
+  );
+}
 
 export function ProposalEmptyCard({
   title,
@@ -108,6 +123,7 @@ export function V2MainProposalCard({
           </div>
         </div>
         <h3>{proposal.title}</h3>
+        <ProposalProgressBar stages={proposal.stages} />
       </div>
     </article>
   );
@@ -158,6 +174,7 @@ export function ProposalCard({
           </div>
         </div>
         <h3>{proposal.title}</h3>
+        <ProposalProgressBar stages={proposal.stages} />
       </div>
     </article>
   );

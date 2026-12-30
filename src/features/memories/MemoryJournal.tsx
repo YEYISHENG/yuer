@@ -9,6 +9,7 @@ import {
   MapPin,
   Plus,
   Search,
+  Swords,
   Users,
   X
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { FilterRow, useBatch } from "../../ui/Collection";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { anniversaryClock, localDate, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
 import type {
+  V2GameProposal,
   V2MediaAsset,
   V2Member,
   V2MemoryCard,
@@ -107,6 +109,7 @@ function CalendarStamp({ card }: { card: V2MemoryCard }) {
 export function MemoryJournal({
   workspace,
   cards,
+  proposals = [],
   activeMember,
   members,
   assets,
@@ -118,10 +121,13 @@ export function MemoryJournal({
   onDismiss,
   onSource,
   onDeletePrivate,
-  onDeleteShared
+  onDeleteShared,
+  onPublishPlan,
+  onOpenProposal
 }: {
   workspace: JournalWorkspace;
   cards: V2MemoryCard[];
+  proposals?: V2GameProposal[];
   activeMember: V2Member;
   members: V2Member[];
   assets: V2MediaAsset[];
@@ -134,6 +140,8 @@ export function MemoryJournal({
   onSource: (id: string) => void;
   onDeletePrivate: (card: V2MemoryCard) => void;
   onDeleteShared: (card: V2MemoryCard, action: "request" | "withdraw" | "approve") => void;
+  onPublishPlan?: (card: V2MemoryCard) => void;
+  onOpenProposal?: (proposalId: string) => void;
 }) {
   const [search, setSearch] = useState<string | null>(null);
   const [scope, setScope] = useState<V2MemoryVisibility>("shared");
@@ -611,6 +619,9 @@ export function MemoryJournal({
                   onSource={onSource}
                   onArea={workspace.onOpenArea}
                   onPlan={() => togglePlan(active)}
+                  linkedProposal={proposals.find((proposal) => proposal.sourceMemoryId === active.id)}
+                  onPublishPlan={onPublishPlan ? () => onPublishPlan(active) : undefined}
+                  onOpenProposal={onOpenProposal}
                   onDelete={() =>
                     active.visibility === "private"
                       ? onDeletePrivate(active)
@@ -665,6 +676,9 @@ function MemoryJournalDetail({
   onSource,
   onArea,
   onPlan,
+  linkedProposal,
+  onPublishPlan,
+  onOpenProposal,
   onDelete,
   onConvert
 }: {
@@ -680,6 +694,9 @@ function MemoryJournalDetail({
   onSource: (id: string) => void;
   onArea: (id: string) => void;
   onPlan: () => void;
+  linkedProposal?: V2GameProposal;
+  onPublishPlan?: () => void;
+  onOpenProposal?: (proposalId: string) => void;
   onDelete: () => void;
   onConvert: () => void;
 }) {
@@ -826,9 +843,32 @@ function MemoryJournalDetail({
             )}
 
             {cat === "plans" && (
-              <button type="button" className="ghost-button journal-plan-action" onClick={onPlan} disabled={busy}>
-                {journal?.done ? "已实现 · 恢复计划" : "标为已实现"}
-              </button>
+              <div className="journal-plan-actions-row">
+                <button type="button" className="ghost-button journal-plan-action" onClick={onPlan} disabled={busy}>
+                  {journal?.done ? "已实现 · 恢复计划" : "标为已实现"}
+                </button>
+                {linkedProposal && onOpenProposal ? (
+                  <button
+                    type="button"
+                    className="secondary-button journal-plan-action"
+                    onClick={() => onOpenProposal(linkedProposal.id)}
+                    disabled={busy}
+                  >
+                    <Swords size={14} aria-hidden="true" />
+                    查看已发布副本
+                  </button>
+                ) : onPublishPlan ? (
+                  <button
+                    type="button"
+                    className="secondary-button journal-plan-action"
+                    onClick={onPublishPlan}
+                    disabled={busy}
+                  >
+                    <Swords size={14} aria-hidden="true" />
+                    发布为主线 / 支线 / DLC
+                  </button>
+                ) : null}
+              </div>
             )}
 
             {(card.content || card.title) && (

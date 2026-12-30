@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildMessages,
+  buildProposalBreakdownMessages,
   buildWeeklyOrganizationMessages,
   parseCandidates,
+  parseProposalBreakdown,
   parseWeeklyOrganizationSuggestions
 } from "./aiMemory.js";
 import { buildQuestionMessages, parseAiQuestionAnswer } from "./aiQuestion.js";
@@ -184,5 +186,39 @@ describe("buildWeeklyOrganizationMessages", () => {
     });
 
     assert.ok(messages[1].content.includes("整理 1-5 条低打扰建议"));
+  });
+});
+
+describe("parseProposalBreakdown", () => {
+  it("解析并去重副本阶段拆解 JSON", () => {
+    const parsed = parseProposalBreakdown(`\`\`\`json
+{
+  "stages": [
+    {
+      "title": "行前准备",
+      "steps": ["确认出行日期", "确认出行日期", "查看机票价格"]
+    },
+    {
+      "title": "挑选想去的店",
+      "steps": ["各自选 2 家喜欢的咖啡店"]
+    }
+  ]
+}
+\`\`\``);
+    assert.equal(parsed.stages.length, 2);
+    assert.equal(parsed.stages[0]?.title, "行前准备");
+    assert.deepEqual(parsed.stages[0]?.steps, ["确认出行日期", "查看机票价格"]);
+  });
+
+  it("构造温柔低打扰的阶段拆解提示词", () => {
+    const messages = buildProposalBreakdownMessages({
+      kind: "main",
+      title: "秋天去京都看枫叶",
+      note: "慢慢逛不赶行程",
+      attempt: 2
+    });
+    assert.ok(messages[0].content.includes("绝不制造催促"));
+    assert.ok(messages[1].content.includes("秋天去京都看枫叶"));
+    assert.ok(messages[1].content.includes("上一次输出没有通过 JSON 校验"));
   });
 });

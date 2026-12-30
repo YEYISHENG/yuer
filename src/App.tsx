@@ -22,6 +22,7 @@ import {
   type CandidateMemory,
   type Draft,
   type FootprintArea,
+  type GameProposal,
   type MemoryCard,
   type MemoryVisibility,
   type ProposalKind,
@@ -35,10 +36,12 @@ import {
 import {
   acceptInvitation,
   acceptV3TodayInspiration,
+  breakdownV2Proposal,
   clearInspirationLocation,
   createInvitation,
   createPartnerSpace,
   createV2Account,
+  createV2MemoryCard,
   createV2Proposal,
   createV2Reminder,
   createV3FootprintArea,
@@ -68,7 +71,9 @@ import {
   saveV3FootprintFavorite,
   saveV3TodayInspirationAsMemory,
   shareV3PrivateFootprintArea,
+  type ProposalStageDraft,
   type V2Draft,
+  type V2GameProposal,
   type V2Member,
   type V2MemoryCard,
   type V2MemoryVisibility,
@@ -83,6 +88,7 @@ import {
   updateMemberSettings,
   updateV2Draft,
   updateV2MemoryCard,
+  updateV2ProposalStages,
   updateV2ProposalStatus,
   updateV2SharedMemoryDeleteRequest,
   updateV2SummaryPreference,
@@ -93,6 +99,7 @@ import {
   uploadV2MediaAsset,
 } from "./services/partnerSpaceClient";
 import {
+  breakdownProposalWithAi,
   organizeMemory,
 } from "./services/aiClient";
 import {
@@ -109,6 +116,7 @@ import {
   saveSpaceData,
 } from "./services/localRepository";
 import {
+  proposalStepLimits,
   type FootprintCatVariant,
   type FootprintFavoritePlace,
   type FootprintWishlistPriority,
@@ -161,11 +169,13 @@ import {
 import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalSection, type MainProposalDetail } from "./features/ideas/ProposalSection";
+import { ProposalDetailModal } from "./features/ideas/ProposalDetailModal";
+import { buildStagesFromPlanChecklist, pickNextQuestGuide, toStageDrafts, toggleProposalStep } from "./features/ideas/proposalStages";
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext } from "./services/mediaAssetUrl";
-import { HomeV2ReminderPanel, WeeklyReview } from "./features/records/WeeklyReview";
+import { HomeV2ReminderPanel, QuestGuideBanner, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { MemorySection } from "./features/memories/MemorySection";
@@ -328,6 +338,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [proposalTitle, setProposalTitle] = useState("");
   const [proposalNote, setProposalNote] = useState("");
   const [proposalInspirationId, setProposalInspirationId] = useState<string | null>(null);
+  const [proposalSourceMemoryId, setProposalSourceMemoryId] = useState<string | null>(null);
+  const [proposalChecklist, setProposalChecklist] = useState("");
+  const proposalInitialStages = buildStagesFromPlanChecklist(proposalChecklist);
+  const checklistInvalid = proposalInitialStages?.some(({ steps }) =>
+    steps.length > proposalStepLimits.count || steps.some(({ title }) => title.length > proposalStepLimits.title)
+  );
   const [selectedProposalDetail, setSelectedProposalDetail] = useState<MainProposalDetail | null>(null);
   const [proposalDetailTearing, setProposalDetailTearing] = useState(false);
   const [removingProposalIds, setRemovingProposalIds] = useState<Set<string>>(new Set());
@@ -1185,6 +1201,92 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
+  async function handleUpdateV2ProposalStages(proposalId: string, stages: ProposalStageDraft[]) {
+    if (!v2Space || !v2ActiveMember) return false;
+    setV2ContentStatus("proposal");
+    setV2ContentError(null);
+
+    try {
+      await updateV2ProposalStages(v2Space.id, proposalId, stages, v2ActiveSessionToken);
+      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      return true;
+    } catch (caught) {
+      setV2ContentError(caught instanceof Error ? caught.message : "保存阶段步骤失败。");
+      return false;
+    } finally {
+      setV2ContentStatus("idle");
+    }
+  }
+
+  async function handleAddQuestStepReminder(
+    proposal: V2GameProposal,
+    stageTitle: string,
+    stepId: string,
+    stepTitle: string
+  ) {
+    if (!v2Space || !v2ActiveMember) return false;
+    setV2ContentStatus("saving");
+    setV2ContentError(null);
+
+    try {
+      await createV2Reminder(
+        v2Space.id,
+        {
+          title: stepTitle,
+          note: `${proposalLabels[proposal.kind as ProposalKind]}「${proposal.title}」· ${stageTitle}`,
+          remindAt: localDateKey(new Date()),
+          sourceProposalId: proposal.id,
+          sourceStepId: stepId
+        },
+        v2ActiveSessionToken
+      );
+      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      return true;
+    } catch (caught) {
+      setV2ContentError(caught instanceof Error ? caught.message : "加入安静提醒失败。");
+      return false;
+    } finally {
+      setV2ContentStatus("idle");
+    }
+  }
+
+  async function handleArchiveV2ProposalAsMemory(proposal: V2GameProposal) {
+    if (!v2Space || !v2ActiveMember) return false;
+    setV2ContentStatus("saving");
+    setV2ContentError(null);
+    const stageLines = (proposal.stages ?? [])
+      .map((stage) => {
+        const items = stage.steps.map((step) => `${step.done ? "✓" : "○"} ${step.title}`).join("；");
+        return items ? `${stage.title}：${items}` : stage.title;
+      })
+      .filter(Boolean);
+    const content = [proposal.note, stageLines.length ? `阶段回顾：\n${stageLines.join("\n")}` : ""]
+      .filter(Boolean)
+      .join("\n\n");
+
+    try {
+      await createV2MemoryCard(
+        v2Space.id,
+        {
+          visibility: "shared",
+          title: proposal.title,
+          content: content.slice(0, 1200),
+          tags: [proposalLabels[proposal.kind as ProposalKind], "已完成副本"],
+          sheetId: "plans",
+          journal: { done: true }
+        },
+        v2ActiveSessionToken
+      );
+      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      return true;
+    } catch (caught) {
+      setV2ContentError(caught instanceof Error ? caught.message : "沉淀为共享记忆失败。");
+      return false;
+    } finally {
+      setV2ContentStatus("idle");
+    }
+  }
+
   async function addMainV2Proposal() {
     if (!v2Space || !v2ActiveMember || !proposalTitle.trim()) return;
     setV2ContentStatus("proposal");
@@ -1194,12 +1296,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await createV2Proposal(v2Space.id, {
         kind: proposalKind as V2ProposalKind,
         title: proposalTitle.trim(),
-        note: proposalNote.trim() || undefined
+        note: proposalNote.trim() || undefined,
+        ...(proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
+        ...(proposalInitialStages?.length ? { stages: proposalInitialStages } : {})
       }, v2ActiveSessionToken);
-      setProposalTitle("");
-      setProposalNote("");
-      setProposalKind("side");
-      setProposalFormOpen(false);
+      closeProposalCreationDialog();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "创建提案失败。");
@@ -2330,7 +2431,21 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       kind: proposalKind,
       title: proposalTitle.trim(),
       note: proposalNote.trim() || "先把这个想法放进这里，之后再慢慢补细节。",
-      createdBy: activeActor
+      createdBy: activeActor,
+      ...(proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
+      ...(proposalInitialStages?.length
+        ? {
+            stages: proposalInitialStages.map((stage) => ({
+              id: stage.id || crypto.randomUUID(),
+              title: stage.title,
+              steps: stage.steps.map((step) => ({
+                id: step.id || crypto.randomUUID(),
+                title: step.title,
+                done: Boolean(step.done)
+              }))
+            }))
+          }
+        : {})
     });
     const plannedFootprintArea =
       sourceInspiration?.place
@@ -2357,15 +2472,90 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           )
         : current.inspirations
     }));
-    setProposalTitle("");
-    setProposalNote("");
-    setProposalKind("side");
+    closeProposalCreationDialog();
+  }
+
+  function updateLocalProposalStages(proposalId: string, stages: ProposalStageDraft[]) {
+    const now = new Date().toISOString();
+    setSpaceData((current) => ({
+      ...current,
+      proposals: current.proposals.map((item) => {
+        if (item.id !== proposalId) return item;
+        const prevSteps = new Map(
+          (item.stages ?? []).flatMap((stage) => stage.steps.map((step) => [step.id, step] as const))
+        );
+        const normalized = stages.map((stage) => ({
+          id: stage.id || crypto.randomUUID(),
+          title: stage.title.trim(),
+          steps: stage.steps.map((step) => {
+            const id = step.id || crypto.randomUUID();
+            const existing = prevSteps.get(id);
+            if (!step.done) return { id, title: step.title.trim(), done: false };
+            return {
+              id,
+              title: step.title.trim(),
+              done: true,
+              doneBy: existing?.done ? existing.doneBy ?? activeActor : activeActor,
+              doneAt: existing?.done ? existing.doneAt ?? now : now
+            };
+          })
+        }));
+        return { ...item, stages: normalized.length ? normalized : undefined };
+      })
+    }));
+  }
+
+  function archiveLocalProposalAsMemory(proposal: GameProposal) {
+    const stageLines = (proposal.stages ?? [])
+      .map((stage) => {
+        const items = stage.steps.map((step) => `${step.done ? "✓" : "○"} ${step.title}`).join("；");
+        return items ? `${stage.title}：${items}` : stage.title;
+      })
+      .filter(Boolean);
+    const content = [proposal.note, stageLines.length ? `阶段回顾：\n${stageLines.join("\n")}` : ""]
+      .filter(Boolean)
+      .join("\n\n");
+    const card = createManualMemoryCard({
+      title: proposal.title,
+      content,
+      sheetId: "plans",
+      visibility: "shared",
+      owner: activeActor
+    });
+    card.tags = [proposalLabels[proposal.kind], "已完成副本"];
+    setSpaceData((current) => ({
+      ...current,
+      memories: [card, ...current.memories]
+    }));
+    return true;
+  }
+
+  async function startPublishPlanAsProposal(options: {
+    id: string;
+    title: string;
+    content: string;
+    visibility: "private" | "shared";
+    stepsText?: string;
+  }) {
+    if (
+      options.visibility === "private" &&
+      !(await confirmAction(
+        "这是一张私密计划卡片，发布为主线 / 支线 / DLC 后双方都能看到你确认的标题、说明和准备清单，可在下一步删改（原私密卡片仍保留在你的私密记忆中）。确定继续吗？"
+      ))
+    ) {
+      return;
+    }
+    setProposalKind("main");
+    setProposalTitle(options.title.slice(0, 80));
+    setProposalNote(options.content.slice(0, 600));
     setProposalInspirationId(null);
-    setProposalFormOpen(false);
+    setProposalSourceMemoryId(options.id);
+    setProposalChecklist(options.stepsText ?? "");
+    setProposalFormOpen(true);
   }
 
   async function submitMainProposal() {
-    if (!proposalTitle.trim()) return;
+    if (checklistInvalid || !proposalTitle.trim()) return;
     if (v2Space && v2ActiveMember && !proposalInspirationId) {
       await addMainV2Proposal();
       return;
@@ -2575,37 +2765,74 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </section>
   );
 
-  const selectedProposalMeta = selectedProposalDetail
+  const liveSelectedProposal = selectedProposalDetail
     ? selectedProposalDetail.source === "local"
       ? {
-          kind: selectedProposalDetail.proposal.kind,
-          title: selectedProposalDetail.proposal.title,
-          note: selectedProposalDetail.proposal.note,
-          status: selectedProposalDetail.proposal.status,
-          creator: selectedProposalDetail.proposal.createdBy ? actorLabels[selectedProposalDetail.proposal.createdBy] : "我们",
-          operator: selectedProposalDetail.proposal.statusChangedBy
-            ? actorLabels[selectedProposalDetail.proposal.statusChangedBy]
+          source: "local" as const,
+          proposal:
+            spaceData.proposals.find((item) => item.id === selectedProposalDetail.proposal.id) ??
+            selectedProposalDetail.proposal
+        }
+      : {
+          source: "v2" as const,
+          proposal:
+            (v2Content?.proposals ?? []).find((item) => item.id === selectedProposalDetail.proposal.id) ??
+            selectedProposalDetail.proposal
+        }
+    : null;
+
+  const selectedProposalMeta = liveSelectedProposal
+    ? liveSelectedProposal.source === "local"
+      ? {
+          kind: liveSelectedProposal.proposal.kind,
+          title: liveSelectedProposal.proposal.title,
+          note: liveSelectedProposal.proposal.note,
+          status: liveSelectedProposal.proposal.status,
+          creator: liveSelectedProposal.proposal.createdBy ? actorLabels[liveSelectedProposal.proposal.createdBy] : "我们",
+          operator: liveSelectedProposal.proposal.statusChangedBy
+            ? actorLabels[liveSelectedProposal.proposal.statusChangedBy]
+            : null,
+          sourceMemoryTitle: liveSelectedProposal.proposal.sourceMemoryId
+            ? spaceData.memories.find((item) => item.id === liveSelectedProposal.proposal.sourceMemoryId)?.title ?? null
             : null
         }
       : {
-          kind: selectedProposalDetail.proposal.kind as ProposalKind,
-          title: selectedProposalDetail.proposal.title,
-          note: selectedProposalDetail.proposal.note || "先把这个想法放进这里，之后再慢慢补细节。",
-          status: selectedProposalDetail.proposal.status as ProposalStatus,
-          creator: v2Members.find((member) => member.id === selectedProposalDetail.proposal.createdBy)?.displayName ?? "成员",
-          operator: selectedProposalDetail.proposal.statusChangedBy
-            ? v2Members.find((member) => member.id === selectedProposalDetail.proposal.statusChangedBy)?.displayName ?? "成员"
+          kind: liveSelectedProposal.proposal.kind as ProposalKind,
+          title: liveSelectedProposal.proposal.title,
+          note: liveSelectedProposal.proposal.note || "先把这个想法放进这里，之后再慢慢补细节。",
+          status: liveSelectedProposal.proposal.status as ProposalStatus,
+          creator: v2Members.find((member) => member.id === liveSelectedProposal.proposal.createdBy)?.displayName ?? "成员",
+          operator: liveSelectedProposal.proposal.statusChangedBy
+            ? v2Members.find((member) => member.id === liveSelectedProposal.proposal.statusChangedBy)?.displayName ?? "成员"
+            : null,
+          sourceMemoryTitle: liveSelectedProposal.proposal.sourceMemoryId
+            ? (v2Content?.memories ?? []).find((item) => item.id === liveSelectedProposal.proposal.sourceMemoryId)?.title ?? null
             : null
         }
     : null;
+  const nextV2QuestGuide = v2ActiveMember ? pickNextQuestGuide(v2Content?.proposals ?? []) : null;
+  const nextLocalQuestGuide = !v2ActiveMember ? pickNextQuestGuide(spaceData.proposals) : null;
+
+  function openV2ProposalById(proposalId: string) {
+    const found = (v2Content?.proposals ?? []).find((item) => item.id === proposalId);
+    if (!found) return;
+    setSelectedProposalDetail({ source: "v2", proposal: found });
+  }
+
+  function openLocalProposalById(proposalId: string) {
+    const found = spaceData.proposals.find((item) => item.id === proposalId);
+    if (!found) return;
+    setSelectedProposalDetail({ source: "local", proposal: found });
+  }
+
   function closeProposalDetail() {
     setSelectedProposalDetail(null);
     setProposalDetailTearing(false);
   }
 
   async function changeSelectedProposalStatus(status: V2ProposalTerminalStatus) {
-    if (!selectedProposalDetail || selectedProposalMeta?.status !== "active" || proposalDetailTearing) return;
-    const { proposal, source } = selectedProposalDetail;
+    if (!liveSelectedProposal || selectedProposalMeta?.status !== "active" || proposalDetailTearing) return;
+    const { proposal, source } = liveSelectedProposal;
     const setRemoving = source === "local" ? setRemovingProposalIds : setRemovingV2ProposalIds;
     const isAbandoning = status === "abandoned";
 
@@ -2631,15 +2858,32 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   function closeProposalCreationDialog() {
+    setProposalTitle("");
+    setProposalNote("");
+    setProposalKind("side");
     setProposalFormOpen(false);
     setProposalInspirationId(null);
+    setProposalSourceMemoryId(null);
+    setProposalChecklist("");
   }
 
   const proposalCreationDialog = proposalFormOpen ? (
     <AppModal
       label="创建提案弹窗"
-      eyebrow={proposalInspirationId ? "接下今日灵感" : "新的冒险纸条"}
-      title={proposalInspirationId ? "确认后转为正式提案" : "创建提案"}
+      eyebrow={
+        proposalInspirationId
+          ? "接下今日灵感"
+          : proposalSourceMemoryId
+            ? "从记忆计划发布副本"
+            : "新的冒险纸条"
+      }
+      title={
+        proposalInspirationId
+          ? "确认后转为正式提案"
+          : proposalSourceMemoryId
+            ? "发布为主线 / 支线 / DLC"
+            : "创建提案"
+      }
       closeLabel="关闭创建提案"
       className="proposal-modal"
       onClose={closeProposalCreationDialog}
@@ -2676,6 +2920,18 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             placeholder="写一点轻轻的说明，不需要像任务描述。"
             aria-label="提案说明"
           />
+          {proposalSourceMemoryId && (
+            <label>
+              共享准备清单
+              <textarea
+                value={proposalChecklist}
+                onChange={(event) => setProposalChecklist(event.target.value)}
+                placeholder="每行一步，留空不共享清单"
+                aria-invalid={checklistInvalid}
+              />
+              {checklistInvalid && <span role="alert">最多 {proposalStepLimits.count} 步，每步最多 {proposalStepLimits.title} 字。</span>}
+            </label>
+          )}
           <footer className="modal-footer">
             <button className="ghost-button proposal-cancel-button" type="button" onClick={closeModal}>
               取消
@@ -2684,7 +2940,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               className="primary-button proposal-create-button"
               type="submit"
               disabled={
-                !proposalTitle.trim() ||
+                !proposalTitle.trim() || checklistInvalid ||
                 Boolean(v2Space && v2ActiveMember && !proposalInspirationId && v2ContentStatus !== "idle")
               }
             >
@@ -2697,50 +2953,65 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     </AppModal>
   ) : null;
 
-  const proposalDetailDialog = selectedProposalDetail && selectedProposalMeta ? (
-    <AppModal
-      label="提案详情弹窗"
-      eyebrow={proposalLabels[selectedProposalMeta.kind]}
+  const proposalDetailDialog = liveSelectedProposal && selectedProposalMeta ? (
+    <ProposalDetailModal
+      proposalId={liveSelectedProposal.proposal.id}
+      kind={selectedProposalMeta.kind}
       title={selectedProposalMeta.title}
-      closeLabel="关闭提案详情"
-      className={`proposal-modal proposal-detail-modal ${proposalDetailTearing ? "tearing" : ""}`}
+      note={selectedProposalMeta.note}
+      status={selectedProposalMeta.status}
+      creator={selectedProposalMeta.creator}
+      operator={selectedProposalMeta.operator}
+      sourceMemoryTitle={selectedProposalMeta.sourceMemoryTitle}
+      stages={liveSelectedProposal.proposal.stages ?? []}
+      tearing={proposalDetailTearing}
+      busy={liveSelectedProposal.source === "v2" && v2ContentStatus !== "idle"}
+      error={liveSelectedProposal.source === "v2" ? v2ContentError : null}
+      reminders={liveSelectedProposal.source === "v2" ? v2Reminders : []}
+      canCreateReminder={liveSelectedProposal.source === "v2"}
+      memberNameOf={(id) => {
+        if (!id) return null;
+        if (liveSelectedProposal.source === "local") {
+          return id === "me" || id === "partner" ? actorLabels[id] : id;
+        }
+        return v2Members.find((member) => member.id === id)?.displayName ?? "成员";
+      }}
       onClose={closeProposalDetail}
-    >
-      {() => (
-        <>
-        <div className="proposal-detail-meta">
-          <span>由 {selectedProposalMeta.creator} 提议</span>
-          <span>{statusLabels[selectedProposalMeta.status]}</span>
-          {selectedProposalMeta.operator && selectedProposalMeta.status !== "active" ? (
-            <span>由 {selectedProposalMeta.operator} 标记</span>
-          ) : null}
-        </div>
-        <p className="proposal-detail-note">{selectedProposalMeta.note}</p>
-        {selectedProposalDetail.source === "v2" && v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
-        {selectedProposalMeta.status === "active" ? (
-          <div className="proposal-actions proposal-detail-actions">
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={proposalDetailTearing || (selectedProposalDetail.source === "v2" && v2ContentStatus !== "idle")}
-              onClick={() => void changeSelectedProposalStatus("completed")}
-            >
-              <Check size={15} />
-              完成
-            </button>
-            <button
-              className="crossout-action"
-              type="button"
-              disabled={proposalDetailTearing || (selectedProposalDetail.source === "v2" && v2ContentStatus !== "idle")}
-              onClick={() => void changeSelectedProposalStatus("abandoned")}
-            >
-              放弃
-            </button>
-          </div>
-        ) : null}
-        </>
-      )}
-    </AppModal>
+      onChangeStatus={changeSelectedProposalStatus}
+      onSaveStages={async (nextStages) => {
+        if (liveSelectedProposal.source === "local") {
+          updateLocalProposalStages(liveSelectedProposal.proposal.id, nextStages);
+          return true;
+        }
+        return handleUpdateV2ProposalStages(liveSelectedProposal.proposal.id, nextStages);
+      }}
+      onRequestAiBreakdown={async () => {
+        if (liveSelectedProposal.source === "v2" && v2Space) {
+          return breakdownV2Proposal(v2Space.id, liveSelectedProposal.proposal.id, v2ActiveSessionToken);
+        }
+        return breakdownProposalWithAi(
+          {
+            kind: selectedProposalMeta.kind,
+            title: selectedProposalMeta.title,
+            note: selectedProposalMeta.note
+          },
+          emailUserId
+        );
+      }}
+      onOpenAiSettings={() => setViewMode("settings")}
+      onAddStepReminder={
+        liveSelectedProposal.source === "v2"
+          ? (stageTitle, stepId, stepTitle) =>
+              handleAddQuestStepReminder(liveSelectedProposal.proposal, stageTitle, stepId, stepTitle)
+          : undefined
+      }
+      onSaveAsSharedMemory={async () => {
+        if (liveSelectedProposal.source === "local") {
+          return archiveLocalProposalAsMemory(liveSelectedProposal.proposal);
+        }
+        return handleArchiveV2ProposalAsMemory(liveSelectedProposal.proposal);
+      }}
+    />
   ) : null;
 
   const recordDetailKey = selectedRecordDetail?.recordKey;
@@ -2894,6 +3165,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 <HomeV2ReminderPanel
                   reminders={v2Reminders}
                   memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
+                  proposals={v2Content?.proposals ?? []}
+                  nextQuestGuide={nextV2QuestGuide}
                   reminderTitle={v2ReminderTitle}
                   reminderDate={v2ReminderDate}
                   reminderNote={v2ReminderNote}
@@ -2905,7 +3178,35 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
                   onCreateReminder={handleCreateV2Reminder}
                   onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
+                  onOpenProposal={openV2ProposalById}
+                  onCompleteQuestStep={(proposalId, stageId, stepId) => {
+                    const target = (v2Content?.proposals ?? []).find((item) => item.id === proposalId);
+                    if (!target?.stages || !v2ActiveMember) return;
+                    const updated = toggleProposalStep(target.stages, stageId, stepId, v2ActiveMember.id);
+                    void handleUpdateV2ProposalStages(proposalId, toStageDrafts(updated));
+                  }}
                 />
+              ) : nextLocalQuestGuide ? (
+                <section className="reminder-card home-v2-reminders" aria-label="副本引导">
+                  <div className="reminder-card-head">
+                    <div>
+                      <h2 className="section-title">当前副本引导</h2>
+                      <p>主线优先，随手完成一步自动顺延。</p>
+                    </div>
+                  </div>
+                  <div className="home-v2-reminder-list">
+                    <QuestGuideBanner
+                      guide={nextLocalQuestGuide}
+                      onOpenProposal={openLocalProposalById}
+                      onCompleteStep={(proposalId, stageId, stepId) => {
+                        const target = spaceData.proposals.find((item) => item.id === proposalId);
+                        if (!target?.stages) return;
+                        const updated = toggleProposalStep(target.stages, stageId, stepId, activeActor);
+                        updateLocalProposalStages(proposalId, toStageDrafts(updated));
+                      }}
+                    />
+                  </div>
+                </section>
               ) : null}
             </>}
           </div>
@@ -3064,8 +3365,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 />
               )}
               memories={v2ActiveMember ? [] : visibleMemories}
+              localProposals={v2ActiveMember ? [] : spaceData.proposals}
               selectedMemory={v2ActiveMember ? null : selectedMemory}
               v2Memories={v2Content?.memories ?? []}
+              v2Proposals={v2Content?.proposals ?? []}
               selectedV2MemoryId={selectedV2MemoryId}
               journalWorkspace={v2Space && v2ActiveSessionToken && v2ActiveMember ? {
                 spaceId: v2Space.id,
@@ -3126,6 +3429,25 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 setIdeasMode("feed");
                 setViewMode("drafts");
               }}
+              onPublishLocalPlan={(memory) =>
+                void startPublishPlanAsProposal({
+                  id: memory.id,
+                  title: memory.title,
+                  content: memory.content,
+                  visibility: memory.visibility
+                })
+              }
+              onPublishV2Plan={(card) =>
+                void startPublishPlanAsProposal({
+                  id: card.id,
+                  title: card.title,
+                  content: card.content,
+                  visibility: card.visibility,
+                  stepsText: card.journal?.steps
+                })
+              }
+              onOpenLocalProposal={openLocalProposalById}
+              onOpenV2Proposal={openV2ProposalById}
             />
 
             {!v2ActiveMember && <SheetBoard

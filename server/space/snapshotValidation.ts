@@ -227,6 +227,19 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
     if (proposal.statusChangedBy && !isMemberInSpace(memberIdsBySpace, proposal.spaceId, proposal.statusChangedBy)) {
       issues.push(`游戏化提案 ${proposal.id} 的最近操作人不在对应伴侣空间中。`);
     }
+    if (proposal.sourceMemoryId) {
+      const sourceMemory = snapshot.memories.find((memory) => memory.id === proposal.sourceMemoryId);
+      if (!sourceMemory || sourceMemory.spaceId !== proposal.spaceId) {
+        issues.push(`游戏化提案 ${proposal.id} 指向不存在或跨空间的来源记忆卡片。`);
+      }
+    }
+    proposal.stages?.forEach((stage) => {
+      stage.steps.forEach((step) => {
+        if (step.doneBy && !isMemberInSpace(memberIdsBySpace, proposal.spaceId, step.doneBy)) {
+          issues.push(`游戏化提案 ${proposal.id} 的步骤完成人不在对应伴侣空间中。`);
+        }
+      });
+    });
   });
 
   snapshot.mediaAssets.forEach((mediaAsset) => {
@@ -331,6 +344,12 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
       issues.push(`明确提醒 ${reminder.id} 指向不存在的记忆卡片。`);
     } else if (sourceMemory && !isMemoryVisibleToMember(sourceMemory, reminder.spaceId, reminder.ownerId)) {
       issues.push(`明确提醒 ${reminder.id} 指向的记忆卡片不在同一空间，或对提醒创建者不可见。`);
+    }
+    if (reminder.sourceProposalId) {
+      const sourceProposal = snapshot.proposals.find((proposal) => proposal.id === reminder.sourceProposalId);
+      if (!sourceProposal || sourceProposal.spaceId !== reminder.spaceId) {
+        issues.push(`明确提醒 ${reminder.id} 指向不存在或跨空间的提案。`);
+      }
     }
   });
 

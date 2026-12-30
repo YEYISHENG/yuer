@@ -1558,6 +1558,10 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await openIdeaComposer(partner);
     await expect(partner.getByText("私密的书单")).toHaveCount(0);
     await partner.getByRole("button", { name: "返回想法" }).click();
+    await partner.reload();
+    await openAppTab(partner, "想法");
+    await expect(partner.locator(".record-card").filter({ hasText: "一起读书吧" })).toBeVisible();
+    await expect(partner.locator(".nav-unread")).toHaveCount(0);
     await partner.locator(".record-card").filter({ hasText: "一起读书吧" }).click({ timeout: 6000 });
     await partner.getByLabel("记录回复输入").fill("周六见");
     await partner.getByRole("button", { name: "发布留言" }).click();
@@ -1567,6 +1571,9 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-unread/);
+    await expect(page.locator(".nav-unread")).toHaveText("1");
+    await page.reload();
+    await openAppTab(page, "记录");
     await expect(page.locator(".nav-unread")).toHaveText("1");
     await expect(updatedCard.locator(".comment-unread")).toBeVisible();
     await expect(partner.locator(".nav-unread")).toHaveCount(0);
@@ -2394,4 +2401,197 @@ test("本机整理建议编辑后存入私密卡片，取消共享确认仍保�
   await expect(title).toHaveCount(0);
   await dialog.getByText("返回", { exact: true }).click();
   await expect(page.getByLabel("记忆卡片库", { exact: true })).toContainText("海边拾贝");
+});
+
+test("到访详情多图切换胶囊图标居中无偏移，支持点击和左右滑动切图", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "多图验收");
+  try {
+    const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+    const created = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-areas`, {
+      headers: { Authorization: `Bearer ${session.token}` },
+      data: {
+        visibility: "shared", confirmShared: true, name: "胡辣汤小馆", category: "餐饮;小吃",
+        city: "北京市", address: "北京市海淀区复兴路 69 号",
+        center: { lat: 39.91, lng: 116.28 }, source: "manual"
+      }
+    });
+    expect(created.status()).toBe(201);
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+    const uploadIds: string[] = [];
+    for (const filename of ["photo-1.png", "photo-2.png"]) {
+      const uploaded = await page.request.post(`/api/v2/spaces/${session.spaceId}/media-assets/upload`, {
+        headers: { Authorization: `Bearer ${session.token}` },
+        data: { kind: "image", filename, mimeType: "image/png", dataBase64: pngBase64 }
+      });
+      expect(uploaded.status()).toBe(201);
+      uploadIds.push((await uploaded.json()).mediaAsset.id);
+    }
+    const createdArea = (await created.json()).footprintArea;
+    const visitCreated = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-visits`, {
+      headers: { Authorization: `Bearer ${session.token}` },
+      data: {
+        id: crypto.randomUUID(),
+        destination: { areaId: createdArea.id },
+        visitedOn: "2026-12-12",
+        visitedTime: "19:15",
+        content: "两碗胡辣汤配油饼",
+        mediaAssetIds: uploadIds,
+        confirmShared: true
+      }
+    });
+    expect(visitCreated.status()).toBe(201);
+    await page.reload();
+    await openAppTab(page, "足迹");
+    await page.getByRole("tab", { name: "到访记录" }).click();
+    await page.getByRole("button", { name: /胡辣汤小馆/ }).first().click();
+
+    const pager = page.getByRole("group", { name: "照片切换" });
+    await expect(pager).toBeVisible();
+    await expect(pager).toContainText("1 / 2");
+
+    // 验证切换按钮 padding 为 0 且 SVG 居中在按钮内，不发生右下角挤压偏移
+    const geom = await pager.evaluate((node) => {
+      const buttons = Array.from(node.querySelectorAll<HTMLButtonElement>(".visit-photo-nav-btn"));
+      return buttons.map((button) => {
+        const style = getComputedStyle(button);
+        const bRect = button.getBoundingClientRect();
+        const sRect = button.querySelector("svg")!.getBoundingClientRect();
+        return {
+          paddingLeft: parseFloat(style.paddingLeft),
+          dx: Math.abs((sRect.left + sRect.width / 2) - (bRect.left + bRect.width / 2)),
+          dy: Math.abs((sRect.top + sRect.height / 2) - (bRect.top + bRect.height / 2))
+        };
+      });
+    });
+    expect(geom).toHaveLength(2);
+    for (const item of geom) {
+      expect(item.paddingLeft).toBe(0);
+      expect(item.dx).toBeLessThan(2);
+      expect(item.dy).toBeLessThan(2);
+    }
+
+    await pager.getByRole("button", { name: "下一张照片" }).click();
+    await expect(pager).toContainText("2 / 2");
+    await pager.getByRole("button", { name: "上一张照片" }).click();
+    await expect(pager).toContainText("1 / 2");
+
+    // 指针横向左滑切到下一张
+    const gallery = page.locator(".visit-detail-gallery");
+    const box = (await gallery.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await expect(pager).toContainText("2 / 2");
+
+    // 用 Chromium 的触摸输入验证手指向右滑动。
+    const touchSession = await page.context().newCDPSession(page);
+    const y = box.y + box.height / 2;
+    await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width * 0.2, y }] });
+    await touchSession.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: box.x + box.width * 0.8, y }] });
+    await touchSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touchSession.detach();
+    await expect(pager).toContainText("1 / 2");
+  } finally {
+    await partner.context().close();
+  }
+});
+
+test("记忆计划可发布为主线副本，支持 AI 拆解预览、安静提醒同步勾选与记录页下一步引导顺延", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "副本联动");
+  try {
+    // 1. 新建一条私密「计划」记忆卡片
+    await openAppTab(page, "记忆");
+    await page.getByRole("group", { name: "记忆可见范围" }).getByRole("button", { name: "私密", exact: true }).click();
+    await page.getByRole("button", { name: "新建记忆" }).click();
+    const form = page.getByRole("dialog", { name: "新建记忆" });
+    await form.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划", exact: true }).click();
+    await form.getByLabel("准备清单").fill("个人预算");
+    await form.getByLabel("标题", { exact: true }).fill("京都秋日赏枫");
+    await form.getByLabel("备注", { exact: true }).fill("想一起慢节奏逛京都老街和咖啡馆");
+    await form.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(form).toHaveCount(0);
+
+    // 2. 私密计划卡片点击「发布为主线 / 支线 / DLC」，先弹隐私确认，再创建主线
+    await page.getByRole("button", { name: "京都秋日赏枫", exact: true }).click();
+    await page.getByRole("button", { name: "发布为主线 / 支线 / DLC" }).click();
+    await expect(page.locator(".confirm-modal")).toContainText("准备清单");
+    await respondConfirm(page, true);
+    const createModal = page.getByRole("dialog", { name: "创建提案弹窗" });
+    await expect(createModal).toBeVisible();
+    await expect(createModal.getByLabel("提案标题")).toHaveValue("京都秋日赏枫");
+    await expect(createModal.getByLabel("共享准备清单")).toHaveValue("个人预算");
+    await createModal.getByLabel("共享准备清单").fill("");
+    await createModal.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(createModal).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "查看已发布副本" })).toBeVisible();
+
+    // 3. 打开副本详情，模拟 AI 拆解预览并修改后确认保存
+    await page.route("**/api/v2/spaces/*/proposals/*/breakdown", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          stages: [
+            { title: "行前准备", steps: ["确认假期时间", "预订往返机票"] },
+            { title: "旅途小期待", steps: ["挑一家哲学之道咖啡馆"] }
+          ]
+        })
+      });
+    });
+    await page.getByRole("button", { name: "查看已发布副本" }).click();
+    const detail = page.getByRole("dialog", { name: "提案详情弹窗" });
+    await expect(detail).toContainText("来自计划：京都秋日赏枫");
+    await expect(detail).not.toContainText("个人预算");
+    await detail.getByRole("button", { name: "AI 拆解阶段" }).click();
+    const preview = detail.getByLabel("AI 阶段拆解预览");
+    await expect(preview).toBeVisible();
+    await preview.getByRole("button", { name: "确认加入阶段" }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(detail).toContainText("2 个阶段 · 已完成 0 / 3 步");
+
+    // 已有两个阶段时，五个新增阶段必须先精简，避免确认时丢掉最后一个。
+    await page.route("**/api/v2/spaces/*/proposals/*/breakdown", route => route.fulfill({
+      json: { stages: Array.from({ length: 5 }, (_, i) => ({ title: `候选阶段${i + 1}`, steps: ["确认行程"] })) }
+    }));
+    await detail.getByRole("button", { name: "AI 拆解阶段" }).click();
+    await expect(preview.getByRole("button", { name: "确认加入阶段" })).toBeDisabled();
+    await expect(preview).toContainText("还可加入 4 个阶段");
+    await preview.getByRole("button", { name: "移除预览阶段" }).last().click();
+    await expect(preview.getByRole("button", { name: "确认加入阶段" })).toBeEnabled();
+    await preview.getByRole("button", { name: "放弃草稿" }).click();
+
+    // 4. 将第 1 步加入个人安静提醒，然后回到记录页验证引导与同步勾选
+    await detail.getByRole("button", { name: "加入我的安静提醒：确认假期时间" }).click();
+    await detail.getByRole("button", { name: "关闭提案详情" }).click();
+    await page.getByRole("button", { name: "返回", exact: true }).click();
+    await openAppTab(page, "记录");
+    const guide = page.getByLabel("当前副本下一步引导");
+    await expect(guide).toContainText("京都秋日赏枫");
+    await expect(guide).toContainText("确认假期时间");
+
+    // 在安静提醒列表完成关联提醒，自动勾选副本第 1 步，引导自动顺延到第 2 步
+    const reminderItem = page.locator(".home-v2-reminder-item").filter({ hasText: "确认假期时间" });
+    await expect(reminderItem).toBeVisible();
+    await reminderItem.getByRole("button", { name: "完成", exact: true }).click();
+    await expect(guide).toContainText("预订往返机票");
+
+    // 在引导卡片直接点完成，顺延到下一阶段步骤
+    await guide.getByRole("button", { name: "完成", exact: true }).click();
+    await expect(guide).toContainText("挑一家哲学之道咖啡馆");
+
+    // 5. 点击引导卡片里的副本标题直达详情，标记完成并沉淀为共享记忆
+    await guide.getByRole("button", { name: "京都秋日赏枫" }).click();
+    await expect(detail).toContainText("已完成 2 / 3 步");
+    await detail.getByRole("button", { name: "完成", exact: true }).click();
+    await expect(detail).toHaveCount(0);
+
+    await openAppTab(page, "想法");
+    await page.getByRole("button", { name: /已完成提案/ }).click();
+    await page.getByRole("dialog", { name: "已完成提案弹窗" }).getByRole("button", { name: /京都秋日赏枫/ }).click();
+    await detail.getByRole("button", { name: "沉淀为共享记忆" }).click();
+    await expect(detail.getByRole("button", { name: "已沉淀到共享记忆" })).toBeVisible();
+  } finally {
+    await partner.context().close();
+  }
 });

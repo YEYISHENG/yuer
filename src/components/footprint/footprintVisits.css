@@ -543,8 +543,14 @@
 .visit-detail-gallery {
   position: relative;
   overflow: hidden;
-  border-radius: 15px;
-  background: var(--neutral-fill);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--well);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
+}
+
+.visit-detail-gallery.is-swipeable {
+  touch-action: pan-y;
 }
 
 .visit-detail-gallery > :is(.footprint-cover-image, .footprint-cover-placeholder) {
@@ -552,25 +558,69 @@
   width: 100%;
   border-radius: 0;
   object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .visit-detail-photo-pages {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 4px;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
   border: 1px solid var(--glass-border);
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   background: var(--glass-dock-bg);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: 0 4px 12px rgb(var(--shadow-rgb) / 0.14);
-  font-size: 12px;
+  backdrop-filter: blur(var(--glass-blur)) saturate(185%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    inset 0 1px 0.5px var(--glass-highlight),
+    0 8px 20px rgb(var(--shadow-rgb) / 0.24);
+  color: var(--ink);
+  font-size: var(--font-caption);
 }
 
-.visit-detail-photo-pages .icon-button {
-  width: 28px;
-  height: 28px;
+.visit-photo-nav-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  transition:
+    background-color var(--motion-press) ease,
+    color var(--motion-press) ease,
+    transform var(--motion-press) ease,
+    opacity var(--motion-press) ease;
+}
+
+.visit-photo-nav-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.visit-photo-nav-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.visit-photo-nav-btn:disabled {
+  opacity: 0.34;
+}
+
+.visit-photo-page-count {
+  min-width: 36px;
+  padding-inline: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  user-select: none;
 }
 
 .visit-detail-paper {

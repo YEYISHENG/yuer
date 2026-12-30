@@ -325,3 +325,52 @@
   min-height: 88px;
   margin-top: 0;
 }
+
+.quest-guide-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+}
+
+.quest-guide-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.quest-guide-copy strong {
+  color: var(--ink);
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.quest-guide-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.quest-guide-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-medium);
+}
+
+.quest-guide-source-link:hover {
+  text-decoration: underline;
+}

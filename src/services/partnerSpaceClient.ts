@@ -18,7 +18,10 @@ import type {
   V2OrganizationSuggestion,
   V2PartnerSpace,
   V2ProposalKind,
+  ProposalStageDraft,
+  V2ProposalStage,
   V2ProposalStatus,
+  V2ProposalStep,
   V2SharedCardNotice,
   V2SharedRecord,
   V2Session,
@@ -62,7 +65,10 @@ export type {
   V2OrganizationSuggestion,
   V2PartnerSpace,
   V2ProposalKind,
+  ProposalStageDraft,
+  V2ProposalStage,
   V2ProposalStatus,
+  V2ProposalStep,
   V2ReminderStatus,
   V2SharedCardNotice,
   V2SharedRecord,
@@ -155,6 +161,7 @@ type CreateReminderResponse = {
 
 type UpdateReminderResponse = {
   reminder: V2ExplicitReminder;
+  proposal?: V2GameProposal;
 };
 
 type PublishDraftResponse = {
@@ -387,6 +394,8 @@ export async function createV2Reminder(
     note?: string;
     remindAt: string;
     sourceMemoryId?: string;
+    sourceProposalId?: string;
+    sourceStepId?: string;
   },
   sessionToken?: string
 ): Promise<V2ExplicitReminder> {
@@ -1154,12 +1163,19 @@ export async function updateV3SharedFootprintAreaDeleteRequest(
   );
 }
 
+export type ProposalBreakdownStage = {
+  title: string;
+  steps: string[];
+};
+
 export async function createV2Proposal(
   spaceId: string,
   options: {
     kind: V2ProposalKind;
     title: string;
     note?: string;
+    sourceMemoryId?: string;
+    stages?: ProposalStageDraft[];
   },
   sessionToken?: string
 ): Promise<V2GameProposal> {
@@ -1169,6 +1185,39 @@ export async function createV2Proposal(
     body: JSON.stringify(options)
   });
   return response.proposal;
+}
+
+export async function updateV2ProposalStages(
+  spaceId: string,
+  proposalId: string,
+  stages: ProposalStageDraft[],
+  sessionToken?: string
+): Promise<V2GameProposal> {
+  const response = await requestJson<UpdateProposalStatusResponse>(
+    `/api/v2/spaces/${spaceId}/proposals/${proposalId}/stages`,
+    {
+      method: "PATCH",
+      headers: authHeaders(sessionToken),
+      body: JSON.stringify({ stages })
+    }
+  );
+  return response.proposal;
+}
+
+export async function breakdownV2Proposal(
+  spaceId: string,
+  proposalId: string,
+  sessionToken?: string
+): Promise<ProposalBreakdownStage[]> {
+  const response = await requestJson<{ stages: ProposalBreakdownStage[] }>(
+    `/api/v2/spaces/${spaceId}/proposals/${proposalId}/breakdown`,
+    {
+      method: "POST",
+      headers: authHeaders(sessionToken),
+      body: JSON.stringify({})
+    }
+  );
+  return response.stages;
 }
 
 export async function updateV2ProposalStatus(

@@ -1824,3 +1824,9 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   font: var(--font-display-weight) var(--font-label)/1.5 var(--font-display);
 }
 .journal-posters .journal-cover svg { color: var(--accent-ink); }
+.journal-plan-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

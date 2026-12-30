@@ -5,6 +5,7 @@ import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/ca
 import { useState, type ReactNode } from "react";
 import {
   type V2ExplicitReminder,
+  type V2GameProposal,
   type V2Member,
   type V2MemoryCard,
   type V2SummaryCadence,
@@ -19,7 +20,8 @@ import { type SheetId } from "../../domain";
 import { OptionPicker } from "../../components/OptionPicker";
 import { DatePicker } from "../../components/DatePicker";
 import { AppModal } from "../../components/AppModal";
-import { Bookmark, Calendar, Check, Plus, Save } from "lucide-react";
+import { Bookmark, Calendar, Check, Plus, Save, Swords } from "lucide-react";
+import type { NextQuestGuide, ProposalLike } from "../ideas/proposalStages";
 
 function SummaryBlock({ title, children }: { title: string; children: ReactNode[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -127,9 +129,56 @@ export function WeeklyReview({
   );
 }
 
+export function QuestGuideBanner({
+  guide,
+  disabled = false,
+  onOpenProposal,
+  onCompleteStep
+}: {
+  guide: NextQuestGuide<ProposalLike>;
+  disabled?: boolean;
+  onOpenProposal: (proposalId: string) => void;
+  onCompleteStep: (proposalId: string, stageId: string, stepId: string) => void;
+}) {
+  return (
+    <article className="quest-guide-card" aria-label="当前副本下一步引导">
+      <div className="quest-guide-copy">
+        <div className="quest-guide-meta">
+          <span className="proposal-kind-pill" data-kind={guide.proposal.kind}>
+            {proposalLabels[guide.proposal.kind]}引导
+          </span>
+          <button
+            type="button"
+            className="quest-guide-source-link"
+            onClick={() => onOpenProposal(guide.proposal.id)}
+          >
+            <Swords size={12} aria-hidden="true" />
+            {guide.proposal.title}
+          </button>
+          <small>
+            {guide.stage.title} · {guide.done}/{guide.total}
+          </small>
+        </div>
+        <strong>{guide.step.title}</strong>
+      </div>
+      <button
+        type="button"
+        className="secondary-button reminder-dismiss-btn"
+        disabled={disabled}
+        onClick={() => onCompleteStep(guide.proposal.id, guide.stage.id, guide.step.id)}
+      >
+        <Check size={14} />
+        完成
+      </button>
+    </article>
+  );
+}
+
 export function HomeV2ReminderPanel({
   reminders,
   memories,
+  proposals = [],
+  nextQuestGuide = null,
   reminderTitle,
   reminderDate,
   reminderNote,
@@ -140,10 +189,14 @@ export function HomeV2ReminderPanel({
   onReminderNoteChange,
   onReminderSourceMemoryChange,
   onCreateReminder,
-  onDismissReminder
+  onDismissReminder,
+  onOpenProposal,
+  onCompleteQuestStep
 }: {
   reminders: V2ExplicitReminder[];
   memories: V2MemoryCard[];
+  proposals?: V2GameProposal[];
+  nextQuestGuide?: NextQuestGuide<ProposalLike> | null;
   reminderTitle: string;
   reminderDate: string;
   reminderNote: string;
@@ -155,10 +208,13 @@ export function HomeV2ReminderPanel({
   onReminderSourceMemoryChange: (memoryId: string) => void;
   onCreateReminder: () => Promise<boolean>;
   onDismissReminder: (reminderId: string) => void;
+  onOpenProposal?: (proposalId: string) => void;
+  onCompleteQuestStep?: (proposalId: string, stageId: string, stepId: string) => void;
 }) {
   const [composerOpen, setComposerOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const memoryById = new Map(memories.map((memory) => [memory.id, memory]));
+  const proposalById = new Map(proposals.map((proposal) => [proposal.id, proposal]));
 
   function formatReminderDate(value: string) {
     const date = new Date(value);
@@ -188,9 +244,18 @@ export function HomeV2ReminderPanel({
       </div>
 
       <div className="home-v2-reminder-list">
+        {nextQuestGuide && onOpenProposal && onCompleteQuestStep ? (
+          <QuestGuideBanner
+            guide={nextQuestGuide}
+            disabled={disabled}
+            onOpenProposal={onOpenProposal}
+            onCompleteStep={onCompleteQuestStep}
+          />
+        ) : null}
         {reminders.length ? (
           <Collection items={[...reminders].sort((a,b) => a.remindAt.localeCompare(b.remindAt))} initial={3} step={12}>{(reminder) => {
             const sourceMemory = reminder.sourceMemoryId ? memoryById.get(reminder.sourceMemoryId) : null;
+            const sourceProposal = reminder.sourceProposalId ? proposalById.get(reminder.sourceProposalId) : null;
             return (
               <article className="home-v2-reminder-item" key={reminder.id}>
                 <div className="reminder-item-copy">
@@ -205,6 +270,12 @@ export function HomeV2ReminderPanel({
                         {sourceMemory.title}
                       </span>
                     ) : null}
+                    {sourceProposal ? (
+                      <span className="reminder-memory-chip">
+                        <Swords size={11} aria-hidden="true" />
+                        {sourceProposal.title}
+                      </span>
+                    ) : null}
                   </div>
                   <strong>{reminder.title}</strong>
                   {reminder.note ? <p>{reminder.note}</p> : null}
@@ -216,12 +287,12 @@ export function HomeV2ReminderPanel({
                   disabled={disabled}
                 >
                   <Check size={14} />
-                  收起
+                  {sourceProposal && reminder.sourceStepId ? "完成" : "收起"}
                 </button>
               </article>
             );
           }}</Collection>
-        ) : (
+        ) : nextQuestGuide ? null : (
           <p className="reminder-empty-line">还没有待办提醒。</p>
         )}
       </div>

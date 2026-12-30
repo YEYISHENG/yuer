@@ -1,4 +1,11 @@
-import type { InspirationEvidence, V2ProposalStatus, V2SheetId, V3FootprintVisit } from "../shared/partnerSpaceContracts";
+import type {
+  InspirationEvidence,
+  V2ProposalStage,
+  V2ProposalStatus,
+  V2ProposalStep,
+  V2SheetId,
+  V3FootprintVisit
+} from "../shared/partnerSpaceContracts";
 import type { FootprintFavoritePlace, V3FootprintCoordinateSystem, V3FootprintVisitNote } from "../shared/partnerSpaceContracts";
 
 export type Actor = "me" | "partner";
@@ -126,12 +133,17 @@ export type OrganizationSuggestion = {
   updatedAt: string;
 };
 
+export type ProposalStep = V2ProposalStep;
+export type ProposalStage = V2ProposalStage;
+
 export type GameProposal = {
   id: string;
   kind: ProposalKind;
   title: string;
   status: ProposalStatus;
   note: string;
+  sourceMemoryId?: string;
+  stages?: ProposalStage[];
   createdBy?: Actor;
   createdAt?: string;
   statusChangedBy?: Actor;

@@ -15,8 +15,18 @@ const weeklyOrganizationSchema = z.object({
   suggestions: z.array(candidateSchema).min(1).max(5)
 });
 
+const proposalBreakdownStageSchema = z.object({
+  title: z.string().trim().min(1).max(40),
+  steps: z.array(z.string().trim().min(1).max(80)).min(1).max(6)
+});
+
+const proposalBreakdownSchema = z.object({
+  stages: z.array(proposalBreakdownStageSchema).min(1).max(5)
+});
+
 export type CandidatePayload = z.infer<typeof candidatesSchema>;
 export type WeeklyOrganizationPayload = z.infer<typeof weeklyOrganizationSchema>;
+export type ProposalBreakdownPayload = z.infer<typeof proposalBreakdownSchema>;
 
 export type WeeklyOrganizationContextItem = {
   type: "sharedRecord" | "sharedMemory" | "authorizedPrivateMemory";
@@ -127,6 +137,51 @@ export function parseWeeklyOrganizationSuggestions(raw: string): WeeklyOrganizat
         sheetId: suggestion.sheetId
       };
     })
+  };
+}
+
+export function buildProposalBreakdownMessages(options: {
+  kind: "main" | "side" | "dlc";
+  title: string;
+  note?: string;
+  attempt: number;
+}) {
+  const kindLabel = options.kind === "main" ? "主线" : options.kind === "side" ? "支线" : "DLC";
+  const repairHint =
+    options.attempt === 1
+      ? ""
+      : "\n上一次输出没有通过 JSON 校验。这一次必须只返回一个合法 JSON 对象，不要代码块，不要解释。";
+
+  return [
+    {
+      role: "system",
+      content:
+        "你是一个温柔克制的双人生活计划整理助手。你的任务是把两个人共同想做的「主线 / 支线 / DLC」拆分成轻松、具体、可一步步推进的阶段与引导步骤，像合作游戏的引导关卡一样清晰但绝不制造催促、打卡或考核压力。不要评价关系，不要替用户做重大决定，输出必须是 JSON。"
+    },
+    {
+      role: "user",
+      content:
+        `请把下面这个${kindLabel}拆成 2-5 个阶段，每个阶段包含 2-4 条具体的轻量引导步骤：` +
+        `\n- 阶段 title：不超过 16 个中文字符，概括这一阶段的目标（例如“先定时间与预算”“行前小准备”）` +
+        `\n- steps：每条不超过 40 个中文字符，具体、温和、随手可完成，不使用“必须”“务必”“赶紧”等压迫性措辞` +
+        `\n只返回这个 JSON 结构：{"stages":[{"title":"...","steps":["...","..."]}]}` +
+        repairHint +
+        `\n\n类型：${kindLabel}` +
+        `\n标题：${options.title}` +
+        (options.note?.trim() ? `\n补充说明：${options.note.trim()}` : "")
+    }
+  ] as const;
+}
+
+export function parseProposalBreakdown(raw: string): ProposalBreakdownPayload {
+  const jsonText = extractJsonObject(raw);
+  const parsed = JSON.parse(jsonText);
+  const normalized = proposalBreakdownSchema.parse(parsed);
+  return {
+    stages: normalized.stages.map((stage) => ({
+      title: stage.title,
+      steps: Array.from(new Set(stage.steps)).slice(0, 6)
+    }))
   };
 }
 

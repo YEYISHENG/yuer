@@ -1,3 +1,4 @@
+import { proposalStepLimits } from "../../shared/partnerSpaceContracts.js";
 import { z } from "zod";
 
 export const createSpaceSchema = z.object({
@@ -22,10 +23,12 @@ export const updateSummaryPreferenceSchema = z.object({
 });
 
 export const createReminderSchema = z.object({
-  title: z.string().trim().min(1, "请输入提醒标题。").max(80, "提醒标题先控制在 80 个字符以内。"),
+  title: z.string().trim().min(1, "请输入提醒标题。").max(proposalStepLimits.title, `提醒标题先控制在 ${proposalStepLimits.title} 个字符以内。`),
   note: z.string().trim().max(300, "提醒说明先控制在 300 个字符以内。").optional(),
   remindAt: z.string().trim().min(1, "请选择提醒时间。"),
-  sourceMemoryId: z.string().trim().min(1).optional()
+  sourceMemoryId: z.string().trim().min(1).optional(),
+  sourceProposalId: z.string().trim().min(1).optional(),
+  sourceStepId: z.string().trim().min(1).optional()
 });
 
 export const updateReminderSchema = z.object({

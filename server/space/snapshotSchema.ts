@@ -149,6 +149,20 @@ const summaryPreferenceSchema = z.object({
   updatedAt: z.string().trim().min(1)
 });
 
+const proposalStepSchema = z.object({
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  done: z.boolean(),
+  doneBy: z.string().trim().min(1).optional(),
+  doneAt: z.string().trim().min(1).optional()
+});
+
+const proposalStageSchema = z.object({
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  steps: z.array(proposalStepSchema)
+});
+
 const gameProposalSchema = z.object({
   id: z.string().trim().min(1),
   spaceId: z.string().trim().min(1),
@@ -156,6 +170,8 @@ const gameProposalSchema = z.object({
   status: z.enum([...v2ProposalStatusValues, ...legacyProposalStatusValues]).transform(normalizeProposalStatus),
   title: z.string(),
   note: z.string(),
+  sourceMemoryId: z.string().trim().min(1).optional(),
+  stages: z.array(proposalStageSchema).optional(),
   createdBy: z.string().trim().min(1),
   createdAt: z.string().trim().min(1),
   statusChangedBy: z.string().trim().min(1).optional(),
@@ -196,6 +212,8 @@ const explicitReminderSchema = z.object({
   note: z.string(),
   remindAt: z.string().trim().min(1),
   sourceMemoryId: z.string().trim().min(1).optional(),
+  sourceProposalId: z.string().trim().min(1).optional(),
+  sourceStepId: z.string().trim().min(1).optional(),
   status: z.enum(["active", "dismissed"]),
   createdAt: z.string().trim().min(1),
   updatedAt: z.string().trim().min(1)

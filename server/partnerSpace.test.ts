@@ -4726,6 +4726,158 @@ describe("partner space v2 api", () => {
     };
   }
 
+  it("副本支持从记忆计划发布、双人协同勾选阶段步骤、AI 拆解预览并与安静提醒同步完成", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const memory = await post<{ memory: { id: string } }>(
+      `/api/v2/spaces/${spaceId}/memories`,
+      {
+        visibility: "private",
+        title: "秋天去京都看枫叶",
+        content: "想慢慢逛几条小巷和咖啡馆。",
+        sheetId: "plans",
+        tags: ["计划"]
+      },
+      ownerId
+    );
+    assert.equal(memory.status, 201);
+
+    const created = await post<{
+      proposal: {
+        id: string;
+        sourceMemoryId?: string;
+        stages?: Array<{ id: string; title: string; steps: Array<{ id: string; title: string; done: boolean }> }>;
+      };
+    }>(
+      `/api/v2/spaces/${spaceId}/proposals`,
+      {
+        kind: "main",
+        title: "秋天去京都看枫叶",
+        note: "想慢慢逛几条小巷和咖啡馆。",
+        sourceMemoryId: memory.body.memory.id,
+        stages: [
+          {
+            title: "前期准备",
+            steps: [
+              { title: "定下请假日期", done: false },
+              { title: "机票".repeat(60), done: false }
+            ]
+          }
+        ]
+      },
+      ownerId
+    );
+    assert.equal(created.status, 201);
+    const proposalId = created.body.proposal.id;
+    assert.equal(created.body.proposal.sourceMemoryId, memory.body.memory.id);
+    assert.equal(created.body.proposal.stages?.length, 1);
+    const firstStage = created.body.proposal.stages![0];
+    const [step1, step2] = firstStage.steps;
+    const firstReminder = await post<{ reminder: { id: string } }>(
+      `/api/v2/spaces/${spaceId}/reminders`,
+      { title: step1.title, remindAt: "2026-12-29", sourceProposalId: proposalId, sourceStepId: step1.id },
+      ownerId
+    );
+    assert.equal(firstReminder.status, 201);
+
+    const patched = await request<{
+      proposal: {
+        id: string;
+        stages: Array<{ id: string; title: string; steps: Array<{ id: string; done: boolean; doneBy?: string }> }>;
+      };
+    }>(`/api/v2/spaces/${spaceId}/proposals/${proposalId}/stages`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...memberSession(partnerId) },
+      body: JSON.stringify({
+        stages: [
+          {
+            id: firstStage.id,
+            title: firstStage.title,
+            steps: [
+              { id: step1.id, title: step1.title, done: true },
+              { id: step2.id, title: step2.title, done: false }
+            ]
+          }
+        ]
+      })
+    });
+    assert.equal(patched.status, 200);
+    assert.equal(patched.body.proposal.stages[0].steps[0].done, true);
+    assert.equal(patched.body.proposal.stages[0].steps[0].doneBy, partnerId);
+    assert.equal(store.exportSnapshot().reminders.find(item => item.id === firstReminder.body.reminder.id)?.status, "dismissed");
+
+    const reminder = await post<{ reminder: { id: string; sourceProposalId?: string; sourceStepId?: string } }>(
+      `/api/v2/spaces/${spaceId}/reminders`,
+      {
+        title: step2.title,
+        note: "主线「秋天去京都看枫叶」· 前期准备",
+        remindAt: "2026-12-29",
+        sourceProposalId: proposalId,
+        sourceStepId: step2.id
+      },
+      ownerId
+    );
+    assert.equal(reminder.status, 201);
+    assert.equal(reminder.body.reminder.sourceProposalId, proposalId);
+    assert.equal(reminder.body.reminder.sourceStepId, step2.id);
+
+    const dismissed = await request<{
+      reminder: { status: string };
+      proposal?: { stages: Array<{ steps: Array<{ id: string; done: boolean; doneBy?: string }> }> };
+    }>(`/api/v2/spaces/${spaceId}/reminders/${reminder.body.reminder.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...memberSession(ownerId) },
+      body: JSON.stringify({ status: "dismissed" })
+    });
+    assert.equal(dismissed.status, 200);
+    assert.equal(dismissed.body.reminder.status, "dismissed");
+    assert.equal(dismissed.body.proposal?.stages[0].steps[1].done, true);
+    assert.equal(dismissed.body.proposal?.stages[0].steps[1].doneBy, ownerId);
+
+    const missingAi = await post<{ code: string }>(`/api/v2/spaces/${spaceId}/proposals/${proposalId}/breakdown`, {}, ownerId);
+    assert.equal(missingAi.status, 503);
+    assert.equal(missingAi.body.code, "MISSING_API_KEY");
+
+    const restoreAi = stubAiEnvironment(() => ({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              stages: [
+                { title: "旅途清单", steps: ["挑两家喜欢的咖啡馆", "准备相机备用电池"] }
+              ]
+            })
+          }
+        }
+      ]
+    }));
+    try {
+      const broken = await post<{ stages: Array<{ title: string; steps: string[] }> }>(
+        `/api/v2/spaces/${spaceId}/proposals/${proposalId}/breakdown`,
+        {},
+        ownerId
+      );
+      assert.equal(broken.status, 200);
+      assert.equal(broken.body.stages.length, 1);
+      assert.equal(broken.body.stages[0].title, "旅途清单");
+    } finally {
+      restoreAi();
+    }
+
+    const removedMemory = await request(`/api/v2/spaces/${spaceId}/memories/${memory.body.memory.id}`, {
+      method: "DELETE",
+      headers: { ...memberSession(ownerId) }
+    });
+    assert.equal(removedMemory.status, 204);
+
+    const content = await request<{ content: { proposals: Array<{ id: string; sourceMemoryId?: string }> } }>(
+      `/api/v2/spaces/${spaceId}/content`,
+      { headers: { ...memberSession(ownerId) } }
+    );
+    assert.equal(content.body.content.proposals.find((item) => item.id === proposalId)?.sourceMemoryId, undefined);
+    const snapshot = store.exportSnapshot();
+    assert.deepEqual(validateV2StoreSnapshot(snapshot).issues, []);
+  });
+
   function stubAiEnvironment(buildResponse: (body: unknown) => unknown) {
     const oldApiKey = process.env.AI_API_KEY;
     const oldFetch = globalThis.fetch;

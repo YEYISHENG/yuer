@@ -436,8 +436,8 @@ test("手机视口底栏无遮挡，全部主题下长列表控件无横向溢�
     const viewAll = page.getByLabel("已点亮区域").getByRole("button", { name: /查看全部/ });
     await viewAll.scrollIntoViewIfNeeded();
     await expect(viewAll).toBeVisible();
-    const overflowMap = await page.locator(".phone-content").evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(overflowMap, `地图页在主题 ${theme} 不应横向溢出`).toBeLessThanOrEqual(2);
+    await expect.poll(() => page.locator(".phone-content").evaluate(el => el.scrollWidth - el.clientWidth),
+      { message: `地图页在主题 ${theme} 不应横向溢出` }).toBeLessThanOrEqual(2);
 
     // 到访记录页折叠按钮与继续查看按钮可达，不被底栏遮挡
     await page.getByRole("tab", { name: "到访记录" }).click();
@@ -448,8 +448,8 @@ test("手机视口底栏无遮挡，全部主题下长列表控件无横向溢�
     expect(btnBox && navBox).toBeTruthy();
     expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(navBox!.y + 2);
 
-    const overflowVisits = await page.locator(".phone-content").evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(overflowVisits, `到访页在主题 ${theme} 不应横向溢出`).toBeLessThanOrEqual(2);
+    await expect.poll(() => page.locator(".phone-content").evaluate(el => el.scrollWidth - el.clientWidth),
+      { message: `到访页在主题 ${theme} 不应横向溢出` }).toBeLessThanOrEqual(2);
 
     await page.getByRole("tab", { name: "地图" }).click();
   }

@@ -182,6 +182,8 @@ export function createProposal(options: {
   title: string;
   note: string;
   createdBy: Actor;
+  sourceMemoryId?: string;
+  stages?: GameProposal["stages"];
 }): GameProposal {
   const now = new Date().toISOString();
 
@@ -190,6 +192,8 @@ export function createProposal(options: {
     kind: options.kind,
     title: options.title,
     note: options.note,
+    ...(options.sourceMemoryId ? { sourceMemoryId: options.sourceMemoryId } : {}),
+    ...(options.stages?.length ? { stages: options.stages } : {}),
     status: "active",
     createdBy: options.createdBy,
     createdAt: now

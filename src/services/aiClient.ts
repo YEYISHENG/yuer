@@ -1,5 +1,10 @@
 import { apiFetch } from "./emailAuth";
-import type { CandidateMemory, SheetId } from "../domain";
+import type { CandidateMemory, ProposalKind, SheetId } from "../domain";
+
+export type ProposalBreakdownPreviewStage = {
+  title: string;
+  steps: string[];
+};
 
 export type AiQuestionContextItem = {
   type: "sharedRecord" | "privateMemory" | "sharedMemory";
@@ -74,4 +79,32 @@ export async function askAi(question: string, context: AiQuestionContextItem[], 
   }
 
   return payload;
+}
+
+export async function breakdownProposalWithAi(
+  options: { kind: ProposalKind; title: string; note?: string },
+  user?: string
+): Promise<ProposalBreakdownPreviewStage[]> {
+  const response = await apiFetch("/api/breakdown-proposal", {
+    method: "POST",
+    headers: {
+      ...(user ? { Authorization: "Bearer " + user } : {}),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(options)
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new AiClientError(
+      error?.message ?? "尚未配置 AI 服务，请先前往「设置 → AI 服务」填写，或直接手动添加阶段。",
+      error?.code
+    );
+  }
+
+  const payload = (await response.json()) as { stages?: ProposalBreakdownPreviewStage[] };
+  if (!payload.stages?.length) {
+    throw new AiClientError("AI 暂时没有拆出阶段步骤，可以补充一点细节后再试，或直接手动添加。", "EMPTY_STAGES");
+  }
+  return payload.stages;
 }

@@ -16,10 +16,13 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { FileBackedPartnerSpaceStore } from "./filePartnerSpaceStore.js";
 import {
+  buildProposalBreakdownMessages,
   buildWeeklyOrganizationMessages,
   parseCandidates,
+  parseProposalBreakdown,
   parseWeeklyOrganizationSuggestions,
   type CandidatePayload,
+  type ProposalBreakdownPayload,
   type WeeklyOrganizationContextItem,
   type WeeklyOrganizationPayload
 } from "./aiMemory.js";
@@ -31,6 +34,7 @@ import {
 } from "./aiQuestion.js";
 import {
   acceptInvitationSchema,
+  breakdownProposalSchema,
   createAccountSchema,
   createDraftSchema,
   createInvitationSchema,
@@ -49,6 +53,7 @@ import {
   updateDraftSchema,
   updateMemoryCardSchema,
   updateMemoryDeleteRequestSchema,
+  updateProposalStagesSchema,
   updateProposalStatusSchema,
   updateReminderSchema,
   updateSuggestionSchema,
@@ -456,7 +461,9 @@ export function createApp(
           title: parsed.data.title,
           note: parsed.data.note,
           remindAt: parsed.data.remindAt,
-          sourceMemoryId: parsed.data.sourceMemoryId
+          sourceMemoryId: parsed.data.sourceMemoryId,
+          sourceProposalId: parsed.data.sourceProposalId,
+          sourceStepId: parsed.data.sourceStepId
         })
       });
     } catch (error) {
@@ -476,12 +483,17 @@ export function createApp(
 
     try {
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      const reminder = partnerSpaceStore.dismissReminder({
+        spaceId: request.params.spaceId,
+        memberId,
+        reminderId: request.params.reminderId
+      });
+      const proposal = reminder.sourceProposalId
+        ? partnerSpaceStore.getProposalForMember(request.params.spaceId, memberId, reminder.sourceProposalId)
+        : undefined;
       response.json({
-        reminder: partnerSpaceStore.dismissReminder({
-          spaceId: request.params.spaceId,
-          memberId,
-          reminderId: request.params.reminderId
-        })
+        reminder,
+        ...(proposal ? { proposal } : {})
       });
     } catch (error) {
       handlePartnerSpaceError(error, response);
@@ -1103,12 +1115,108 @@ export function createApp(
           memberId,
           kind: parsed.data.kind,
           title: parsed.data.title,
-          note: parsed.data.note
+          note: parsed.data.note,
+          sourceMemoryId: parsed.data.sourceMemoryId,
+          stages: parsed.data.stages
         })
       });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
+  });
+
+  app.patch("/api/v2/spaces/:spaceId/proposals/:proposalId/stages", (request, response) => {
+    const parsed = updateProposalStagesSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请检查阶段与步骤内容。"
+      });
+      return;
+    }
+
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      response.json({
+        proposal: partnerSpaceStore.updateProposalStages({
+          spaceId: request.params.spaceId,
+          memberId,
+          proposalId: request.params.proposalId,
+          stages: parsed.data.stages
+        })
+      });
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+  });
+
+  async function sendProposalBreakdown(
+    request: express.Request,
+    response: express.Response,
+    proposal: z.infer<typeof breakdownProposalSchema>
+  ) {
+    const rateLimit = checkRateLimit(organizeRequestCounts, verifiedUsers.get(request) ?? request.ip ?? "local");
+    if (!rateLimit.ok) {
+      response.status(429).json({
+        code: "RATE_LIMITED",
+        message: "拆解请求太密集了，先等一小会儿再试。"
+      });
+      return;
+    }
+
+    const target = await modelFor(request, "organize");
+    if (!target) {
+      response.status(503).json({
+        code: "MISSING_API_KEY",
+        message: "尚未配置 AI 服务，请先前往「设置 → AI 服务」填写，或直接手动添加阶段。"
+      });
+      return;
+    }
+
+    try {
+      const normalized = await breakdownProposalWithRetries({
+        target,
+        kind: proposal.kind,
+        title: proposal.title,
+        note: proposal.note
+      });
+      response.json({ stages: normalized.stages });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        response.status(error.status).json({ code: error.code, message: error.message });
+        return;
+      }
+      response.status(500).json({
+        code: "BREAKDOWN_FAILED",
+        message: error instanceof Error ? error.message : "AI 拆解阶段失败。"
+      });
+    }
+  }
+
+  app.post("/api/v2/spaces/:spaceId/proposals/:proposalId/breakdown", async (request, response) => {
+    let proposal;
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
+      proposal = partnerSpaceStore.getProposalForMember(request.params.spaceId, memberId, request.params.proposalId);
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+      return;
+    }
+
+    await sendProposalBreakdown(request, response, proposal);
+  });
+
+  app.post("/api/breakdown-proposal", async (request, response) => {
+    const parsed = breakdownProposalSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({
+        code: "INVALID_INPUT",
+        message: parsed.error.issues[0]?.message ?? "请输入副本标题。"
+      });
+      return;
+    }
+
+    await sendProposalBreakdown(request, response, parsed.data);
   });
 
   app.post("/api/v2/spaces/:spaceId/proposals/:proposalId/status", (request, response) => {
@@ -1427,6 +1535,40 @@ async function organizeWithRetries(options: {
     502,
     "INVALID_MODEL_OUTPUT",
     `大模型返回内容无法整理成候选记忆：${lastError?.message ?? "未知错误"}`
+  );
+}
+
+async function breakdownProposalWithRetries(options: {
+  target: Connection;
+  kind: "main" | "side" | "dlc";
+  title: string;
+  note?: string;
+}): Promise<ProposalBreakdownPayload> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const raw = await completeModel(options.target, {
+        maxTokens: 1200,
+        temperature: attempt === 1 ? 0.35 : 0.15,
+        messages: buildProposalBreakdownMessages({
+          kind: options.kind,
+          title: options.title,
+          note: options.note,
+          attempt
+        })
+      });
+      return parseProposalBreakdown(raw);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      lastError = error instanceof Error ? error : new Error("模型输出解析失败。");
+    }
+  }
+
+  throw new ApiError(
+    502,
+    "INVALID_MODEL_OUTPUT",
+    `大模型返回内容无法拆解为阶段计划：${lastError?.message ?? "未知错误"}`
   );
 }
 

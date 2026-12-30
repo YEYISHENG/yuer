@@ -1193,3 +1193,383 @@
   color: var(--accent-ink);
   border-color: var(--accent-line);
 }
+
+/* 副本卡片与详情：阶段进度、AI 拆解预览与引导步骤 */
+.proposal-card-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.proposal-card-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--well);
+}
+
+.proposal-card-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar-light, var(--accent));
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.proposal-card-progress small {
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.proposal-detail-body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.proposal-source-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--font-caption);
+}
+
+.proposal-progress-box {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-control-bg);
+}
+
+.proposal-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+
+.proposal-progress-head strong {
+  color: var(--accent-ink);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-progress-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--well);
+}
+
+.proposal-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar-light, var(--accent));
+  box-shadow: var(--bar-glow, none);
+  transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.proposal-stages-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.proposal-stages-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.proposal-stages-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--font-display-weight);
+  font-size: var(--font-card-title);
+  color: var(--ink);
+}
+
+.proposal-stages-toolbar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.proposal-stage-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+}
+
+.proposal-ai-preview {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+}
+
+.proposal-ai-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.proposal-ai-preview-head strong {
+  display: block;
+  color: var(--accent-ink);
+  font-size: var(--font-label);
+  font-weight: var(--weight-strong);
+}
+
+.proposal-ai-preview-head small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.45;
+}
+
+.proposal-ai-preview-list,
+.proposal-ai-preview-steps,
+.proposal-stage-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.proposal-ai-preview-stage {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  background: var(--panel-fill, var(--surface));
+}
+
+.proposal-ai-preview-stage-row,
+.proposal-ai-preview-step-row,
+.proposal-add-step-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.proposal-ai-preview-stage-row input,
+.proposal-ai-preview-step-row input,
+.proposal-add-step-row input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-body);
+}
+
+.proposal-ai-preview-stage-row .icon-button,
+.proposal-ai-preview-step-row .icon-button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.proposal-ai-preview-actions,
+.proposal-stage-composer-actions,
+.proposal-archive-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.proposal-stage-composer {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-control-bg);
+}
+
+.proposal-stage-composer input {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-body);
+}
+
+.proposal-stage-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-control-bg);
+}
+
+.proposal-stage-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.proposal-stage-card-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.proposal-stage-index {
+  color: var(--accent-ink);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-medium);
+}
+
+.proposal-stage-card-head strong {
+  color: var(--ink);
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+}
+
+.proposal-stage-card-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.proposal-step-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-press) ease;
+}
+
+.proposal-step-item:hover {
+  background: var(--glass-hover-bg);
+}
+
+.proposal-step-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: var(--font-body);
+}
+
+.proposal-step-box {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid var(--accent-line);
+  border-radius: 6px;
+  background: var(--field-fill);
+  color: var(--on-accent);
+  transition: background-color var(--motion-press) ease, border-color var(--motion-press) ease;
+}
+
+.proposal-step-item.is-done .proposal-step-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.proposal-step-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.proposal-step-item.is-done .proposal-step-copy > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.proposal-step-copy small {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.proposal-step-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.proposal-inline-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  transition: background-color var(--motion-press) ease, color var(--motion-press) ease;
+}
+
+.proposal-inline-icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.proposal-inline-icon-btn.is-reminded {
+  color: var(--accent-ink);
+  opacity: 0.72;
+}
+
+.proposal-stage-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  line-height: 1.55;
+}

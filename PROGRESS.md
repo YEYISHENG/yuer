@@ -52,4 +52,6 @@
 
 - 2026-12-29 09:02:43 EST [PR #33](https://github.com/YEYISHENG/yuer/pull/33) 已合并至 61647f1，云函数 yuer 已部署，[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52536589085)成功。无数据库迁移；未访问真实空间。
 
-- 2026-12-29 10:25 EST 在 `fix/unread-indicator-style` 按 [DESIGN.md](DESIGN.md)（Porcelain Deck）与五套主题磨砂体系重构未读留言视觉标识：彻底移除硬编码 `--notification-red: #cf2742`，在[主题变量](src/ui/theme.css)新增五套主题语义令牌（`--unread-badge-*`、`--unread-dot*`）；底栏「想法」改为柔和毛玻璃数字微胶囊（保留条数与读屏提示），记录卡片留言气泡改为主题磨砂高亮与内联 6px 主题微光珠点。完成五套主题截图视觉自检与对比度回归（五主题均 ≥ 4.5:1），并补齐 [DESIGN.md](DESIGN.md) 与 [KNOWLEDGE.md](KNOWLEDGE.md)。
+- 2026-12-29 10:25 EST 在 `fix/unread-indicator-style` 按 [DESIGN.md](DESIGN.md)（Porcelain Deck）与五套主题磨砂体系重构未读留言视觉标识：彻底移除硬编码 `--notification-red: #cf2742`，在[主题变量](src/ui/theme.css)新增五套主题语义令牌（`--unread-badge-*`、`--unread-dot*`）；底栏「想法」改为柔和毛玻璃数字微胶囊（保留条数与读屏提示），记录卡片留言气泡改为主题磨砂高亮与内联 6px 主题微光珠点。完成五套主题截图视觉自检与对比度回归（五主题均 ≥ 4.5:1），并补齐 [DESIGN.md](DESIGN.md) 与 [KNOWLEDGE.md](KNOWLEDGE.md)。[PR #35](https://github.com/YEYISHENG/yuer/pull/35) 合并至 `c159e8a`，[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52556976416)成功。
+
+- 2026-12-29 11:50:18 EST 在 feat/quest-stages-and-photo-pager 完成[到访照片与计划副本验收](docs/ui-audit.md#到访照片与计划副本验收)。双人刷新验证底栏只统计未读留言。前端和 Edge 构建、服务端 153 项通过。浏览器首轮 80 项通过，布局检查改为等待切页稳定后复测通过，邮箱模式单跑通过。AI 使用模拟响应。已获授权，双版本 CI 通过后合并并发布云函数和 Pages。

@@ -1,10 +1,12 @@
 import {
   type Actor,
+  type GameProposal,
   type MemoryCard,
   type MemoryVisibility,
   type SheetId,
 } from "../../domain";
 import {
+  type V2GameProposal,
   type V2MediaAsset,
   type V2Member,
   type V2MemoryCard,
@@ -24,6 +26,7 @@ import {
   Check,
   Eye,
   Plus,
+  Swords,
   Trash2,
   X,
 } from "lucide-react";
@@ -34,8 +37,10 @@ import { MemoryJournal, type JournalWorkspace } from "./MemoryJournal";
 export function MemorySection({
   showExample, organize,
   memories,
+  localProposals = [],
   selectedMemory,
   v2Memories,
+  v2Proposals = [],
   selectedV2MemoryId,
   journalWorkspace,
   v2Members,
@@ -64,13 +69,19 @@ export function MemorySection({
   onUpdateV2SharedMemoryDeleteRequest,
   onDismissV2SharedCardNotice,
   onFocusSourceRecord,
-  onFocusV2SourceRecord
+  onFocusV2SourceRecord,
+  onPublishLocalPlan,
+  onPublishV2Plan,
+  onOpenLocalProposal,
+  onOpenV2Proposal
 }: {
   showExample: boolean;
   organize: React.ReactNode;
   memories: MemoryCard[];
+  localProposals?: GameProposal[];
   selectedMemory: MemoryCard | null;
   v2Memories: V2MemoryCard[];
+  v2Proposals?: V2GameProposal[];
   selectedV2MemoryId: string | null;
   journalWorkspace?: JournalWorkspace;
   v2Members: V2Member[];
@@ -103,6 +114,10 @@ export function MemorySection({
   onDismissV2SharedCardNotice: (noticeId: string) => void;
   onFocusSourceRecord: (memory: MemoryCard) => void;
   onFocusV2SourceRecord: (recordId: string) => void;
+  onPublishLocalPlan?: (memory: MemoryCard) => void;
+  onPublishV2Plan?: (memory: V2MemoryCard) => void;
+  onOpenLocalProposal?: (proposalId: string) => void;
+  onOpenV2Proposal?: (proposalId: string) => void;
 }) {
   const privateMemories = memories.filter((memory) => memory.visibility === "private");
   const sharedMemories = memories.filter((memory) => memory.visibility === "shared");
@@ -175,11 +190,12 @@ export function MemorySection({
   return (
     <section className="memory-section" aria-label="记忆卡片库">
       {journalWorkspace && v2ActiveMember ? <MemoryJournal workspace={journalWorkspace}
-        cards={v2Memories} activeMember={v2ActiveMember} members={v2Members} assets={v2MediaAssets}
+        cards={v2Memories} proposals={v2Proposals} activeMember={v2ActiveMember} members={v2Members} assets={v2MediaAssets}
         notice={activeV2SharedNotice} selectedId={selectedV2MemoryId} busy={v2MemoryBusy}
         organize={organize} onSelect={onSelectV2Memory} onDismiss={onDismissV2SharedCardNotice}
         onSource={onFocusV2SourceRecord} onDeletePrivate={onDeleteV2PrivateMemory}
-        onDeleteShared={onUpdateV2SharedMemoryDeleteRequest} />
+        onDeleteShared={onUpdateV2SharedMemoryDeleteRequest}
+        onPublishPlan={onPublishV2Plan} onOpenProposal={onOpenV2Proposal} />
       : <>
         <div className="journal-header">
           <h1 className="page-heading">记忆</h1>
@@ -324,6 +340,28 @@ export function MemorySection({
               </p>
             ) : null}
             <div className="memory-editor-actions">
+              {selectedMemory.sheetId === "plans" ? (() => {
+                const linked = localProposals.find((proposal) => proposal.sourceMemoryId === selectedMemory.id);
+                return linked && onOpenLocalProposal ? (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => onOpenLocalProposal(linked.id)}
+                  >
+                    <Swords size={15} />
+                    查看已发布副本
+                  </button>
+                ) : onPublishLocalPlan ? (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => onPublishLocalPlan(selectedMemory)}
+                  >
+                    <Swords size={15} />
+                    发布为主线 / 支线 / DLC
+                  </button>
+                ) : null;
+              })() : null}
               <button
                 className="ghost-button"
                 type="button"

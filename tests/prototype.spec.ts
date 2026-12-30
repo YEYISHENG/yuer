@@ -329,12 +329,21 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await openAppTab(partner, "想法");
   const record = partner.getByRole("region", { name: "共享记录流" }).getByRole("button", { name: /一起喝了咖啡/ });
   await record.scrollIntoViewIfNeeded();
-  // 最近共享记录预览列表不展示封面图或冗余附件文字，点进详情后再加载照片
+  // 列表不加载图片，详情可复用刚在足迹回顾中查看的照片。
   await expect(record.locator("img")).toHaveCount(0);
   await expect(record.getByLabel("记录素材")).toHaveCount(0);
   expect(photoRequests.length).toBe(0);
   await record.click();
   const detailImage = partner.locator(".record-detail-card img").first();
+  await expect(detailImage).toBeVisible();
+  await expect.poll(() => detailImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  expect(photoRequests).toHaveLength(0);
+  // 刷新页面后会话内存缓存清空，列表仍不加载照片，首次打开详情只下载一次。
+  await partner.reload();
+  await openAppTab(partner, "想法");
+  await record.scrollIntoViewIfNeeded();
+  expect(photoRequests).toHaveLength(0);
+  await record.click();
   await expect(detailImage).toBeVisible();
   await expect.poll(() => detailImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => photoRequests.length).toBe(1);

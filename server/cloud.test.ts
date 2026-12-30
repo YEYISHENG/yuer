@@ -76,11 +76,14 @@ test("上传冲突只保留已提交的照片，重新读取字节相同，删�
   const { space } = await (await call("spaces", {})).json() as { space: { id: string } };
   const path = "spaces/" + space.id + "/media-assets/";
   const result = await call(path + "upload", {
-    kind: "image", filename: "photo.png", mimeType: "image/png", dataBase64: "AAEC/w=="
+    kind: "image", filename: "photo.png", mimeType: "image/png", dataBase64: "AAEC/w==", previewBase64: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"
   });
   assert.equal(result.status, 201);
-  assert.equal(objects.size, 1);
+  assert.equal(objects.size, 2);
   const { mediaAsset } = await result.json() as { mediaAsset: { id: string } };
+  const preview = await call(path + mediaAsset.id + "/file?preview=1");
+  assert.equal(preview.headers.get("content-type"), "image/webp");
+  assert.equal(Buffer.from(await preview.arrayBuffer()).toString("ascii", 8, 12), "WEBP");
   const file = await call(path + mediaAsset.id + "/file");
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.from([0, 1, 2, 255]));
   assert.equal((await call(path + mediaAsset.id, undefined, "DELETE")).status, 204);
@@ -170,4 +173,34 @@ test("双人同时编辑同一次到访，云端重试不会覆盖另一方刚�
   };
   assert.equal(content.records[0].content, "推荐牛肉");
   assert.equal(content.records[0].visit.revision, 1);
+});
+
+test("同城手动刷新复用有效预报，自动检查无变化时不重新生成，换城重新取数",async t=>{
+  const id=crypto.randomUUID();
+  let state:CloudState={revision:0,snapshot:null};
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async (url:string)=>{
+    assert.match(String(url),/^https:\/\/api.open-meteo.com/);
+    calls++;
+    return Response.json({daily:{time:[new Date().toISOString().slice(0,10)],temperature_2m_max:[20],precipitation_probability_max:[0]}});
+  });
+  const handle=cloudHandler({
+    authenticate:async()=>id,load:async()=>structuredClone(state),
+    files:{read:assert.fail,write:assert.fail,remove:assert.fail},
+    async commit(_,revision,snapshot){state={revision:revision+1,snapshot};return true;}
+  });
+  const post=(route:string,data:object)=>handle(new Request("https://example.org/yuer/api/v2/"+route,{
+    method:"POST",headers:{authorization:"Bearer fixture"},body:JSON.stringify(data)
+  }));
+  await post("accounts",{displayName:"用户"});
+  const {space}=await (await post("spaces",{})).json() as {space:{id:string}};
+  const generate=(city:string,automatic=false)=>post("spaces/"+space.id+"/today-inspirations/generate",{
+    city,location:{city,lat:31,lng:121},providerMode:"online",automatic
+  });
+  assert.equal((await generate("上海")).status,201);
+  assert.equal((await generate("上海",true)).status,204);
+  assert.equal((await generate("上海")).status,201);
+  assert.equal(calls,1);
+  await generate("杭州");
+  assert.equal(calls,2);
 });

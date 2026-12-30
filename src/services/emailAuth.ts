@@ -7,7 +7,8 @@ if ((edge || url || key) && (!url || !key?.startsWith("sb_publishable_"))) {
   throw new Error("请检查 Supabase 认证配置。");
 }
 
-export const emailAuth = url && key ? createClient(url, key).auth : null;
+export const supabase = url && key ? createClient(url, key) : null;
+export const emailAuth = supabase?.auth ?? null;
 
 export async function apiFetch(path: string, init: RequestInit = {}) {
   if (!emailAuth) return fetch(path, init);

@@ -295,6 +295,8 @@ npm run eval:ai
 
 ## 原型闭环验证
 
+用量对照与复测入口见[资源审计](resource-audit.md)。
+
 运行 Playwright 移动端验证：
 
 ```bash

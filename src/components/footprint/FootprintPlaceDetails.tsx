@@ -13,8 +13,9 @@ export function FootprintCoverImage({
   serverMediaAssetId,
   representativeImageUrl,
   mediaAssets,
-  alt, category, fallback
+  alt, category, fallback, preview = false
 }: {
+  preview?: boolean;
   fallback?: ReactNode;
   category?: string;
   localMediaId?: string;
@@ -44,7 +45,7 @@ export function FootprintCoverImage({
     };
   }, [localMediaId]);
 
-  const serverUrl = useV2MediaHref(serverMedia);
+  const serverUrl = useV2MediaHref(serverMedia, preview);
   const [failed, setFailed] = useState<string[]>([]);
   const source = [localUrl, serverUrl, representativeImageUrl].find(url => url && !failed.includes(url));
   if (source) return <img className="footprint-cover-image" src={source} alt={alt}

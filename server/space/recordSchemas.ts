@@ -1,3 +1,4 @@
+import { previewMaxBytes } from "../../shared/mediaPreview.js";
 import { z } from "zod";
 
 export const createDraftSchema = z.object({
@@ -24,6 +25,7 @@ export const uploadMediaAssetSchema = z.object({
   kind: z.enum(["image", "video", "audio"]),
   filename: z.string().trim().min(1, "请选择文件。").max(160, "文件名太长了。"),
   mimeType: z.string().trim().min(1, "缺少文件类型。").max(120, "文件类型太长了。"),
+  previewBase64: z.base64().max(4 * Math.ceil(previewMaxBytes / 3)).optional(),
   dataBase64: z.string().trim().min(1, "文件内容为空。"),
   title: z.string().trim().max(80, "标题先控制在 80 个字符以内。").optional()
 });

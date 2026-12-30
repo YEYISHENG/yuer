@@ -1,3 +1,4 @@
+import { shouldCheckInspirations, inspirationCheckInterval } from "./syncPolicy";
 import { useEffect, useEffectEvent } from "react";
 import { generateV3TodayInspirations } from "./partnerSpaceClient";
 
@@ -14,9 +15,11 @@ export function useDailyInspirations(
     if (!enabled || !space || !member || !token) return;
     let disposed = false,
       pending = false;
+    let lastSuccess = 0;
     let retry: number | undefined;
     const check = async () => {
-      if (document.hidden || pending || !navigator.onLine) return;
+      const now = Date.now();
+      if (disposed || document.hidden || pending || !navigator.onLine || !shouldCheckInspirations(lastSuccess, now)) return;
       if (document.querySelector('[role="dialog"]')) {
         clearTimeout(retry);
         retry = window.setTimeout(check, 5000);
@@ -36,6 +39,7 @@ export function useDailyInspirations(
           },
           token
         );
+        lastSuccess = now;
         if (!disposed && result) await reload();
       } catch {
         /* 保留原候选，回到前台后再检查 */
@@ -44,7 +48,7 @@ export function useDailyInspirations(
       }
     };
     const first = setTimeout(check, 800);
-    const timer = setInterval(check, 5 * 60000);
+    const timer = setInterval(check, inspirationCheckInterval);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
     return () => {

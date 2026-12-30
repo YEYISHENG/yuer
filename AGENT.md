@@ -10,3 +10,5 @@
 - 记录归档和前台增量同步共享[浏览契约](shared/recordBrowsing.ts)。首次空间加载与云端事务仍使用空间快照，性能验收应区分首次加载、轮询响应和页面渲染。
 - 计划灵感的可见范围以[产品约定](docs/prd-v3.md)为准。检查私密输入时同时覆盖模型请求、联网检索、对方视图和快照恢复，入口见[今日灵感](docs/dev-setup.md#今日灵感)。
 - 足迹地图交互见 [ADR-0041](docs/adr/0041-footprint-place-search.md)，聚合与同址选点见[移动端用例](tests/footprint-density.spec.ts)。
+
+- 资源审计与云端验收见[审计入口](docs/resource-audit.md)。私有频道只传变更提示，读取内容仍走原有鉴权接口。

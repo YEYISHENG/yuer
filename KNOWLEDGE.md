@@ -45,3 +45,5 @@
 - Leaflet 容器像素取整可能把近邻地点判成同址。最大缩放的边界见[聚合用例](tests/footprint-density.spec.ts)。
 - 不同地图服务和手填地址可能把区名写入城市字段。混合地址归组见[足迹列表模型](src/services/footprintListModel.ts)及[区域筛选用例](tests/footprint-long-lists.spec.ts)。
 - 足迹周图需覆盖 UTC 已跨日、当地仍为前一天的情形，见[足迹回顾用例](tests/footprint-long-lists.spec.ts)。
+
+- 首次下载中的条目不会出现在 LRU 的 keys() 中。撤销可见性须同时处理未完成下载，见[缓存回归](src/services/resourceUsage.test.ts)。测试中开发服务器热更新会影响请求计数，按[隔离样本](docs/resource-audit.md)复测。

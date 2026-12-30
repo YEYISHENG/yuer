@@ -1814,7 +1814,8 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 .journal-posters small { color: var(--muted); font-size: var(--font-caption); }
 /* 缺少海报时直接用书名排版，避免封面内外重复。 */
-.journal-posters .journal-cover:has(> span) + span { display: none; }
+.journal-posters .journal-cover:has(> span) + span,
+.journal-posters .journal-poster-art:has(.journal-cover > span) + span { display: none; }
 .journal-posters .journal-cover:has(> span) {
   background-color: color-mix(in srgb, var(--accent) 8%, var(--well));
 }
@@ -1824,6 +1825,215 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   font: var(--font-display-weight) var(--font-label)/1.5 var(--font-display);
 }
 .journal-posters .journal-cover svg { color: var(--accent-ink); }
+
+/* 书影音总览：3D 视差焦点画廊 + 音乐黑胶旋转 / 书籍书脊压痕 + 双人评语联动字幕条 */
+.journal-shelf-stage {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.journal-posters.journal-poster-shelf {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 14px;
+  margin-inline: -12px;
+  padding: 8px 26px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  cursor: grab;
+}
+
+.journal-posters.journal-poster-shelf:active {
+  cursor: grabbing;
+}
+
+.journal-posters.journal-poster-shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.journal-posters.journal-poster-shelf[data-single="true"] {
+  justify-content: flex-start;
+  padding-inline: 12px;
+  cursor: default;
+}
+
+.journal-posters.journal-poster-shelf > button {
+  flex: 0 0 98px;
+  width: 98px;
+  scroll-snap-align: center;
+  transform-origin: center 58%;
+  will-change: transform, opacity;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.journal-posters.journal-poster-shelf > button[data-work-kind="music"].is-focused {
+  margin-right: 12px;
+}
+
+.journal-poster-art {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.journal-poster-art .journal-cover {
+  position: relative;
+  z-index: 1;
+}
+
+/* 封面流光高光折射（聚焦时提亮） */
+.journal-poster-shelf .journal-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    128deg,
+    rgb(255 255 255 / 0.26) 0%,
+    transparent 44%,
+    rgb(var(--shadow-rgb) / 0.14) 100%
+  );
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.journal-poster-shelf > button.is-focused .journal-cover {
+  border-color: var(--accent-line);
+  box-shadow: 0 8px 20px rgb(var(--shadow-rgb) / 0.2);
+}
+
+.journal-poster-shelf > button.is-focused .journal-cover::after {
+  opacity: 0.88;
+}
+
+/* 书籍左缘书脊压痕高光 */
+.journal-posters .journal-cover[data-work-kind="book"]::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--shadow-rgb) / 0.26),
+    rgb(255 255 255 / 0.32)
+  );
+  pointer-events: none;
+}
+
+/* 音乐专辑右侧探出旋转黑胶唱片 */
+.journal-vinyl-disc {
+  position: absolute;
+  z-index: 0;
+  top: 13%;
+  right: -11px;
+  width: 74%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--accent) 0 15%, #12151b 16% 24%, transparent 25%),
+    repeating-radial-gradient(circle, #181c23 0 2px, #2a303b 2px 4px);
+  box-shadow: 0 4px 10px rgb(var(--shadow-rgb) / 0.32);
+  pointer-events: none;
+  transition: right 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.journal-poster-shelf > button.is-focused .journal-vinyl-disc {
+  right: -18px;
+  animation: journal-vinyl-spin 6.5s linear infinite;
+}
+
+@keyframes journal-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 底部双人评分与回忆联动字幕条 */
+.journal-spotlight-bar {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background-color: var(--well);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.journal-spotlight-bar:hover {
+  border-color: var(--accent-line);
+  background-color: var(--glass-hover-bg);
+}
+
+.journal-spotlight-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.journal-spotlight-copy strong {
+  font-size: var(--font-body);
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.journal-spotlight-copy small {
+  font-size: var(--font-caption);
+  font-weight: var(--weight-regular);
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.journal-spotlight-badge {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-strong);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-spotlight-arrow {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-posters.journal-poster-shelf > button,
+  .journal-vinyl-disc {
+    animation: none;
+    transition: none;
+  }
+}
 .journal-plan-actions-row {
   display: flex;
   align-items: center;

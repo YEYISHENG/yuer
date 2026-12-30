@@ -1,4 +1,3 @@
-import { SuggestionInbox } from "./features/memories/SuggestionInbox";
 import { OptionPicker } from "./components/OptionPicker";
 import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
@@ -171,7 +170,6 @@ import {
 import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalSection, type MainProposalDetail } from "./features/ideas/ProposalSection";
-import { ProposalDetailModal } from "./features/ideas/ProposalDetailModal";
 import { buildStagesFromPlanChecklist, pickNextQuestGuide, toStageDrafts, toggleProposalStep } from "./features/ideas/proposalStages";
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
@@ -180,10 +178,18 @@ import { MediaSessionContext } from "./services/mediaAssetUrl";
 import { HomeV2ReminderPanel, QuestGuideBanner, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
-import { MemorySection } from "./features/memories/MemorySection";
-import { saveJournal, type JournalWrite } from "./features/memories/journalWrite";
 import { SheetBoard } from "./features/memories/SheetBoard";
-import { FootprintView } from "./features/footprints/FootprintView";
+import { saveJournal, type JournalWrite } from "./features/memories/journalWrite";
+
+const loadMemorySection = () => import("./features/memories/MemorySection");
+const loadSuggestionInbox = () => import("./features/memories/SuggestionInbox");
+const loadFootprintView = () => import("./features/footprints/FootprintView");
+const loadProposalDetailModal = () => import("./features/ideas/ProposalDetailModal");
+
+const MemorySection = lazy(() => loadMemorySection().then((m) => ({ default: m.MemorySection })));
+const SuggestionInbox = lazy(() => loadSuggestionInbox().then((m) => ({ default: m.SuggestionInbox })));
+const FootprintView = lazy(() => loadFootprintView().then((m) => ({ default: m.FootprintView })));
+const ProposalDetailModal = lazy(() => loadProposalDetailModal().then((m) => ({ default: m.ProposalDetailModal })));
 
 const configuredFootprintMapCenter = resolveFootprintMapCenter({
   lat: import.meta.env.VITE_FOOTPRINT_MAP_CENTER_LAT,
@@ -3376,7 +3382,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         ) : null}
 
         {viewMode === "memories" ? (
-          <>
+          <Suspense fallback={null}>
             <MemorySection
               showExample={onboardingExamples.memories}
               organize={v2ActiveMember ? (
@@ -3496,10 +3502,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               }}
               onFocusSourceRecord={focusSourceRecord}
             />}
-          </>
+          </Suspense>
         ) : null}
 
         {viewMode === "footprints" ? (
+          <Suspense fallback={null}>
           <FootprintView
             areas={v2ActiveMember ? [] : visibleFootprintAreas}
             showExample={onboardingExamples.footprints}
@@ -3581,6 +3588,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onShareArea={shareFootprintArea}
             onDeleteArea={updateFootprintAreaDeleteRequest}
           />
+          </Suspense>
         ) : null}
 
         </div>
@@ -3588,7 +3596,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         </div>
 
         {proposalCreationDialog}
-        {proposalDetailDialog}
+        <Suspense fallback={null}>{proposalDetailDialog}</Suspense>
 
         {(!emailUserId || v2CurrentMember) && <nav
           ref={bottomNavPill.containerRef}
@@ -3613,11 +3621,25 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             {total > 0 && <span className="nav-unread" aria-hidden="true">{total > 99 ? "99+" : total}</span>}
             想法
           </button>
-          <button aria-current={viewMode === "memories" ? "page" : undefined} type="button" onClick={() => openView("memories")}>
+          <button
+            aria-current={viewMode === "memories" ? "page" : undefined}
+            type="button"
+            onPointerEnter={() => { void loadMemorySection(); void loadSuggestionInbox(); }}
+            onPointerDown={() => { void loadMemorySection(); void loadSuggestionInbox(); }}
+            onFocus={() => { void loadMemorySection(); void loadSuggestionInbox(); }}
+            onClick={() => openView("memories")}
+          >
             <NavTabIcon tab="memories" pulseNonce={navIconPulse?.tab === "memories" ? navIconPulse.nonce : 0} />
             记忆
           </button>
-          <button aria-current={viewMode === "footprints" ? "page" : undefined} type="button" onClick={() => openView("footprints")}>
+          <button
+            aria-current={viewMode === "footprints" ? "page" : undefined}
+            type="button"
+            onPointerEnter={() => void loadFootprintView()}
+            onPointerDown={() => void loadFootprintView()}
+            onFocus={() => void loadFootprintView()}
+            onClick={() => openView("footprints")}
+          >
             <NavTabIcon tab="footprints" pulseNonce={navIconPulse?.tab === "footprints" ? navIconPulse.nonce : 0} />
             足迹
           </button>

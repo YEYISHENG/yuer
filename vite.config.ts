@@ -17,6 +17,20 @@ export default defineConfig(({ mode }) => {
   const apiPort = process.env.API_PORT ?? loadEnv(mode, process.cwd(), "").API_PORT ?? "8787";
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return undefined;
+            if (id.includes("/leaflet/") || id.includes("/gcoord/")) return "vendor-map";
+            if (id.includes("/@supabase/")) return "vendor-supabase";
+            if (id.includes("/lucide-react/")) return "vendor-icons";
+            if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/scheduler/")) return "vendor-react";
+            return undefined;
+          }
+        }
+      }
+    },
     server: {
       https: devHttps,
       allowedHosts: ["localhost", "weixin-ext-dev.local", ".loca.lt", ".ts.net"],

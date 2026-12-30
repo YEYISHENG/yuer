@@ -218,6 +218,8 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
     });
   });
 
+  reportDuplicateIds("时间安排", (snapshot.calendars??[]).map(c=>c.spaceId+":"+c.memberId),issues);
+  for(const c of snapshot.calendars??[]) requireSpaceAndMember("时间安排",c.memberId,c.spaceId,c.memberId,memberIdsBySpace,spaceIds,issues);
   snapshot.summaryPreferences.forEach((preference) => {
     requireSpaceAndMember("摘要偏好", `${preference.spaceId}:${preference.memberId}`, preference.spaceId, preference.memberId, memberIdsBySpace, spaceIds, issues);
   });
@@ -355,14 +357,36 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
 
   snapshot.todayInspirations.forEach((inspiration) => {
     requireSpaceAndMember("今日灵感", inspiration.id, inspiration.spaceId, inspiration.ownerId, memberIdsBySpace, spaceIds, issues);
+    if (inspiration.plan?.memoryId) {
+      const card = snapshot.memories.find((m) => m.id === inspiration.plan?.memoryId);
+      if (!card || !isMemoryVisibleToMember(card, inspiration.spaceId, inspiration.ownerId))
+        issues.push("灵感引用了不可见的计划。");
+    }
+    if (
+      inspiration.plan?.proposalId &&
+      !snapshot.proposals.some((p) => p.id === inspiration.plan?.proposalId && p.spaceId === inspiration.spaceId)
+    )
+      issues.push("灵感引用了不可用的副本。");
+    if (
+      inspiration.reminderId &&
+      !snapshot.reminders.some(
+        (r) =>
+          r.id === inspiration.reminderId && r.spaceId === inspiration.spaceId && r.ownerId === inspiration.ownerId
+      )
+    )
+      issues.push("灵感引用了不可见的提醒。");
     if (inspiration.linkedProposalId) {
       const proposal = snapshot.proposals.find((item) => item.id === inspiration.linkedProposalId);
       if (!proposal) {
         issues.push(`今日灵感 ${inspiration.id} 指向不存在的游戏化提案。`);
-      } else if (proposal.spaceId !== inspiration.spaceId || proposal.createdBy !== inspiration.ownerId) {
+      } else if (
+        proposal.spaceId !== inspiration.spaceId ||
+        (proposal.createdBy !== inspiration.ownerId && inspiration.plan?.proposalId !== proposal.id)
+      ) {
         issues.push(`今日灵感 ${inspiration.id} 指向的游戏化提案不是同一空间内由灵感 owner 创建。`);
       }
     }
+
     if (inspiration.savedAsMemoryId) {
       const memory = snapshot.memories.find((item) => item.id === inspiration.savedAsMemoryId);
       if (!memory) {
@@ -371,7 +395,7 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
         issues.push(`今日灵感 ${inspiration.id} 指向的记忆卡片不是同一空间内属于灵感 owner 的卡片。`);
       }
     }
-    if (inspiration.status === "accepted" && !inspiration.linkedProposalId) {
+    if (inspiration.status === "accepted" && !inspiration.linkedProposalId && !(inspiration.personal && inspiration.plan)) {
       issues.push(`今日灵感 ${inspiration.id} 已接下但缺少关联提案。`);
     }
     if (inspiration.status === "saved" && !inspiration.savedAsMemoryId) {
@@ -479,6 +503,7 @@ export function getSnapshotCounts(snapshot: V2StoreSnapshot): V2StoreSnapshotCou
     records: snapshot.records.length,
     suggestions: snapshot.suggestions.length,
     organizationJobs: snapshot.organizationJobs.length,
+    calendars: snapshot.calendars?.length??0,
     summaryPreferences: snapshot.summaryPreferences.length,
     proposals: snapshot.proposals.length,
     mediaAssets: snapshot.mediaAssets.length,

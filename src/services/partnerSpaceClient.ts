@@ -1,3 +1,4 @@
+import type { Schedule, TakePlan } from "../../shared/planner";
 import { recordVersions, type RecordDelta, type RecordPage } from "../../shared/recordBrowsing";
 import type { CatalogWork, MemoryJournal, MemoryReview, WorkKind } from "../../shared/memoryJournal";
 import { apiFetch } from "./emailAuth";
@@ -1323,5 +1324,21 @@ export async function syncRecords(spaceId: string, token: string, records: V2Sha
 export function searchRecords(spaceId: string, token: string, query: string, cursor: RecordPage["next"], signal: AbortSignal) {
   return requestJson<RecordPage>(`/api/v2/spaces/${spaceId}/records/page`, {
     method: "POST", headers: authHeaders(token), signal, body: JSON.stringify({ query, cursor })
+  });
+}
+
+export function saveSchedule(spaceId: string, token: string, schedule: Schedule) {
+  return requestJson<Schedule>(`/api/v2/spaces/${spaceId}/schedule`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(schedule)
+  });
+}
+
+export function takePlan(spaceId: string, token: string, id: string, input: TakePlan) {
+  return requestJson<V3TodayInspiration>(`/api/v2/spaces/${spaceId}/today-inspirations/${id}/plan`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(input)
   });
 }

@@ -101,6 +101,7 @@ const aiQuestionRequestCounts = new Map<string, { count: number; resetAt: number
 export type GenerationWork = {
   weekly?: Promise<WeeklyOrganizationPayload>;
   inspiration?: ReturnType<typeof generateOnlineInspirations>;
+  plans?: Map<string,Promise<string>>;
 };
 
 export interface MediaFiles {
@@ -1080,6 +1081,21 @@ export function createApp(
     resolveMember: resolveMemberId,
     handleError: handlePartnerSpaceError,
     allowGeneration: (key) => checkRateLimit(inspirationRequestCounts, key, 8).ok,
+    planModel: async request => {
+      const target = await modelFor(request, "inspiration");
+      if (!target) return undefined;
+      const work = options.work ?? {};
+      const results = work.plans ??= new Map<string, Promise<string>>();
+      return prompt => {
+        const cached = results.get(prompt);
+        if (cached) return cached;
+        const answer = completeModel(target, {
+          messages: [{ role: "user", content: prompt }], temperature: 0.3, maxTokens: 300, timeoutMs: 12000
+        });
+        results.set(prompt, answer);
+        return answer;
+      };
+    },
     generate: async (request, input) => {
       const target = await modelFor(request, "inspiration");
       const work = options.work ?? {};

@@ -1,3 +1,4 @@
+import { calendarSchema, planSchema } from "../../shared/planner.js";
 import { memoryJournalSchema, memoryReviewSchema } from "../../shared/memoryJournal.js";
 import { z } from "zod";
 import {
@@ -220,6 +221,9 @@ const explicitReminderSchema = z.object({
 });
 
 const todayInspirationSchema = z.object({
+  plan: planSchema.optional(),
+  personal: z.boolean().optional(),
+  reminderId: z.string().optional(),
   id: z.string().trim().min(1),
   spaceId: z.string().trim().min(1),
   ownerId: z.string().trim().min(1),
@@ -320,6 +324,7 @@ export const v2StoreSnapshotSchema = z.object({
   records: z.array(sharedRecordSchema),
   suggestions: z.array(organizationSuggestionSchema),
   organizationJobs: z.array(organizationJobSchema),
+  calendars: z.array(calendarSchema).default([]),
   summaryPreferences: z.array(summaryPreferenceSchema).default([]),
   proposals: z.array(gameProposalSchema),
   mediaAssets: z.array(mediaAssetSchema),

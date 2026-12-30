@@ -80,6 +80,7 @@ AI_MODEL=deepseek-v4-pro
 启用 DeepSeek 后，在「想法」页找周末灵感。浏览器位置授权使用百度地图浏览器 AK。可选的 `BAIDU_MAP_SERVER_KEY` 用于百度地图 Web 服务端地理编码和地铁优先路线估算。两种 AK 的配置入口见 [环境变量示例](../.env.example)。
 
 - [联网搜索、候选来源与回退](../server/todayInspirationProvider.ts)
+- [计划拆解、时区交集及 Open-Meteo 城市预报](../server/planner.ts) · [日程契约](../shared/planner.ts) · [前台自动检查](../src/services/useDailyInspirations.ts) · [日程与拆解用例](../server/planner.test.ts)
 - [双人位置缓存与生成入口](../server/todayInspirationHttp.ts)
 - [地铁优先路线估算](../server/inspirationMap.ts)
 

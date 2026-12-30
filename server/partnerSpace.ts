@@ -1,3 +1,7 @@
+import { adjustment } from "./planner.js";
+import type { Calendar, Schedule, TakePlan, Forecast } from "../shared/planner.js";
+import { proposalStageLimit, proposalStepLimits } from "../shared/partnerSpaceContracts.js";
+import { DateTime } from "luxon";
 import type { MemoryJournal, MemoryReview } from "../shared/memoryJournal.js";
 import {
   normalizeProposalStatus,
@@ -220,6 +224,7 @@ export class InMemoryPartnerSpaceStore {
   private mediaAssets = new Map<string, V2MediaAsset>();
   private sharedCardNotices = new Map<string, V2SharedCardNotice>();
   private reminders = new Map<string, V2ExplicitReminder>();
+  private calendars: Calendar[] = [];
   private todayInspirations = new Map<string, V3TodayInspiration>();
   private footprintModes = new Map<string, V3FootprintModeState>();
   private footprintLocations = new Map<string, V3FootprintLocationState>();
@@ -1224,7 +1229,120 @@ export class InMemoryPartnerSpaceStore {
     return cloneProposal(proposal);
   }
 
+  calendar(spaceId: string, memberId: string) {
+    return structuredClone(this.calendars.find((c) => c.spaceId === spaceId && c.memberId === memberId));
+  }
+
+  setCalendar(spaceId: string, memberId: string, schedule: Schedule, stamp?: string, weather?: Forecast[]) {
+    this.requireMember(spaceId, memberId);
+    this.calendars = this.calendars.filter((c) => c.spaceId !== spaceId || c.memberId !== memberId);
+    this.calendars.push({
+      spaceId,
+      memberId,
+      schedule: structuredClone(schedule),
+      stamp,
+      weather,
+      checked: Date.now()
+    });
+    this.afterMutation();
+  }
+
+  takePlan(spaceId: string, memberId: string, id: string, input: TakePlan) {
+    const candidate = this.requireOwnCandidateInspiration(spaceId, memberId, id);
+    const plan = candidate.plan;
+    this.requireMember(spaceId, memberId);
+    const stale = () => new PartnerSpaceError("INVALID_OPERATION", "计划或进度已变化，请刷新灵感。");
+    if (!plan || (!input.shared && !plan.memoryId)) throw stale();
+    const when = DateTime.fromISO(input.when, { zone: plan.zone ?? "UTC" });
+    if (!when.isValid || when.toMillis() < Date.now())
+      throw new PartnerSpaceError("INVALID_OPERATION", "请选择未来的有效时间。");
+    const memory = plan.memoryId ? this.requireMemory(plan.memoryId) : undefined;
+    if (memory) {
+      this.requireMemoryVisibleToMember(memory, spaceId, memberId);
+      if (
+        memory.journal?.done ||
+        memory.deleteRequestedBy ||
+        memory.sheetId !== "plans" ||
+        (memory.visibility === "private") !== plan.private
+      )
+        throw stale();
+    }
+    if (!memory && !plan.proposalId) throw stale();
+    let proposal = plan.proposalId
+      ? this.getProposalForMember(spaceId, memberId, plan.proposalId)
+      : memory
+        ? Array.from(this.proposals.values()).find(
+            (p) => p.spaceId === spaceId && p.sourceMemoryId === memory.id && p.status !== "abandoned"
+          )
+        : undefined;
+    if (proposal && proposal.status !== "active") throw stale();
+    if (!input.shared && this.listActiveReminders(spaceId, memberId).some((r) => r.sourceMemoryId === memory?.id))
+      throw stale();
+    if (memory && proposal) throw stale();
+    const stages = proposal?.stages ?? [];
+    const steps = stages.flatMap((s) => s.steps);
+    let step = steps.find((s) => (plan.stepId ? s.id === plan.stepId : s.title === input.title));
+    if (step?.done || (plan.stepId && !step)) throw stale();
+    if (input.shared) {
+      if (!proposal) {
+        if (!memory || !input.project) throw stale();
+        proposal = this.createProposal({
+          spaceId,
+          memberId,
+          kind: input.kind,
+          title: input.project,
+          sourceMemoryId: memory.id,
+          stages: [{ title: "准备清单", steps: [{ title: input.title }] }]
+        });
+        step = proposal.stages![0].steps[0];
+      } else if (!step) {
+        const stage = stages.find((s) => s.steps.length < proposalStepLimits.count);
+        const stepId = crypto.randomUUID();
+        if (stage) stage.steps.push({ id: stepId, title: input.title, done: false });
+        else if (stages.length < proposalStageLimit)
+          stages.push({
+            id: crypto.randomUUID(),
+            title: "下一步",
+            steps: [{ id: stepId, title: input.title, done: false }]
+          });
+        else throw new PartnerSpaceError("INVALID_OPERATION", "副本阶段已满。");
+        proposal = this.updateProposalStages({ spaceId, memberId, proposalId: proposal.id, stages });
+        step = proposal.stages!.flatMap((s) => s.steps).find((s) => s.id === stepId);
+      }
+    }
+    const sourceProposalId = input.shared ? proposal?.id : undefined;
+    const sourceStepId = input.shared ? step?.id : undefined;
+    const existing = sourceStepId
+      ? this.listActiveReminders(spaceId, memberId).find(
+          (r) => r.sourceProposalId === sourceProposalId && r.sourceStepId === sourceStepId
+        )
+      : undefined;
+    if (existing) throw stale();
+    const reminder = this.createReminder({
+      spaceId,
+      memberId,
+      title: step?.title ?? input.title,
+      remindAt: when.toISO()!,
+      note: plan.minutes + " 分钟 · " + plan.title,
+      sourceMemoryId: input.shared ? undefined : memory?.id,
+      sourceProposalId,
+      sourceStepId
+    });
+    plan.when = input.when;
+    candidate.reminderId = reminder.id;
+    candidate.status = "accepted";
+    candidate.title = reminder.title;
+    candidate.personal = !input.shared;
+    candidate.linkedProposalId = sourceProposalId;
+    if (sourceProposalId) plan.proposalId = sourceProposalId;
+    if (sourceStepId) plan.stepId = sourceStepId;
+    candidate.updatedAt = new Date().toISOString();
+    this.afterMutation();
+    return cloneTodayInspiration(candidate);
+  }
+
   generateTodayInspirations(options: {
+    planned?: import("../shared/partnerSpaceContracts.js").InspirationSeed[];
     spaceId: string;
     memberId: string;
     batchMode?: "normal" | "more";
@@ -1260,7 +1378,14 @@ export class InMemoryPartnerSpaceStore {
       limit
     });
     const now = new Date().toISOString();
-    const inspirations = seeds.map((seed) => {
+    const planned = options.planned ?? [];
+    const other = seeds.filter(seed => !planned.some(plan => plan.title === seed.title));
+    // 给不同来源留出空间，避免计划挤掉随机奇遇。
+    const surprise = other.find(seed => seed.kindHint === "dlc");
+    const batch = planned.length && surprise
+      ? [...planned, ...other.filter(seed => seed !== surprise).slice(0, limit - planned.length - 1), surprise]
+      : [...planned, ...other].slice(0, limit);
+    const inspirations = batch.map((seed) => {
       const inspiration: V3TodayInspiration = {
         id: crypto.randomUUID(),
         spaceId: options.spaceId,
@@ -1317,7 +1442,12 @@ export class InMemoryPartnerSpaceStore {
     };
   }): { inspiration: V3TodayInspiration; proposal: V2GameProposal; footprintArea?: V3FootprintArea } {
     this.requireMember(options.spaceId, options.memberId);
-    const inspiration = this.requireOwnCandidateInspiration(options.spaceId, options.memberId, options.inspirationId);
+    const inspiration = this.requireOwnCandidateInspiration(
+      options.spaceId,
+      options.memberId,
+      options.inspirationId
+    );
+    if (inspiration.plan) throw new PartnerSpaceError("INVALID_OPERATION", "请确认计划任务的时间与共享方式。");
     const proposal = this.createProposal({
       spaceId: options.spaceId,
       memberId: options.memberId,
@@ -1353,6 +1483,7 @@ export class InMemoryPartnerSpaceStore {
   dismissTodayInspiration(options: { spaceId: string; memberId: string; inspirationId: string }): V3TodayInspiration {
     this.requireMember(options.spaceId, options.memberId);
     const inspiration = this.requireOwnCandidateInspiration(options.spaceId, options.memberId, options.inspirationId);
+    if (inspiration.plan) inspiration.plan.skipped = true;
     inspiration.status = "dismissed";
     inspiration.updatedAt = new Date().toISOString();
     this.afterMutation();
@@ -1418,13 +1549,13 @@ export class InMemoryPartnerSpaceStore {
         .sort(sortByCreatedAt)
         .map(cloneRecord),
       sharedMemories: Array.from(this.memories.values())
-        .filter((memory) => memory.spaceId === spaceId && memory.visibility === "shared")
+        .filter((memory) => memory.spaceId === spaceId && memory.visibility === "shared" && memory.sheetId !== "plans")
         .sort(sortByCreatedAt)
         .map(cloneMemory),
       acceptedProposals: Array.from(this.proposals.values())
-        .filter((proposal) => proposal.spaceId === spaceId && proposal.status !== "abandoned")
+        .filter((proposal) => proposal.spaceId === spaceId && proposal.status !== "abandoned" && !proposal.sourceMemoryId && !proposal.stages?.length)
         .sort(sortByCreatedAt)
-        .map((proposal) => ({ ...proposal })),
+        .map(cloneProposal),
       sharedFootprintAreas: Array.from(this.footprintAreas.values())
         .filter((area) => area.spaceId === spaceId && area.visibility === "shared" && area.source !== "proposal")
         .sort(sortByUpdatedAt)
@@ -2298,6 +2429,18 @@ export class InMemoryPartnerSpaceStore {
     const organizationJobs = Array.from(this.organizationJobs.values())
       .filter((job) => job.spaceId === spaceId && job.ownerId === memberId)
       .sort(sortByCreatedAt);
+    const calendar = this.calendar(spaceId, memberId);
+    const reminders = this.listActiveReminders(spaceId, memberId);
+    if (calendar && reminders.length) {
+      const partner = this.calendars.find((c) => c.spaceId === spaceId && c.memberId !== memberId)?.schedule;
+      const active = new Map(reminders.map((r) => [r.id, r]));
+      for (const item of this.todayInspirations.values()) {
+        if (item.ownerId !== memberId || !item.plan || !item.reminderId || item.status !== "accepted") continue;
+        const reminder = active.get(item.reminderId);
+        if (reminder)
+          reminder.adjustment = adjustment(item.plan, calendar.schedule, partner, calendar.weather ?? []);
+      }
+    }
     return {
       drafts: Array.from(this.drafts.values())
         .filter((draft) => draft.spaceId === spaceId && draft.authorId === memberId)
@@ -2316,15 +2459,16 @@ export class InMemoryPartnerSpaceStore {
         .map(cloneSuggestion),
       organizationJobs: organizationJobs.map(cloneOrganizationJob),
       weeklyOrganizationSchedule: buildWeeklyOrganizationSchedule(organizationJobs[0]),
+      schedule: calendar?.schedule,
       summaryPreference: this.getSummaryPreference(spaceId, memberId),
       proposals: Array.from(this.proposals.values())
         .filter((proposal) => proposal.spaceId === spaceId && proposal.status !== "abandoned")
         .map(cloneProposal),
       mediaAssets: Array.from(this.mediaAssets.values())
-        .filter(asset => this.isMediaVisible(asset, spaceId, memberId))
+        .filter((asset) => this.isMediaVisible(asset, spaceId, memberId))
         .map((mediaAsset) => ({ ...mediaAsset })),
       sharedCardNotices: this.listVisibleSharedCardNotices(spaceId, memberId),
-      reminders: this.listActiveReminders(spaceId, memberId),
+      reminders,
       todayInspirations: Array.from(this.todayInspirations.values())
         .filter((inspiration) => inspiration.spaceId === spaceId && inspiration.ownerId === memberId)
         .sort(sortByUpdatedAt)
@@ -2395,6 +2539,7 @@ export class InMemoryPartnerSpaceStore {
     this.records.clear();
     this.suggestions.clear();
     this.organizationJobs.clear();
+    this.calendars = [];
     this.summaryPreferences.clear();
     this.proposals.clear();
     this.mediaAssets.clear();
@@ -2419,6 +2564,7 @@ export class InMemoryPartnerSpaceStore {
       records: Array.from(this.records.values()).map(cloneRecord),
       suggestions: Array.from(this.suggestions.values()).map(cloneSuggestion),
       organizationJobs: Array.from(this.organizationJobs.values()).map(cloneOrganizationJob),
+      calendars: structuredClone(this.calendars),
       summaryPreferences: Array.from(this.summaryPreferences.values()).map(cloneSummaryPreference),
       proposals: Array.from(this.proposals.values()).map(cloneProposal),
       mediaAssets: Array.from(this.mediaAssets.values()).map((mediaAsset) => ({ ...mediaAsset })),
@@ -2440,10 +2586,16 @@ export class InMemoryPartnerSpaceStore {
     this.drafts = new Map(snapshot.drafts.map((draft) => [draft.id, cloneDraft(draft)]));
     this.memories = new Map(snapshot.memories.map((memory) => [memory.id, cloneMemory(memory)]));
     this.records = new Map(snapshot.records.map((record) => [record.id, cloneRecord(record)]));
-    this.suggestions = new Map(snapshot.suggestions.map((suggestion) => [suggestion.id, cloneSuggestion(suggestion)]));
+    this.suggestions = new Map(
+      snapshot.suggestions.map((suggestion) => [suggestion.id, cloneSuggestion(suggestion)])
+    );
     this.organizationJobs = new Map(snapshot.organizationJobs.map((job) => [job.id, cloneOrganizationJob(job)]));
+    this.calendars = structuredClone(snapshot.calendars ?? []);
     this.summaryPreferences = new Map(
-      (snapshot.summaryPreferences ?? []).map((preference) => [summaryPreferenceKey(preference.spaceId, preference.memberId), cloneSummaryPreference(preference)])
+      (snapshot.summaryPreferences ?? []).map((preference) => [
+        summaryPreferenceKey(preference.spaceId, preference.memberId),
+        cloneSummaryPreference(preference)
+      ])
     );
     this.proposals = new Map(
       snapshot.proposals.map((proposal) => [
@@ -2590,25 +2742,33 @@ export class InMemoryPartnerSpaceStore {
   }
 
   private unlinkSharedMemory(memory: V2MemoryCard, deleting: boolean) {
-    this.records.forEach(record => {
-      if (record.spaceId === memory.spaceId) record.memoryCardIds = record.memoryCardIds.filter(id => id !== memory.id);
+    this.records.forEach((record) => {
+      if (record.spaceId === memory.spaceId)
+        record.memoryCardIds = record.memoryCardIds.filter((id) => id !== memory.id);
     });
     this.sharedCardNotices.forEach((notice, id) => {
       if (notice.memoryCardId === memory.id) this.sharedCardNotices.delete(id);
     });
-    this.footprintAreas.forEach(area => {
-      if (area.relatedMemoryCardId === memory.id &&
-          (deleting || area.visibility === "shared" || area.creatorId !== memory.ownerId)) {
+    this.footprintAreas.forEach((area) => {
+      if (
+        area.relatedMemoryCardId === memory.id &&
+        (deleting || area.visibility === "shared" || area.creatorId !== memory.ownerId)
+      ) {
         delete area.relatedMemoryCardId;
       }
     });
-    this.reminders.forEach(reminder => {
+    this.reminders.forEach((reminder) => {
       if (reminder.sourceMemoryId === memory.id && (deleting || reminder.ownerId !== memory.ownerId)) {
         delete reminder.sourceMemoryId;
       }
     });
+    for (const [id, candidate] of this.todayInspirations) {
+      if (candidate.plan?.memoryId !== memory.id) continue;
+      if (candidate.status === "candidate") this.todayInspirations.delete(id);
+      else delete candidate.plan.memoryId;
+    }
     if (deleting) {
-      this.proposals.forEach(proposal => {
+      this.proposals.forEach((proposal) => {
         if (proposal.sourceMemoryId === memory.id) delete proposal.sourceMemoryId;
       });
     }
@@ -3137,6 +3297,7 @@ function cloneSuggestion(suggestion: V2OrganizationSuggestion): V2OrganizationSu
 function cloneTodayInspiration(inspiration: V3TodayInspiration): V3TodayInspiration {
   return {
     ...inspiration,
+    plan: inspiration.plan && {...inspiration.plan},
     tags: [...inspiration.tags],
     sources: inspiration.sources?.map((source) => ({ ...source })),
     place: inspiration.place ? { ...inspiration.place } : undefined

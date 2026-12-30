@@ -2595,3 +2595,44 @@ test("记忆计划可发布为主线副本，支持 AI 拆解预览、安静提�
     await partner.context().close();
   }
 });
+
+test("时间安排可保存，私密计划自动生成个人候选，接下不外发", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "一起安排");
+  try {
+    await openAppTab(page, "设置");
+    await page.getByRole("button", { name: /我的时间安排/ }).click();
+    const settings = page.getByRole("dialog", { name: "我的时间安排" });
+    await settings.getByRole("button", { name: "添加每周时段" }).click();
+    await settings.getByLabel("备注").fill("只给自己看");
+    await expect.poll(() => settings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+
+    await settings.getByRole("button", { name: "保存安排" }).click();
+    await expect(settings).toHaveCount(0);
+    await openAppTab(page, "记忆");
+    await memoryScope(page, "私密").click();
+    await page.getByRole("button", { name: "新建记忆" }).click();
+    const form = page.getByRole("dialog", { name: "新建记忆" });
+    await form.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划", exact: true }).click();
+    await form.getByLabel("标题", { exact: true }).fill("秘密生日惊喜");
+    await form.getByLabel("备注", { exact: true }).fill("准备生日礼物");
+    await form.getByLabel("准备清单").fill("预订蓝莓蛋糕");
+    await form.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await openAppTab(page, "想法");
+    const panel = page.getByLabel("今日灵感候选列表");
+    await panel.getByRole("button", { name: /今日灵感/ }).click();
+    const card = panel.locator("article").filter({ hasText: "预订蓝莓蛋糕" });
+    await card.getByRole("button", { name: "接下" }).click();
+    const dialog = page.getByRole("dialog", { name: "安排计划任务" });
+    await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+    await dialog.getByRole("button", { name: "加入个人待办" }).click();
+    await expect(dialog).toHaveCount(0);
+    await openAppTab(page, "记录");
+    await expect(page.locator(".home-v2-reminder-item")).toContainText("预订蓝莓蛋糕");
+    await partner.reload();
+    await openAppTab(partner, "想法");
+    await expect(partner.getByLabel("游戏化提案")).not.toContainText("蓝莓蛋糕");
+  } finally {
+    await partner.context().close();
+  }
+});

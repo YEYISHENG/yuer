@@ -77,6 +77,7 @@ export const inspirationLocationSchema = z.object({
 });
 
 export const runTodayInspirationJobSchema = z.object({
+  automatic: z.boolean().optional(),
   batchMode: z.enum(["normal", "more"]).default("normal"),
   providerMode: z.enum(["localRule", "online"]).default("localRule"),
   location: inspirationLocationSchema.optional(),

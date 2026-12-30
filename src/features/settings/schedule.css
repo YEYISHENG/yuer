@@ -1,0 +1,50 @@
+.plan-editor,
+.plan-editor fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.plan-editor fieldset {
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  padding: var(--space-3);
+}
+.plan-editor :is(p, small, legend) {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.plan-editor :is(div, label) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.plan-editor :is(div, label) > :not(input[type="checkbox"]) {
+  min-width: 0;
+  flex: 1;
+}
+.plan-editor input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.plan-editor select {
+  padding: var(--space-2);
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+}
+.plan-editor div > button.ghost-button {
+  flex: 0 0 auto;
+}
+.plan-editor .plan-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan-editor input:focus-visible {
+  outline-offset: -2px;
+}
+.plan-editor [role="alert"] {
+  color: var(--accent);
+}

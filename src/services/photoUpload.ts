@@ -1,3 +1,5 @@
+import { previewMaxBytes } from "../../shared/mediaPreview";
+
 const SERVER_IMAGE_MIME = /^image\/(jpeg|png|webp|gif)$/;
 const MAX_EDGE = 1920;
 
@@ -115,4 +117,25 @@ export async function preparePhotoFiles(
   }
 
   return { files, error: firstError };
+}
+
+// 只为明显大于预览图的照片生成派生文件，详情和备份仍使用原件。
+export async function photoPreview(file: File) {
+  if (file.size <= previewMaxBytes || !SERVER_IMAGE_MIME.test(file.type)) return;
+  try {
+    const image = await loadImage(file);
+    const scale = Math.min(1, 384 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await canvasToBlob(canvas, "image/webp", 0.68);
+    if (blob?.type === "image/webp" && blob.size && blob.size <= previewMaxBytes) {
+      return new File([blob], "预览.webp", { type: blob.type });
+    }
+  } catch {
+    // 浏览器无法解码时继续使用已通过上传检查的文件。
+  }
 }

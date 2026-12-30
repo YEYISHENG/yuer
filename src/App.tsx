@@ -6,6 +6,8 @@ import { recordPageSize } from "../shared/recordBrowsing";
 import { useCommentUnread } from "./services/useCommentUnread";
 import { useDailyInspirations } from "./services/useDailyInspirations";
 import { saveSchedule,takePlan } from "./services/partnerSpaceClient";
+import { useSpaceSignals } from "./services/useSpaceSignals";
+import { usePresence } from "./services/usePresence";
 import { useSpaceSync } from "./services/useSpaceSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
@@ -59,14 +61,12 @@ import {
   generateV3FootprintAreaInspiration,
   generateV3TodayInspirations,
   getPartnerSpace,
-  getPresence,
   getSpaceContent,
   getV2Session,
   getV2WeeklySummary,
   lightV3PlannedFootprintArea,
   postRecordComment,
   publishV2Draft,
-  readFileAsBase64,
   recordV3FootprintVisit,
   removeV3FootprintFavorite,
   saveV3FootprintAreaAsMemory,
@@ -99,6 +99,7 @@ import {
   updateV3FootprintVisit,
   updateV3SharedFootprintAreaDeleteRequest,
   uploadV2MediaAsset,
+  uploadSpacePhoto,
 } from "./services/partnerSpaceClient";
 import {
   breakdownProposalWithAi,
@@ -176,7 +177,7 @@ import { buildStagesFromPlanChecklist, pickNextQuestGuide, toStageDrafts, toggle
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
-import { MediaSessionContext } from "./services/mediaAssetUrl";
+import { MediaSessionContext, useMediaSession } from "./services/mediaAssetUrl";
 import { HomeV2ReminderPanel, QuestGuideBanner, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
@@ -497,41 +498,20 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   useEffect(() => { setUnreadOnly(false); }, [activeSpaceId, viewMode]);
   const syncReady = v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
   const readingFeed = viewMode === "records" || viewMode === "drafts";
+  const signals = useSpaceSignals(activeSpaceId, emailUserId);
   useSpaceSync(
     !syncReady ? null : spaceReadFailed ? "recover" : v2Content ? readingFeed ? viewMode : "background" : null,
-    activeSpaceId, v2ActiveSessionToken, setV2Content, v2Content?.records, setSpaceReadFailed
+    activeSpaceId, v2ActiveSessionToken, setV2Content, v2Content?.records, setSpaceReadFailed, signals
   );
-  useEffect(() => {
-    if (viewMode !== "footprints" || !activeSpaceId || !v2ActiveSessionToken || v2Status !== "idle") return;
-    const token = v2ActiveSessionToken;
-    const spaceId = activeSpaceId;
-    let disposed = false;
-    let fetching = false;
-
-    async function refreshFootprintLocations() {
-      if (fetching) return;
-      fetching = true;
-      try {
-        const { space, footprintLocations } = await getPresence(spaceId, token);
-        if (!disposed && token === v2SessionTokenRef.current) {
-          setV2Space(space);
-          setV2CurrentMember(current => space.members.find(member => member.id === current?.id) ?? current);
-          setV2Content((content) => content ? { ...content, footprintLocations } : content);
-        }
-      } catch {
-        // 短暂读不到位置时，保留地图和地点操作。
-      } finally {
-        fetching = false;
-      }
+  usePresence(
+    viewMode === "footprints" && v2Status === "idle" ? activeSpaceId : undefined,
+    v2ActiveSessionToken, signals.connected, signals.presence + signals.content,
+    ({ space, footprintLocations }) => {
+      setV2Space(space);
+      setV2CurrentMember(current => space.members.find(member => member.id === current?.id) ?? current);
+      setV2Content(current => current ? { ...current, footprintLocations } : current);
     }
-
-    void refreshFootprintLocations();
-    const timer = window.setInterval(() => void refreshFootprintLocations(), 5000);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-    };
-  }, [viewMode, activeSpaceId, v2ActiveSessionToken, v2Status]);
+  );
   const v2PrivateDrafts = useMemo(() => v2Content?.drafts ?? [], [v2Content]);
   const v2VisiblePrivateMemories = useMemo(
     () => (v2Content?.memories ?? []).filter((memory) => memory.visibility === "private"),
@@ -548,7 +528,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [v2Content]
   );
   const v2Reminders = useMemo(() => v2Content?.reminders ?? [], [v2Content]);
-  const v2VisibleMediaAssets = useMemo(() => v2Content?.mediaAssets ?? [], [v2Content]);
+  const v2VisibleMediaAssets = useMemo(() => v2Content?.mediaAssets ?? [], [v2Content?.mediaAssets]);
+  const mediaSession = useMediaSession(activeSpaceId, v2ActiveSessionToken, v2VisibleMediaAssets);
 
   const currentDraftActor = activeDraft?.author ?? composerActor;
   const currentDraftActorLabel = v2ActiveMember?.displayName ?? actorLabels[currentDraftActor];
@@ -1558,10 +1539,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     let saved: V2SharedRecord | undefined;
     try {
       for (const photo of photos) {
-        const asset = await uploadV2MediaAsset(spaceId, {
-          kind: "image", filename: photo.name, mimeType: photo.type,
-          dataBase64: await readFileAsBase64(photo), title: photo.name
-        }, token);
+        const asset = await uploadSpacePhoto(spaceId, photo, token);
         photoIds.push(asset.id);
       }
       saved = await save(photoIds);
@@ -1836,17 +1814,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     let coverWasUpdated = false;
     try {
       if (file) {
-        const mediaAsset = await uploadV2MediaAsset(
-          v2Space.id,
-          {
-            kind: "image",
-            filename: file.name,
-            mimeType: file.type,
-            dataBase64: await readFileAsBase64(file),
-            title: `${area.name}实拍照片`
-          },
-          v2ActiveSessionToken
-        );
+        const mediaAsset = await uploadSpacePhoto(v2Space.id, file, v2ActiveSessionToken, `${area.name}实拍照片`);
         uploadedAssetId = mediaAsset.id;
       }
       await updateV3FootprintAreaCover(
@@ -3083,7 +3051,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   return (
     <MapServiceProvider user={emailUserId}>
-    <MediaSessionContext.Provider value={v2ActiveSessionToken}>
+    <MediaSessionContext.Provider value={mediaSession}>
     <main className="app-shell">
       <section className="phone-frame">
         <div className="phone-content" ref={phoneContentRef}>

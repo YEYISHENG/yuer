@@ -140,14 +140,20 @@ export function registerTodayInspirationRoutes(
         generation.city
       ]);
       const key = createHash("sha256").update(input).digest("hex");
-      if (automatic && own?.stamp?.startsWith(key + ":") && now - (own.checked ?? 0) < 3600000)
+      const fresh = own?.stamp?.startsWith(key + ":") && now - (own.checked ?? 0) < 3600000;
+      if (automatic && fresh)
         return response.status(204).end();
       if (providerMode === "online" && !allowGeneration(`member:${spaceId}/${memberId}`)) {
         response.status(429).json({ message: "刚刚已经搜索过几次，稍后再看看。" });
         return;
       }
-      const weather =
-        providerMode === "online" ? await itineraryWeather(mine, today!, generation.city ?? "", ownPoint) : [];
+      // 手动换一批仍生成新灵感，但不延长已有预报的有效期。
+      const cached = fresh && own?.weather?.length ? own.weather : undefined;
+      const weather = providerMode === "online"
+        ? cached ?? await itineraryWeather(mine, today!, generation.city ?? "", ownPoint)
+        : [];
+      if (JSON.stringify(store.calendar(spaceId, memberId)) !== JSON.stringify(own))
+        return response.status(409).json({ message: "日程已变动，请刷新。" });
       const stamp = key + ":" + createHash("sha256").update(JSON.stringify(weather)).digest("hex");
       if (automatic && (stamp === own?.stamp || (!weather.length && own?.stamp?.startsWith(key + ":")))) {
         store.setCalendar(spaceId, memberId, mine, own!.stamp, own?.weather);
@@ -204,7 +210,7 @@ export function registerTodayInspirationRoutes(
       )
         return response.status(409).json({ message: "安排已变化，请重新生成。" });
       const result = store.generateTodayInspirations({ spaceId, memberId, ...generation, planned, onlineResult });
-      if (providerMode === "online") store.setCalendar(spaceId, memberId, mine, stamp, weather);
+      if (providerMode === "online" && !cached) store.setCalendar(spaceId, memberId, mine, stamp, weather);
       response.status(201).json(result);
     } catch (error) {
       handleError(error, response);

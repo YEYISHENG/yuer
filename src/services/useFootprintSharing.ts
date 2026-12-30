@@ -1,3 +1,4 @@
+import { shouldPublish } from "./syncPolicy";
 import { useEffect, useRef, useState } from "react";
 import { confirmAction } from "../components/confirmDialog";
 import {
@@ -20,6 +21,8 @@ type ShareRun = {
   watcher?: FootprintLocationSession;
   heartbeat?: number;
   latest?: FootprintLocationSnapshot;
+  sent?: FootprintLocationSnapshot;
+  sentAt?: number;
   activation?: Promise<unknown>;
   upload?: Promise<unknown>;
   publishing?: boolean;
@@ -51,7 +54,10 @@ export function useFootprintSharing(
 
   useEffect(() => {
     setState({ status: "off" });
+    const resume = () => { if (current.current) void publish(current.current); };
+    document.addEventListener("visibilitychange", resume);
     return () => {
+      document.removeEventListener("visibilitychange", resume);
       const run = current.current;
       current.current = null;
       if (run) void releaseSharing(run).catch(() => undefined);
@@ -77,13 +83,17 @@ export function useFootprintSharing(
 
   async function publish(run: ShareRun) {
     if (run.stopped || run.publishing || !run.latest) return;
+    if (document.hidden || !navigator.onLine || !shouldPublish(run.sent, run.latest, performance.now() - (run.sentAt ?? 0))) return;
     run.publishing = true;
     try {
       run.activation ??= updateV3FootprintMode(run.spaceId, { mode: "realtime", confirmRealtime: true }, run.token);
       await run.activation;
       if (run.stopped) return;
-      run.upload = updateV3FootprintLocation(run.spaceId, run.latest, run.token);
+      const location = run.latest;
+      run.upload = updateV3FootprintLocation(run.spaceId, location, run.token);
       await run.upload;
+      run.sent = location;
+      run.sentAt = performance.now();
       if (!run.stopped) setState({ status: "sharing" });
     } catch {
       if (!run.stopped) void stop("位置同步失败，请稍后再试。");
@@ -122,7 +132,7 @@ export function useFootprintSharing(
     if (run.stopped) watcher.stop();
     else {
       run.watcher = watcher;
-      run.heartbeat = window.setInterval(() => void publish(run), 15000);
+      run.heartbeat = window.setInterval(() => void publish(run), 5000);
     }
   }
 

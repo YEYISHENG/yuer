@@ -1,3 +1,4 @@
+import { previewFilename, previewMaxBytes } from "../shared/mediaPreview.js";
 import { recordPage, recordVersions, syncBlockSize } from "../shared/recordBrowsing.js";
 import { workKinds } from "../shared/memoryJournal.js";
 import { fetchWorkPoster, searchWorks } from "./space/workCatalog.js";
@@ -147,6 +148,7 @@ export function createApp(
     if (mediaAsset.storage !== "local" || !filename) return;
     if (basename(filename) !== filename || filename === "." || filename === "..") throw new Error("媒体文件名无效。");
     await files.remove(filename);
+    if (mediaAsset.hasPreview) await files.remove(previewFilename(filename));
   }
 
   app.use(cors());
@@ -557,7 +559,16 @@ export function createApp(
 
       const mediaAssetId = crypto.randomUUID();
       const storedFilename = `${mediaAssetId}${safeFileExtension(parsed.data.filename, parsed.data.mimeType)}`;
+      const preview = parsed.data.previewBase64 ? decodeBase64File(parsed.data.previewBase64) : null;
+      if (preview && (parsed.data.kind !== "image" || preview.length > previewMaxBytes ||
+        preview.toString("ascii", 0, 4) !== "RIFF" || preview.toString("ascii", 8, 12) !== "WEBP")) {
+        return response.status(400).json({ message: "预览图片格式或大小无效。" });
+      }
       await files.write(storedFilename, fileBuffer, parsed.data.mimeType);
+      if (preview) {
+        try { await files.write(previewFilename(storedFilename), preview, "image/webp"); }
+        catch (error) { await files.remove(storedFilename); throw error; }
+      }
 
       const mediaAsset = partnerSpaceStore.createMediaAsset({
         id: mediaAssetId,
@@ -568,6 +579,7 @@ export function createApp(
         title: parsed.data.title || parsed.data.filename,
         storage: "local",
         filename: storedFilename,
+        hasPreview: Boolean(preview),
         mimeType: parsed.data.mimeType,
         size: fileBuffer.byteLength
       });
@@ -594,8 +606,9 @@ export function createApp(
         return;
       }
 
-      const file = await files.read(mediaAsset.filename);
-      response.setHeader("Content-Type", mediaAsset.mimeType ?? "application/octet-stream");
+      const preview = request.query.preview === "1" && mediaAsset.hasPreview;
+      const file = await files.read(preview ? previewFilename(mediaAsset.filename) : mediaAsset.filename);
+      response.setHeader("Content-Type", preview ? "image/webp" : mediaAsset.mimeType ?? "application/octet-stream");
       response.setHeader("Cache-Control", "private, no-store");
       response.send(file);
     } catch (error) {

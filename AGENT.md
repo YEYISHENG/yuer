@@ -1,6 +1,6 @@
 # 与尔开发约定
 
-- 共享协作规则见 [AGENTS.md](AGENTS.md)。
+- 共享协作规则见 [AGENTS.md](AGENTS.md)。主工作目录跟踪 `main`，并行任务优先[复用已有工作目录](docs/dev-setup.md#复用工作目录)。
 - 需求与设计见 [产品文档](docs/prd-v3.md) 和 [架构决策](docs/adr/)；运行和发布见 [开发环境](docs/dev-setup.md)。
 - 使用同一套共享空间契约和权限检查，前端功能域复用公共服务。迁移脚本与云函数通过云端发布流程更新。
 - 界面规范及主题、组件入口见 [DESIGN.md](DESIGN.md)。逐页迁移时将已统一的样式表纳入[字号与间距检查](tests/typography.spec.ts)。
@@ -9,3 +9,4 @@
 - 获授权的发布按 [协作规则](AGENTS.md) 完成审查和检查后直接上线，线上验收作为交付入口。
 - 记录归档和前台增量同步共享[浏览契约](shared/recordBrowsing.ts)。首次空间加载与云端事务仍使用空间快照，性能验收应区分首次加载、轮询响应和页面渲染。
 - 计划灵感的可见范围以[产品约定](docs/prd-v3.md)为准。检查私密输入时同时覆盖模型请求、联网检索、对方视图和快照恢复，入口见[今日灵感](docs/dev-setup.md#今日灵感)。
+- 足迹地图交互见 [ADR-0041](docs/adr/0041-footprint-place-search.md)，聚合与同址选点见[移动端用例](tests/footprint-density.spec.ts)。

@@ -3,7 +3,19 @@
 - 2026-12-22 03:25 EST：v1.0.0-beta.13 发布完成，四套主题已完成主页面配色回归。作为双人协作的共同基线。
 - 当前协作：YEYISHENG 负责生产发布，lzy75 已加入仓库。分支和审核要求见 [协作指南](AGENTS.md)。
 - 第一批结构调整：梳理 App.tsx 和 partnerSpace.ts，优先拆出独立的功能视图与服务端领域契约/校验。业务功能分工在 PR 中与双方确认，避免同一大文件重复重构。
+- 2026-12-27 08:12:10 EST 足迹聚合已合并，见 [PR #3](https://github.com/YEYISHENG/yuer/pull/3) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52113091873)。
+- 2026-12-27 09:33:48 EST 长列表分批浏览已合并，见 [PR #4](https://github.com/YEYISHENG/yuer/pull/4) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52123277587)。
+- 2026-12-27 10:04:37 EST 区域筛选和地址归组已合并，见 [PR #5](https://github.com/YEYISHENG/yuer/pull/5) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52127099212)。
+- 2026-12-27 20:27:06 EST 足迹回顾已合并，见 [PR #6](https://github.com/YEYISHENG/yuer/pull/6) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52202134372)。
 - 2026-12-27 20:53:59 EST 完成 Porcelain Deck 全站界面重构的本机验收。入口见 [视觉规范](DESIGN.md)。构建、5 项相关单测、18 项移动浏览器回归及邮箱专项通过，完成四主题五页面截图；等待体验，未提交。
+- 2026-12-27 21:07:43 EST 全站瓷白界面已合并，见 [PR #7](https://github.com/YEYISHENG/yuer/pull/7) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52206936785)。
+- 2026-12-27 21:49:00 EST 趋势图、足迹与记录页交互已合并，见 [PR #8](https://github.com/YEYISHENG/yuer/pull/8) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52212091042)。
+- 2026-12-27 22:05:30 EST 记录附件预览已合并，见 [PR #9](https://github.com/YEYISHENG/yuer/pull/9) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52214064151)。
+- 2026-12-28 00:35:00 EST 四套主题与五个主页面已合并，见 [PR #10](https://github.com/YEYISHENG/yuer/pull/10) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52218348565)。
+- 2026-12-28 01:53:00 EST 清理开发标记已合并，见 [PR #11](https://github.com/YEYISHENG/yuer/pull/11) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52242852128)。
+- 2026-12-28 02:30:40 EST 底栏与分段切换动效已合并，见 [PR #12](https://github.com/YEYISHENG/yuer/pull/12) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52248187468)。
+- 2026-12-28 08:50:28 EST 底栏拖动与留言计数已合并，见 [PR #14](https://github.com/YEYISHENG/yuer/pull/14) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52308452132)。
+- 2026-12-28 09:05:52 EST 安卓触感反馈已合并，见 [PR #15](https://github.com/YEYISHENG/yuer/pull/15) 和[发布记录](https://github.com/YEYISHENG/yuer/actions/runs/52311012800)。
 - 2026-12-28 15:30:00 CST：基于最新主干（`8108179`）同步 `feat/memory-journal`，按 V11 定稿与 [Porcelain Deck 视觉规范](DESIGN.md) 适配[记忆手账与书影音票夹](src/features/memories/MemoryJournal.tsx)、[样式主题色阶与衬线标题](src/features/memories/memoryJournal.css)及[书影音目录接口](server/space/workCatalog.ts)，完成构建、服务端单测与四主题浏览器可读性回归。
 - V11 体验反馈：新建书影音时可直接填写进度，选择已有足迹后可从详情打开地图。作品详情最多展示一个播放或阅读入口，标题链接到豆瓣。前端与 Edge 构建、56 项相关单测和书影音移动端回归通过，已更新本地预览。
 - V11 体验验收后，书影音进度移至表单末尾选填区，使用单个数值输入；地点保留足迹选择，旧记忆的地点文本随编辑保留。
@@ -57,6 +69,12 @@
 - 2026-12-29 11:50:18 EST 在 feat/quest-stages-and-photo-pager 完成[到访照片与计划副本验收](docs/ui-audit.md#到访照片与计划副本验收)。双人刷新验证底栏只统计未读留言。前端和 Edge 构建、服务端 153 项通过。浏览器首轮 80 项通过，布局检查改为等待切页稳定后复测通过，邮箱模式单跑通过。AI 使用模拟响应。已获授权，双版本 CI 通过后合并并发布云函数和 Pages。
 - 2026-12-29 19:16:39 EST [PR #36](https://github.com/YEYISHENG/yuer/pull/36) 首轮 CI 发现普通提醒标题限制回归。重新启动服务后，普通提醒和副本提醒两条浏览器用例、服务端 153 项及两项构建通过。
 
+- 2026-12-29 19:25:19 EST [PR #36](https://github.com/YEYISHENG/yuer/pull/36) 双版本检查通过，已合并至 455acaf。本地浏览器 81 项与邮箱模式 1 项通过。云函数 yuer 第 16 版已启用，未登录请求返回 401。[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52645357988)成功，线上入口已加载本次构建资源。未访问真实空间。
+
 - 2026-12-29 19:53:08 EST 按用户确认的 C/B/B/C 在 feat/inspiration-planner 实现[今日灵感与时间安排](docs/dev-setup.md#今日灵感)。本机前端和 Edge 构建、88 项相关测试和 7 项浏览器用例通过，最终再验两条接下路径通过。天气使用真实公开接口，模型使用模拟输出。自动检查随前台运行。尚未提交、发布。
 
 - 2026-12-29 19:54:36 EST 已获提交和上线授权，基线 455acaf。依赖重装、前端与 Edge 构建及服务端 160 项通过，进入发布回归。
+
+- 2026-12-29 20:02:57 EST [PR #37](https://github.com/YEYISHENG/yuer/pull/37) 双版本 CI 通过，合并至 a29b498。移动浏览器 82 项和邮箱模式 1 项通过。云函数第 17 版已启用，未登录访问日程接口返回 401。[Pages 发布](https://github.com/YEYISHENG/yuer/actions/runs/52650936751)成功，已核对线上入口资源。未访问真实用户空间。
+
+- 2026-12-29 20:14:14 EST 按用户确认保留全部工作目录和历史分支，主工作目录已同步主线。复用方式见[开发环境](docs/dev-setup.md#复用工作目录)。本次仅整理文档，不部署。

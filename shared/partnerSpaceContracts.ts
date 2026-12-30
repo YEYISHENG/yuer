@@ -1,3 +1,4 @@
+import type { Calendar, Plan, Schedule } from "./planner.js";
 import type { MemoryJournal, MemoryReview } from "./memoryJournal.js";
 
 export const v2MemoryVisibilityValues = ["private", "shared"] as const;
@@ -315,6 +316,7 @@ export type V2SharedCardNotice = {
 };
 
 export type V2ExplicitReminder = {
+  adjustment?: string;
   id: string;
   spaceId: string;
   ownerId: string;
@@ -339,6 +341,8 @@ export type InspirationLocation = {
 };
 
 export type InspirationSharedContext = {
+  availability?: Array<{start:string;minutes:number;holiday?:string}>;
+  weather?: import("./planner.js").Forecast[];
   sharedRecords: Array<{ content: string }>;
   sharedMemories: Array<{ title: string; content: string; tags: string[] }>;
   acceptedProposals: Array<{ title: string; note?: string }>;
@@ -352,6 +356,7 @@ export type InspirationEvidence = {
 };
 
 export type InspirationSeed = InspirationEvidence & {
+  plan?: Plan;
   title: string;
   content: string;
   reason: string;
@@ -361,6 +366,7 @@ export type InspirationSeed = InspirationEvidence & {
 };
 
 export type InspirationGenerationOptions = {
+  automatic?: boolean;
   batchMode?: "normal" | "more";
   city?: string;
   preference?: string;
@@ -375,6 +381,8 @@ export type V3TodayInspiration = InspirationSeed & {
   ownerId: string;
   status: V3TodayInspirationStatus;
   linkedProposalId?: string;
+  personal?: boolean;
+  reminderId?:string;
   savedAsMemoryId?: string;
   generatedAt: string;
   updatedAt: string;
@@ -471,6 +479,7 @@ export type V3FootprintArea = {
 };
 
 export type V2SpaceContent = {
+  schedule?: Schedule;
   drafts: V2Draft[];
   records: V2SharedRecord[];
   memories: V2MemoryCard[];
@@ -490,6 +499,7 @@ export type V2SpaceContent = {
 };
 
 export type V2StoreSnapshot = {
+  calendars?: Calendar[];
   accounts: V2Account[];
   sessions: V2Session[];
   spaces: V2PartnerSpace[];

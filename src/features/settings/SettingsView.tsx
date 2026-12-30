@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { ChevronRight, DatabaseBackup, Map, Palette, Layers, CircleHelp, MonitorSmartphone, Sparkles, type LucideIcon } from "lucide-react";
+import type { Schedule } from "../../../shared/planner";
+import { ScheduleEditor } from "./ScheduleEditor";
+import { CalendarDays, ChevronRight, DatabaseBackup, Map, Palette, Layers, CircleHelp, MonitorSmartphone, Sparkles, type LucideIcon } from "lucide-react";
 import { AppModal } from "../../components/AppModal";
 import { MapSettings, MapStyleModal, useMapService } from "../../components/MapService";
 import { PartnerSpaceSettings, type PartnerSpaceSettingsProps } from "../../components/PartnerSpaceSettings";
@@ -11,7 +13,7 @@ import { SettingsHelp } from "./SettingsHelp";
 const AiServices = lazy(() => import("../../components/AiServices"));
 const BackupSettings = lazy(() => import("./BackupSettings"));
 
-type SettingsDialog = "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
+type SettingsDialog = "schedule" | "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
 
 function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
   icon: LucideIcon;
@@ -34,8 +36,10 @@ function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
 }
 
 export function SettingsView({
-  spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
+  schedule, saveSchedule, spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
 }: {
+  schedule?: Schedule;
+  saveSchedule?: (s: Schedule) => Promise<void>;
   spaceSettings: PartnerSpaceSettingsProps;
   user?: string;
   recoveryCode?: string;
@@ -80,6 +84,8 @@ export function SettingsView({
       <section className="settings-home-section" aria-label="服务与帮助">
         <h2 className="section-title">服务与帮助</h2>
         <div className="settings-home-group">
+          {saveSchedule&&<SettingsRow icon={CalendarDays} title="我的时间安排" value={schedule?.rules.length? schedule.rules.length+" 个时段":"日程与灵感"} onOpen={()=>open("schedule")}/>}
+          {saveSchedule&&dialog==="schedule"&&<ScheduleEditor initial={schedule} save={saveSchedule} close={close}/>}
           {user && <SettingsRow icon={Sparkles} title="AI 服务" onOpen={() => open("ai")} />}
           <SettingsRow icon={Map} title="地图服务" value={provider === "baidu" ? "百度地图" : "默认底图"} onOpen={() => open("map")} />
           <SettingsRow icon={CircleHelp} title="使用帮助" onOpen={() => open("help")} />

@@ -4,6 +4,8 @@ import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
 import { recordPageSize } from "../shared/recordBrowsing";
 import { useCommentUnread } from "./services/useCommentUnread";
+import { useDailyInspirations } from "./services/useDailyInspirations";
+import { saveSchedule,takePlan } from "./services/partnerSpaceClient";
 import { useSpaceSync } from "./services/useSpaceSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
@@ -467,6 +469,28 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   });
 
   const activeSpaceId = v2Space?.id;
+  const planRevision = useMemo(
+    () =>
+      JSON.stringify([
+        v2Content?.schedule,
+        v2Content?.memories.filter((m) => m.sheetId === "plans").map((m) => m.updatedAt),
+        v2Content?.proposals
+      ]),
+    [v2Content?.schedule, v2Content?.memories, v2Content?.proposals]
+  );
+  useDailyInspirations(
+    activeSpaceId,
+    v2ActiveMember?.id,
+    v2ActiveSessionToken,
+    !!v2Content &&
+      v2Content.schedule?.automatic !== false &&
+      (Boolean(v2Content.schedule) ||
+        v2Content.memories.some((m) => m.sheetId === "plans") ||
+        v2Content.proposals.some((p) => p.stages?.length)),
+    planRevision,
+    refreshV2Content
+  );
+
   const { unread, total, acknowledge } = useCommentUnread(activeSpaceId, v2ActiveMember?.id, v2ActiveSessionToken, v2Content, setV2Content);
   const beforeUnread = useRef(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -3081,6 +3105,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && (
           <SettingsView
+            schedule={v2Content?.schedule}
+            saveSchedule={activeSpaceId&&v2ActiveSessionToken?async schedule=>{
+              await saveSchedule(activeSpaceId,v2ActiveSessionToken,schedule);
+              await refreshV2Content();
+            }:undefined}
             user={emailUserId}
             spaceSettings={{
               space: v2Space,
@@ -3277,6 +3306,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     collapsed={ideasInspirationCollapsed}
                     onToggleCollapsed={() => setIdeasInspirationCollapsed((collapsed) => !collapsed)}
                     onGenerate={handleGenerateV3TodayInspirations}
+                    onTakePlan={async (id,input)=>{
+                      if(!v2ActiveSessionToken) throw new Error("请重新登录");
+                      await takePlan(v2Space.id,v2ActiveSessionToken,id,input);
+                      await refreshV2Content();
+                    }}
                     onRevokeLocation={() => clearInspirationLocation(v2Space.id, v2ActiveSessionToken)}
                     onAccept={(inspiration, draft) =>
                       void handleAcceptV3TodayInspirationCandidate(inspiration, draft, { openFootprintPlan: true })

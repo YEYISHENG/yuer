@@ -4726,6 +4726,109 @@ describe("partner space v2 api", () => {
     };
   }
 
+  it("自动准备按天去重，忙闲变化只更新候选，已接下的步骤不改期", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const root = `/api/v2/spaces/${spaceId}`;
+    const generate = () =>
+      post<{ inspirations: { id: string; plan?: { memoryId: string } }[] }>(
+        root + "/today-inspirations/generate",
+        { automatic: true, providerMode: "online" },
+        ownerId
+      );
+    store.createMemoryCard({
+      spaceId,
+      memberId: ownerId,
+      title: "看海",
+      visibility: "shared",
+      sheetId: "plans",
+      content: "海边散步",
+      journal: { steps:"订车票\n收拾行李" },
+      tags: [],
+      mediaAssetIds: []
+    });
+    const first = await generate();
+    const id = first.body.inspirations[0].id;
+    assert.equal((await generate()).status, 204);
+    const take = () =>
+      post(
+        root + "/today-inspirations/" + id + "/plan",
+        { shared: true, when: "2031-01-01T12:00", title: "订车票", project: "看海" },
+        ownerId
+      );
+    assert.equal((await take()).status, 201);
+    assert.notEqual((await take()).status, 201);
+    const before = store.listContent(spaceId, ownerId).reminders;
+    assert.equal(before.length, 1);
+    assert.equal(store.listContent(spaceId, partnerId).proposals[0].stages![0].steps.length, 1);
+    const second=await generate();
+    assert.equal((await generate()).status, 204);
+    assert.equal(store.listContent(spaceId,ownerId).todayInspirations.find(i=>i.id===second.body.inspirations[0].id)?.title,"收拾行李");
+    await post(
+      root + "/schedule",
+      { zone: "UTC", rules: [{ day: 1, start: "08:00", end: "11:00", busy: false }] },
+      partnerId
+    );
+    assert.equal((await generate()).status, 201);
+    assert.deepEqual(store.listContent(spaceId, ownerId).reminders, before);
+    assert.equal(store.listContent(spaceId, ownerId).todayInspirations.find((i) => i.id === id)?.status, "accepted");
+    const restored = new InMemoryPartnerSpaceStore();
+    restored.importSnapshot(store.exportSnapshot());
+    assert.equal(restored.listContent(spaceId, partnerId).schedule?.rules.length, 1);
+    assert.equal(restored.listContent(spaceId, ownerId).schedule?.rules.length, 0);
+  });
+
+  it("计划候选隔离私密信息，个人接下不建副本，共享接下复用对方的步骤", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const root = `/api/v2/spaces/${spaceId}`;
+    const settings = {
+      zone: "Asia/Shanghai",
+      rules: [{ day: 1, start: "09:00", end: "10:00", busy: true, title: "秘密日程" }]
+    };
+    assert.equal((await post(root + "/schedule", settings, ownerId)).status, 200);
+    const make = (id: string) =>
+      post<{ inspirations: { id: string; plan?: { memoryId: string; stepId?: string } }[] }>(
+        root + "/today-inspirations/generate",
+        {},
+        id
+      );
+    const card = store.createMemoryCard({
+      spaceId,
+      memberId: ownerId,
+      title: "生日惊喜",
+      visibility: "private",
+      sheetId: "plans",
+      content: "订蛋糕",
+      tags: [],
+      mediaAssetIds: []
+    });
+    const first = (await make(ownerId)).body.inspirations[0];
+    assert.equal(first.plan?.memoryId, card.id);
+    assert.doesNotMatch(JSON.stringify((await make(partnerId)).body), /生日惊喜|秘密日程/);
+    assert.doesNotMatch(JSON.stringify(store.listContent(spaceId, partnerId)), /生日惊喜|秘密日程/);
+    const take = (id: string, shared: boolean) =>
+      post(
+        root + "/today-inspirations/" + id + "/plan",
+        { shared, when: "2030-01-01T12:00", title: "订蛋糕" },
+        ownerId
+      );
+    assert.equal((await take(first.id, false)).status, 201);
+    assert.equal(store.listContent(spaceId, ownerId).proposals.length, 0);
+    assert.equal(store.listContent(spaceId, partnerId).reminders.length, 0);
+    const proposal = store.createProposal({
+      spaceId,
+      memberId: partnerId,
+      title: "旅行",
+      kind: "main",
+      stages: [{ title: "准备", steps: [{ title: "订蛋糕" }] }]
+    });
+    const next = (await make(ownerId)).body.inspirations[0];
+    assert.equal(next.plan?.stepId, proposal.stages![0].steps[0].id);
+    assert.equal((await take(next.id, true)).status, 201);
+    assert.equal(store.listContent(spaceId, ownerId).proposals.length, 1);
+    assert.equal(store.listContent(spaceId, ownerId).reminders.length, 2);
+    assert.deepEqual(validateV2StoreSnapshot(store.exportSnapshot()).issues, []);
+  });
+
   it("副本支持从记忆计划发布、双人协同勾选阶段步骤、AI 拆解预览并与安静提醒同步完成", async () => {
     const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
     const memory = await post<{ memory: { id: string } }>(

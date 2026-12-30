@@ -219,7 +219,7 @@ export function HomeV2ReminderPanel({
   function formatReminderDate(value: string) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleDateString("zh-CN", { month: "short", day: "numeric", weekday: "short" });
+    return date.toLocaleString("zh-CN", { month: "short", day: "numeric", weekday: "short", ...(value.includes("T") ? {hour:"2-digit",minute:"2-digit"} : {}) });
   }
 
   return (
@@ -279,6 +279,7 @@ export function HomeV2ReminderPanel({
                   </div>
                   <strong>{reminder.title}</strong>
                   {reminder.note ? <p>{reminder.note}</p> : null}
+                  {reminder.adjustment && <small>{reminder.adjustment}</small>}
                 </div>
                 <button
                   className="ghost-button reminder-dismiss-btn"

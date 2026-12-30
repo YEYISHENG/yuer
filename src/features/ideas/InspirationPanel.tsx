@@ -1,3 +1,4 @@
+import { PlanCandidate,type AcceptPlan } from "./PlanCandidate";
 import { type ProposalKind, type TodayInspiration } from "../../domain";
 import { type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
 import { Check, ChevronDown, ChevronUp, ClipboardList, Compass, X } from "lucide-react";
@@ -116,6 +117,7 @@ export function ServerInspirationPreview({
   collapsed,
   onToggleCollapsed,
   onGenerate,
+  onTakePlan,
   onRevokeLocation,
   onAccept,
   onDismiss,
@@ -128,6 +130,7 @@ export function ServerInspirationPreview({
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
+  onTakePlan:AcceptPlan;
   onRevokeLocation: () => Promise<unknown>;
   onAccept: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
   onDismiss: (inspirationId: string) => void;
@@ -184,7 +187,8 @@ export function ServerInspirationPreview({
             </div>
           ) : null}
           <div className="server-inspiration-preview-list">
-            {inspirations.map((inspiration) => (
+            {inspirations.map((inspiration) => inspiration.plan?
+              <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={()=>onDismiss(inspiration.id)}/> : (
               <article key={inspiration.id}>
                 <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
                   {proposalLabels[inspiration.kindHint as ProposalKind]}倾向

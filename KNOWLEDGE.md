@@ -39,4 +39,4 @@
 - 本机部署云函数时，固定版本 `npx supabase` 在 linux-x64 上可能缺少匹配二进制包，应改用 `npx -y supabase@latest functions deploy yuer --use-api --remote=<ref>`。
 - 悬浮磨砂底栏和卡片上的未读提示不能写死全局纯红或叠加实心 `--paper` 描边（在透明毛玻璃底栏上会露出硬暗圈且破坏玫瑰夜雾等主题氛围）；统一通过[主题变量](src/ui/theme.css)的 `--unread-badge-*` 与 `--unread-dot*` 令牌随五套主题切换，文字对比度由[主题与业务流程用例](tests/prototype.spec.ts)在五套主题下实测校验 ≥ 4.5:1。
 - 小图标右下偏移可由全局按钮内边距挤压 SVG 引起。核查[基础按钮](src/ui/primitives.css)及[多图切换几何断言](tests/prototype.spec.ts)。
-- 副本步骤与个人提醒的标题长度曾不一致，导致合法步骤添加提醒时返回 400。两端限制见[共享契约](shared/partnerSpaceContracts.ts)，验收见[到访照片与计划副本](docs/ui-audit.md#到访照片与计划副本验收)。
+- 副本步骤与个人提醒的标题长度曾不一致，导致合法步骤添加提醒时返回 400。普通提醒见[提醒校验](server/space/memberSchemas.ts)，副本步骤见[共享契约](shared/partnerSpaceContracts.ts)，验收见[到访照片与计划副本](docs/ui-audit.md#到访照片与计划副本验收)。

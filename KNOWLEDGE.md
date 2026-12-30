@@ -41,3 +41,7 @@
 - 小图标右下偏移可由全局按钮内边距挤压 SVG 引起。核查[基础按钮](src/ui/primitives.css)及[多图切换几何断言](tests/prototype.spec.ts)。
 - 副本步骤与个人提醒的标题长度曾不一致，导致合法步骤添加提醒时返回 400。普通提醒见[提醒校验](server/space/memberSchemas.ts)，副本步骤见[共享契约](shared/partnerSpaceContracts.ts)，验收见[到访照片与计划副本](docs/ui-audit.md#到访照片与计划副本验收)。
 - 本机以常用城市上海、当日行程杭州实测 Open-Meteo，得到七天预报，当天取杭州、次日回到上海。跨时区与不可用时段的校验见[排期测试](server/planner.test.ts)。
+
+- Leaflet 容器像素取整可能把近邻地点判成同址。最大缩放的边界见[聚合用例](tests/footprint-density.spec.ts)。
+- 不同地图服务和手填地址可能把区名写入城市字段。混合地址归组见[足迹列表模型](src/services/footprintListModel.ts)及[区域筛选用例](tests/footprint-long-lists.spec.ts)。
+- 足迹周图需覆盖 UTC 已跨日、当地仍为前一天的情形，见[足迹回顾用例](tests/footprint-long-lists.spec.ts)。

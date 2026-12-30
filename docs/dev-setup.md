@@ -19,6 +19,25 @@ Express + TypeScript，用于承载真实大模型调用，避免把 API key 暴
 
 Node.js 版本见[项目首页](../README.md)。
 
+## 复用工作目录
+
+从主工作目录执行 `git worktree list`，选择空闲目录。下列示例中的目录和分支名按任务替换。
+
+```bash
+git fetch github main
+git -C ../yuer-planner status --short --branch
+```
+
+确认目录中没有待保存的修改、未归档的提交或正在进行的任务后，再从最新主线创建短分支。
+
+```bash
+git -C ../yuer-planner switch --no-track -c feat/plan-review github/main
+```
+
+各目录共享分支和提交，依赖、环境配置与本地数据各自独立。切换后按[安装依赖](#安装依赖)检查环境。提交与合并要求见[协作指南](../AGENTS.md)。
+
+PR 合并后，在主工作目录执行 `git fetch github main` 和 `git merge --ff-only github/main`。核对任务已合入且工作目录干净后，在任务目录执行 `git switch --detach github/main`，保留目录和原分支。分离状态只用于停放或查看，新任务先建分支再编辑。
+
 ## 安装依赖
 
 ```bash

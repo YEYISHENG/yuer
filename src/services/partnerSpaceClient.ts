@@ -1,3 +1,4 @@
+import { photoPreview } from "./photoUpload";
 import type { Schedule, TakePlan } from "../../shared/planner";
 import { recordVersions, type RecordDelta, type RecordPage } from "../../shared/recordBrowsing";
 import type { CatalogWork, MemoryJournal, MemoryReview, WorkKind } from "../../shared/memoryJournal";
@@ -298,9 +299,9 @@ export async function getV2Session(sessionToken: string): Promise<AccountSession
   });
 }
 
-export function getPresence(spaceId: string, token: string) {
+export function getPresence(spaceId: string, token: string, signal?: AbortSignal) {
   return requestJson<{ space: V2PartnerSpace; footprintLocations: V2SpaceContent["footprintLocations"] }>(
-    `/api/v2/spaces/${spaceId}/presence`, { headers: authHeaders(token) }
+    `/api/v2/spaces/${spaceId}/presence`, { headers: authHeaders(token), signal }
   );
 }
 
@@ -447,6 +448,15 @@ export async function createV2MediaAsset(
   return response.mediaAsset;
 }
 
+export async function uploadSpacePhoto(spaceId: string, photo: File, token: string | undefined, title = photo.name) {
+  const preview = await photoPreview(photo);
+  return uploadV2MediaAsset(spaceId, {
+    kind: "image", filename: photo.name, mimeType: photo.type, title,
+    dataBase64: await readFileAsBase64(photo),
+    previewBase64: preview && (await readFileAsBase64(preview)).split(",")[1]
+  }, token);
+}
+
 export async function uploadV2MediaAsset(
   spaceId: string,
   options: {
@@ -454,6 +464,7 @@ export async function uploadV2MediaAsset(
     filename: string;
     mimeType: string;
     dataBase64: string;
+    previewBase64?: string;
     title?: string;
   },
   sessionToken?: string

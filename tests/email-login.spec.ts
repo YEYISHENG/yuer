@@ -30,6 +30,20 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
       await route.fulfill({json:user});
     }
   });
+  let notify: (() => void) | undefined;
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, socket => {
+    socket.onMessage(message=>{
+      const [join,ref,topic,event,data]=JSON.parse(message.toString());
+      if(event==="phx_join"){
+        expect(topic).toBe("realtime:yuer:"+user.id);
+        expect(data.config.private).toBe(true);
+        notify=()=>socket.send(JSON.stringify([null,null,topic,"broadcast",{type:"broadcast",event:"records",payload:{}}]));
+      }
+      if(event==="phx_join"||event==="heartbeat"||event==="phx_leave"){
+        socket.send(JSON.stringify([join,ref,topic,"phx_reply",{status:"ok",response:{}}]));
+      }
+    });
+  });
   let cloudRequests = 0;
   let amapEnabled = false;
   let amapConfigured = false;
@@ -96,8 +110,13 @@ test("邮箱模式下注册、登录、创建空间、刷新和退出", async ({
   await expect.poll(() => cloudRequests).toBeGreaterThan(0);
   await createTwoPersonSpace(page, "试用空间", "试用甲");
   await expect(page.getByRole("navigation",{name:"空间视图"})).toBeVisible();
+  notify=undefined;
   await page.reload();
   await page.getByRole("button",{name:"设置",exact:true}).click();
+  await expect.poll(()=>Boolean(notify)).toBeTruthy();
+  const sync=page.waitForRequest("**/records/sync",{timeout:5000});
+  notify!();
+  await sync;
   await expect(page.getByLabel("双人空间")).toContainText("试用空间");
   await expect(page.getByLabel("当前恢复码")).toHaveCount(0);
   const map = await openSettingsDialog(page, "地图服务");

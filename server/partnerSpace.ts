@@ -482,6 +482,7 @@ export class InMemoryPartnerSpaceStore {
   }
 
   createMediaAsset(options: {
+    hasPreview?: boolean;
     id?: string;
     spaceId: string;
     memberId: string;
@@ -496,6 +497,7 @@ export class InMemoryPartnerSpaceStore {
     this.requireMember(options.spaceId, options.memberId);
     const now = new Date().toISOString();
     const mediaAsset: V2MediaAsset = {
+      ...(options.hasPreview && { hasPreview: true }),
       id: options.id ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       ownerId: options.memberId,

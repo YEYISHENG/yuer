@@ -1,3 +1,4 @@
+import { previewFilename } from "../shared/mediaPreview.js";
 import type { AmapRepository } from "./amap.js";
 import type { AiRepository } from "./aiSettings.js";
 import inject from "light-my-request";
@@ -81,7 +82,9 @@ export function cloudHandler(cloud: Cloud) {
           if (!uploaded.length && !removed.length) throw error;
           const current = (await cloud.load(user, null)).snapshot;
           if (!current || !("mediaAssets" in current)) throw error;
-          const names = new Set(current.mediaAssets.map(asset => asset.filename));
+          const names = new Set(current.mediaAssets.flatMap(asset =>
+            asset.filename && asset.hasPreview ? [asset.filename, previewFilename(asset.filename)] : [asset.filename]
+          ));
           if (uploaded.some(name => !names.has(name)) || removed.some(name => names.has(name))) throw error;
           committed = true;
         }

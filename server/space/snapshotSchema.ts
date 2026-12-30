@@ -180,6 +180,7 @@ const gameProposalSchema = z.object({
 });
 
 const mediaAssetSchema = z.object({
+  hasPreview: z.boolean().optional(),
   id: z.string().trim().min(1),
   spaceId: z.string().trim().min(1),
   ownerId: z.string().trim().min(1),

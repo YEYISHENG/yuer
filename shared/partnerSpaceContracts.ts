@@ -198,6 +198,7 @@ export type V2SharedRecord = {
 };
 
 export type V2MediaAsset = {
+  hasPreview?: boolean;
   id: string;
   spaceId: string;
   ownerId: string;

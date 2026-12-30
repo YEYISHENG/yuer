@@ -33,8 +33,8 @@ export default defineConfig({
       env: {
         ...authEnv,
         API_PORT: apiPort,
-        V2_STORE_FILE: "",
-        V2_MEDIA_UPLOAD_DIR: mkdtempSync(join(tmpdir(), "weixin-e2e-media-")),
+        V2_STORE_FILE: process.env.YUER_AUDIT_FILE ?? "",
+        V2_MEDIA_UPLOAD_DIR: process.env.YUER_AUDIT_MEDIA ?? mkdtempSync(join(tmpdir(), "weixin-e2e-media-")),
         AI_API_KEY: ""
       }
     },

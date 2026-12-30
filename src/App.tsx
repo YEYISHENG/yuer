@@ -1,3 +1,5 @@
+import {feedback} from "./ui/feedback";
+import {prepareSand} from "./ui/effects";
 import { OptionPicker } from "./components/OptionPicker";
 import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
@@ -299,6 +301,11 @@ function dedupeCandidates(candidates: CandidateMemory[]) {
   });
 }
 
+function prepareMemoryRemoval() {
+  const target = document.querySelector(".journal-modal") ?? document.activeElement?.closest(".app-modal,article");
+  return prepareSand(target ?? null, "sand", "danger");
+}
+
 export default function App({ emailUserId }: { emailUserId?: string }) {
   const commentsKey = emailUserId ? `${RECORD_COMMENTS_STORAGE_KEY}:${emailUserId}` : RECORD_COMMENTS_STORAGE_KEY;
   const [recordComments, setRecordComments] = useState<RecordComment[]>(() => loadRecordComments(commentsKey));
@@ -354,9 +361,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     steps.length > proposalStepLimits.count || steps.some(({ title }) => title.length > proposalStepLimits.title)
   );
   const [selectedProposalDetail, setSelectedProposalDetail] = useState<MainProposalDetail | null>(null);
-  const [proposalDetailTearing, setProposalDetailTearing] = useState(false);
-  const [removingProposalIds, setRemovingProposalIds] = useState<Set<string>>(new Set());
-  const [removingV2ProposalIds, setRemovingV2ProposalIds] = useState<Set<string>>(new Set());
   const [apiHealth, setApiHealth] = useState<ApiHealth | null>(null);
   const [v2Space, setV2Space] = useState<V2PartnerSpace | null>(null);
   const [v2CurrentMember, setV2CurrentMember] = useState<V2Member | null>(null);
@@ -795,6 +799,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         setV2Content(current => current && {
           ...current, records: current.records.map(item => item.id === record.id ? record : item)
         });
+        feedback("confirm","action");
         setRecordCommentDraft("");
       } catch (error) {
         setV2ContentError(error instanceof Error ? error.message : "留言发送失败。");
@@ -817,6 +822,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       }
     ];
     setRecordComments(nextComments);
+    feedback("confirm","action");
     saveRecordComments(commentsKey, nextComments);
     setRecordCommentDraft("");
   }
@@ -935,6 +941,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         memories: [card, ...current.memories.filter(item => item.id !== card.id)]
       }));
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      feedback("success","action");
       return card;
     } finally { setV2ContentStatus("idle"); }
   }
@@ -947,6 +954,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       const updated = await updateV2MemoryCard(v2Space.id, card.id,
         { journal: { ...card.journal, done: !card.journal?.done } }, v2ActiveSessionToken);
       if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
+      feedback(updated.journal?.done?"achievement":"selection","task");
       setV2Content(current => current && ({
         ...current, memories: current.memories.map(item => item.id === updated.id ? updated : item)
       }));
@@ -971,6 +979,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       await publishV2Draft(v2Space.id, draft.id, memoryCardIds, v2ActiveSessionToken);
+      feedback("success","action");
       clearComposerState();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
       setIdeasMode("feed");
@@ -1058,6 +1067,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function handleDeleteV2PrivateMemory(memory: V2MemoryCard) {
+    const finish = prepareMemoryRemoval();
     if (!v2Space || !v2ActiveMember) return;
     if (!await confirmAction("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
@@ -1065,6 +1075,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       await deleteV2PrivateMemoryCard(v2Space.id, memory.id, v2ActiveSessionToken);
+      finish();
       if (selectedV2MemoryId === memory.id) setSelectedV2MemoryId(null);
 
       setV2Content((current) =>
@@ -1088,6 +1099,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     action: "request" | "withdraw" | "approve"
   ) {
     if (!v2Space || !v2ActiveMember) return;
+    const finish = prepareMemoryRemoval();
     const confirmMessage =
       action === "request"
         ? "这会向 TA 发起共享卡片删除确认。TA 同意前，卡片仍会保留。继续吗？"
@@ -1106,6 +1118,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         v2ActiveSessionToken
       );
       if (result.deleted) {
+        finish();
         if (selectedV2MemoryId === memory.id) setSelectedV2MemoryId(null);
 
         setV2Content((current) =>
@@ -1161,6 +1174,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         remindAt: new Date(`${v2ReminderDate}T12:00:00`).toISOString(),
         sourceMemoryId: v2ReminderSourceMemoryId || undefined
       }, v2ActiveSessionToken);
+      feedback("confirm","action");
       setV2ReminderTitle("");
       setV2ReminderNote("");
       setV2ReminderDate("");
@@ -1172,13 +1186,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleDismissV2Reminder(reminderId: string) {
+  async function handleDismissV2Reminder(reminderId: string, element:HTMLElement) {
     if (!v2Space || !v2ActiveMember) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
     try {
+      const finish = prepareSand(element.closest("article"));
       await dismissV2Reminder(v2Space.id, reminderId, v2ActiveSessionToken);
+      finish();
       setV2Content((current) =>
         current
           ? {
@@ -1311,6 +1327,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         ...(proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
         ...(proposalInitialStages?.length ? { stages: proposalInitialStages } : {})
       }, v2ActiveSessionToken);
+      feedback("success","action");
       closeProposalCreationDialog();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
@@ -1364,6 +1381,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         v2ActiveSessionToken
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      feedback("success","action");
       if (result.footprintArea && options.openFootprintPlan) {
         setSelectedRecordId(null);
         setRecordCommentDraft("");
@@ -1382,13 +1400,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleDismissV3TodayInspirationCandidate(inspirationId: string) {
+  async function handleDismissV3TodayInspirationCandidate(inspirationId: string, element:HTMLElement) {
     if (!v2Space || !v2ActiveMember) return;
     setV2ContentStatus("inspiration");
     setV2ContentError(null);
 
     try {
+      const finish=prepareSand(element.closest("article"));
       await dismissV3TodayInspiration(v2Space.id, inspirationId, v2ActiveSessionToken);
+      finish();
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
       setSummaryNotice("已从候选列表轻轻划掉这条今日灵感。");
     } catch (caught) {
@@ -1451,6 +1471,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         v2ActiveSessionToken
       );
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      feedback("achievement","task");
       setSummaryNotice(`已把「${area.name}」点亮为共同足迹区域，并自动生成一条共享回看记录。`);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "点亮足迹区域失败。");
@@ -1566,6 +1587,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         recordV3FootprintVisit(spaceId, { ...draft, destination, mediaAssetIds: photoIds, confirmShared: true }, token)
       );
       await refreshV2Content(spaceId, token);
+      feedback("success","action");
       return record.visit?.footprintAreaId;
     }
 
@@ -1597,6 +1619,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       footprintAreas: [visitArea, ...current.footprintAreas.filter((item) => item.id !== visitArea.id)],
       records: [record, ...current.records]
     }));
+    feedback("success","action");
     return visitArea.id;
   }
 
@@ -1744,10 +1767,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       } else {
         await saveV3FootprintFavorite(v2Space.id, { ...place, wishlistPriority }, v2ActiveSessionToken);
       }
+      feedback(action==="must"?"snap":"confirm","action");
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
       return;
     }
 
+    feedback(action==="must"?"snap":"confirm","action");
     setSpaceData((current) => {
       const favorite = current.footprintFavorites.find((item) =>
         matchesPlace(item) && (isWishlist || item.createdBy === activeActor)
@@ -2124,6 +2149,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const sourceInspiration = memoryFormInspirationId
       ? spaceData.inspirations.find((inspiration) => inspiration.id === memoryFormInspirationId)
       : null;
+    feedback("success","action");
     const memory = sourceInspiration
       ? {
           ...createMemoryCardFromInspiration(sourceInspiration, memoryFormVisibility, activeActor),
@@ -2224,7 +2250,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setViewMode("memories");
   }
 
-  function dismissInspiration(inspirationId: string) {
+  function dismissInspiration(inspirationId: string,element:HTMLElement) {
+    prepareSand(element.closest("article"))();
     setSpaceData((current) => ({
       ...current,
       inspirations: current.inspirations.map((inspiration) =>
@@ -2252,6 +2279,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           : item
       )
     }));
+    feedback("achievement","task");
     setSelectedFootprintAreaId(areaId);
   }
 
@@ -2356,6 +2384,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function deleteMemoryCard(memoryId: string) {
+    const finish = prepareMemoryRemoval();
     const memory = spaceData.memories.find((item) => item.id === memoryId);
     if (!memory) return;
 
@@ -2392,6 +2421,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       return;
     }
 
+    finish();
     setSpaceData((current) => ({
       ...current,
       memories: current.memories.filter((item) => item.id !== memoryId),
@@ -2470,6 +2500,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           )
         : current.inspirations
     }));
+    feedback("success","action");
     closeProposalCreationDialog();
   }
 
@@ -2620,6 +2651,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       };
     });
 
+    feedback("success","action");
     clearComposerState();
     setArchiveQuery(null);
     setIdeasMode("feed");
@@ -2825,34 +2857,17 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   function closeProposalDetail() {
     setSelectedProposalDetail(null);
-    setProposalDetailTearing(false);
   }
 
-  async function changeSelectedProposalStatus(status: V2ProposalTerminalStatus) {
-    if (!liveSelectedProposal || selectedProposalMeta?.status !== "active" || proposalDetailTearing) return;
+  async function changeSelectedProposalStatus(status: V2ProposalTerminalStatus, target: HTMLElement) {
+    if (!liveSelectedProposal || selectedProposalMeta?.status !== "active") return;
     const { proposal, source } = liveSelectedProposal;
-    const setRemoving = source === "local" ? setRemovingProposalIds : setRemovingV2ProposalIds;
-    const isAbandoning = status === "abandoned";
-
-    if (isAbandoning) {
-      setProposalDetailTearing(true);
-      setRemoving((current) => new Set([...current, proposal.id]));
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 620));
-    }
-
-    let updated = true;
+    const complete = status === "completed";
+    const finish = prepareSand(target.closest(".app-modal"), complete ? "achievement" : "sand", complete ? "task" : "danger");
     if (source === "local") updateProposalStatus(proposal.id, status);
-    else updated = await handleUpdateV2ProposalStatus(proposal.id, status);
-
-    if (isAbandoning) {
-      setRemoving((current) => {
-        const next = new Set(current);
-        next.delete(proposal.id);
-        return next;
-      });
-      setProposalDetailTearing(false);
-    }
-    if (updated) closeProposalDetail();
+    else if (!await handleUpdateV2ProposalStatus(proposal.id,status)) return;
+    finish();
+    closeProposalDetail();
   }
 
   function closeProposalCreationDialog() {
@@ -2900,7 +2915,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 className={proposalKind === kind ? "active" : ""}
                 key={kind}
                 type="button"
-                onClick={() => setProposalKind(kind)}
+                onClick={() => {if(kind!==proposalKind)feedback("selection","control");setProposalKind(kind)}}
               >
                 {proposalLabels[kind]}
               </button>
@@ -2962,7 +2977,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       operator={selectedProposalMeta.operator}
       sourceMemoryTitle={selectedProposalMeta.sourceMemoryTitle}
       stages={liveSelectedProposal.proposal.stages ?? []}
-      tearing={proposalDetailTearing}
       busy={liveSelectedProposal.source === "v2" && v2ContentStatus !== "idle"}
       error={liveSelectedProposal.source === "v2" ? v2ContentError : null}
       reminders={liveSelectedProposal.source === "v2" ? v2Reminders : []}
@@ -3082,6 +3096,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             schedule={v2Content?.schedule}
             saveSchedule={activeSpaceId&&v2ActiveSessionToken?async schedule=>{
               await saveSchedule(activeSpaceId,v2ActiveSessionToken,schedule);
+              feedback("confirm","action");
               await refreshV2Content();
             }:undefined}
             user={emailUserId}
@@ -3180,13 +3195,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   onReminderNoteChange={setV2ReminderNote}
                   onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
                   onCreateReminder={handleCreateV2Reminder}
-                  onDismissReminder={(reminderId) => void handleDismissV2Reminder(reminderId)}
+                  onDismissReminder={handleDismissV2Reminder}
                   onOpenProposal={openV2ProposalById}
-                  onCompleteQuestStep={(proposalId, stageId, stepId) => {
+                  onCompleteQuestStep={async (proposalId, stageId, stepId, element) => {
                     const target = (v2Content?.proposals ?? []).find((item) => item.id === proposalId);
                     if (!target?.stages || !v2ActiveMember) return;
                     const updated = toggleProposalStep(target.stages, stageId, stepId, v2ActiveMember.id);
-                    void handleUpdateV2ProposalStages(proposalId, toStageDrafts(updated));
+                    const finish=prepareSand(element,"success","task",true);
+                    if(await handleUpdateV2ProposalStages(proposalId, toStageDrafts(updated)))finish();
                   }}
                 />
               ) : nextLocalQuestGuide ? (
@@ -3201,11 +3217,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     <QuestGuideBanner
                       guide={nextLocalQuestGuide}
                       onOpenProposal={openLocalProposalById}
-                      onCompleteStep={(proposalId, stageId, stepId) => {
+                      onCompleteStep={(proposalId, stageId, stepId, element) => {
                         const target = spaceData.proposals.find((item) => item.id === proposalId);
                         if (!target?.stages) return;
                         const updated = toggleProposalStep(target.stages, stageId, stepId, activeActor);
                         updateLocalProposalStages(proposalId, toStageDrafts(updated));
+                        prepareSand(element,"success","task",true)();
                       }}
                     />
                   </div>
@@ -3263,8 +3280,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   localProposals={v2ActiveMember ? [] : spaceData.proposals}
                   v2Proposals={v2Proposals}
                   v2Members={v2Members}
-                  removingProposalIds={removingProposalIds}
-                  removingV2ProposalIds={removingV2ProposalIds}
                   showExample={onboardingExamples.proposals}
                   ideasProposalCollapsed={ideasProposalCollapsed}
                   onToggle={() => setIdeasProposalCollapsed(value => !value)}
@@ -3283,13 +3298,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     onTakePlan={async (id,input)=>{
                       if(!v2ActiveSessionToken) throw new Error("请重新登录");
                       await takePlan(v2Space.id,v2ActiveSessionToken,id,input);
+                      feedback("success","action");
                       await refreshV2Content();
                     }}
                     onRevokeLocation={() => clearInspirationLocation(v2Space.id, v2ActiveSessionToken)}
                     onAccept={(inspiration, draft) =>
                       void handleAcceptV3TodayInspirationCandidate(inspiration, draft, { openFootprintPlan: true })
                     }
-                    onDismiss={(inspirationId) => void handleDismissV3TodayInspirationCandidate(inspirationId)}
+                    onDismiss={handleDismissV3TodayInspirationCandidate}
                     onSaveAsMemory={(inspiration, draft) => void handleSaveV3TodayInspirationCandidateAsMemory(inspiration, draft)}
                   />
                 ) : !v2Space && v2Status !== "recovering" ? (

@@ -1,3 +1,4 @@
+import {feedback} from "./feedback";
 import {
   useEffect,
   useLayoutEffect,
@@ -43,16 +44,6 @@ type DragState = {
   rafId: number | null;
   suppressClick: boolean;
 };
-
-function triggerHapticDetent(durationMs = 25): boolean {
-  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return false;
-  try {
-    return Boolean(navigator.vibrate(durationMs));
-  } catch {
-    // 忽略浏览器权限或不支持振动时的异常
-    return false;
-  }
-}
 
 /**
  * 60fps 液态玻璃滑动胶囊控制器：
@@ -264,14 +255,14 @@ export function useGlidingPill<T extends HTMLElement>({
     const rawLeft = pointerLocalX - drag.pillWidth / 2;
     drag.targetX = Math.min(drag.maxLeft, Math.max(drag.minLeft, rawLeft));
 
-    // 在原生 pointermove 手势事件中直接检测契合并触发震动，避免 Android Chrome 拦截 rAF 里的 vibrate
+    // 输入事件负责刻度反馈，绘制帧只更新位置。
     const targetCenter = drag.targetX + drag.pillWidth / 2;
     const { nearest, nearestDist } = findNearestTab(drag.itemCenters, targetCenter);
     if (nearest !== drag.lastSnappedIndex && nearestDist <= drag.tabStep * 0.28) {
       drag.lastSnappedIndex = nearest;
       drag.bloomBoost = 0.05;
       if (hapticOnSnap) {
-        const fired = triggerHapticDetent(25);
+        const fired = feedback("snap","navigation");
         drag.pendingHaptic = !fired;
       }
       onSelectRef.current?.(nearest);
@@ -300,11 +291,11 @@ export function useGlidingPill<T extends HTMLElement>({
       const { nearest } = findNearestTab(drag.itemCenters, pillCenter);
       if (nearest !== drag.lastSnappedIndex) {
         drag.lastSnappedIndex = nearest;
-        if (hapticOnSnap) triggerHapticDetent(25);
+        if (hapticOnSnap) feedback("snap","navigation");
         onSelectRef.current?.(nearest);
       } else if (drag.pendingHaptic && hapticOnSnap) {
         // 首次进入页面尚未完成一次抬手激活时，在 pointerup 补发一次触感反馈
-        triggerHapticDetent(25);
+        feedback("snap","navigation");
       }
       drag.pendingHaptic = false;
       const targetLeft = drag.itemLefts[nearest] ?? metrics.left;
@@ -320,7 +311,7 @@ export function useGlidingPill<T extends HTMLElement>({
         );
         const clickedIndex = buttons.indexOf(targetButton);
         if (clickedIndex >= 0 && clickedIndex !== activeIndex) {
-          triggerHapticDetent(18);
+          feedback("selection","navigation");
         }
       }
     }

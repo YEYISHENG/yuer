@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { Check } from "lucide-react";
 import { useId } from "react";
 import { v2SheetIdValues, type V2SheetId } from "../../shared/partnerSpaceContracts";
@@ -32,7 +33,7 @@ export function SheetCategoryPicker(props: SheetCategoryPickerProps) {
       <div className="sheet-category-options">
         {choices.map((choice) => (
           <label key={choice.value}>
-            <input type="radio" name={name} value={choice.value} checked={props.value === choice.value} onChange={choice.select} />
+            <input type="radio" name={name} value={choice.value} checked={props.value === choice.value} onChange={()=>{feedback("tick","control");choice.select()}} />
             <span><Check size={14} aria-hidden="true" />{choice.label}</span>
           </label>
         ))}

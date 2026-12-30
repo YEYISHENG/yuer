@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -183,7 +184,7 @@ export function ConfirmModal({
               className={danger ? "primary-button danger-button" : "primary-button"}
               type="button"
               disabled={busy}
-              onClick={() => void onConfirm()}
+              onClick={() => { if(danger)feedback("warning","danger"); void onConfirm(); }}
             >
               {confirmLabel}
             </button>

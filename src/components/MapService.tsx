@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import type { AmapStatus } from "../../shared/placeSearch";
 import { requestAmap } from "../services/amapClient";
 import { AmapSettings } from "./AmapSettings";
@@ -158,7 +159,7 @@ export function MapStyleModal({ onClose }: { onClose: () => void }) {
                   aria-selected={selected}
                   className={selected ? "style-picker-card selected" : "style-picker-card"}
                   onClick={() => {
-                    setMapStyle(item.id);
+                    if(!selected)feedback("selection","control"); setMapStyle(item.id);
                     close();
                   }}
                 >

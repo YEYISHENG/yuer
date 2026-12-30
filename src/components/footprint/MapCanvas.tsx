@@ -1,3 +1,4 @@
+import {feedback} from "../../ui/feedback";
 import { lookupAmapPoint } from "../../services/amapClient";
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { LocateFixed } from "lucide-react";
@@ -429,6 +430,7 @@ function FootprintBaiduMap({
               if (handling) return;
               handling = true;
               queueMicrotask(() => { handling = false; });
+              feedback("selection","control");
               activate();
             };
             marker.addEventListener("click", marker.__activateFootprint);
@@ -881,7 +883,7 @@ function FootprintLeafletMap({
         tooltip.textContent = title;
         L.marker(point, {
           icon: L.divIcon({ className: "footprint-marker", html, iconSize: [size, size] })
-        }).bindTooltip(tooltip).on("click", activate).addTo(layer);
+        }).bindTooltip(tooltip).on("click", () => { feedback("selection","control"); activate(); }).addTo(layer);
       }
     };
     redraw();

@@ -1,3 +1,4 @@
+import {feedback} from "../ui/feedback";
 import { useMapService } from "./MapService";
 import { LocateFixed, RotateCcw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,7 @@ export function TodayInspirationControls({
 
   async function toggleLocation(enabled: boolean) {
     setUseLocation(enabled);
+    feedback("selection","control");
     localStorage.setItem(`${key}:location`, enabled ? "yes" : "no");
     setLocationMessage("");
     if (enabled) {

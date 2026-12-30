@@ -47,3 +47,5 @@
 - 足迹周图需覆盖 UTC 已跨日、当地仍为前一天的情形，见[足迹回顾用例](tests/footprint-long-lists.spec.ts)。
 
 - 首次下载中的条目不会出现在 LRU 的 keys() 中。撤销可见性须同时处理未完成下载，见[缓存回归](src/services/resourceUsage.test.ts)。测试中开发服务器热更新会影响请求计数，按[隔离样本](docs/resource-audit.md)复测。
+
+- 真机反馈表明安卓 Chrome 可能仅在手机振动模式下产生可感知的网页触感。接口接受请求与马达体感须分开验收。默认暖米陶土以缺省主题属性表示，见[主题入口](src/components/ThemeService.tsx)。

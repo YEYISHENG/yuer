@@ -1,3 +1,4 @@
+import {feedback} from "./feedback";
 import { useState, type ReactNode } from "react";
 
 export function useBatch(total: number, scope = "", initial = 12, step = initial) {
@@ -25,6 +26,6 @@ export function FilterRow<T extends string>({ label, options, value, change }: {
 }) {
   return <div role="group" aria-label={label} className="collection-filter">
     {(Object.keys(options) as T[]).map(key => <button type="button" key={key} aria-pressed={value === key}
-      onClick={() => change(key)}>{options[key]}</button>)}
+      onClick={() => { if(key!==value)feedback("tick","control");change(key); }}>{options[key]}</button>)}
   </div>;
 }

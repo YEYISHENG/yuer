@@ -1,3 +1,4 @@
+import {feedback} from "./feedback";
 import "./timeCharts.css";
 
 export type TimeBar = {
@@ -29,7 +30,7 @@ export function TimeBars({ bars, dense = false }: { bars: readonly TimeBar[]; de
           <li key={key}>
             {disclosure ? (
               <button type="button" aria-label={description} aria-expanded={disclosure.expanded}
-                aria-controls={disclosure.controls} onClick={disclosure.onToggle}>{mark}</button>
+                aria-controls={disclosure.controls} onClick={()=>{feedback("tick","control");disclosure.onToggle()}}>{mark}</button>
             ) : <div><span className="sr-only">{description}</span>{mark}</div>}
           </li>
         );

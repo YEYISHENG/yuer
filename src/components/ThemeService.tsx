@@ -1,3 +1,4 @@
+import {revealTheme} from "../ui/effects";
 import { Check } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { AppModal } from "./AppModal";
@@ -111,9 +112,9 @@ export function ThemePickerModal({ onClose }: { onClose: () => void }) {
                   role="option"
                   aria-selected={selected}
                   className={selected ? "style-picker-card selected" : "style-picker-card"}
-                  onClick={() => {
-                    setTheme(item.id);
-                    close();
+                  onClick={event => {
+                    if (selected) return close();
+                    revealTheme(item.id,event.currentTarget,()=>{ setTheme(item.id); onClose(); });
                   }}
                 >
                   <span className="theme-miniature" data-theme-swatch={item.id} aria-hidden="true">

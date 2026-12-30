@@ -1,3 +1,4 @@
+import { ratingSchema } from "./rating.js";
 import { z } from "zod";
 
 export const workKinds = ["movie", "series", "anime", "music", "book"] as const;
@@ -37,7 +38,7 @@ export function workActions(work: CatalogWork) {
 
 export const memoryReviewSchema = z.object({
   text: z.string().trim().max(1200),
-  score: z.number().min(0.5).max(5).multipleOf(0.5).optional()
+  score: ratingSchema.optional()
 });
 export const memoryJournalSchema = z.object({
   date: z.iso.date().optional(),

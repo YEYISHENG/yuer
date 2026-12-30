@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { strFromU8, strToU8, zipSync, unzipSync } from "fflate";
 import { downloadPersonalBackup, joinTwoPersonSpace, openSettingsDialog, refreshTwoPersonSpace } from "./helpers/settings";
-import { pickDate, pickOption, pickTime, respondConfirm } from "./helpers/uiPickers";
+import { expectPaintedEffect, pickScore, pickDate, pickOption, pickTime, respondConfirm } from "./helpers/uiPickers";
 import {
   acceptTodayInspirationAsProposal,
   dismissTodayInspiration,
@@ -138,16 +138,12 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
       await form.getByLabel("店铺链接").fill("https://example.com/coffee");
       await form.getByRole("button", { name: "想再去", exact: true }).click();
     }
-    const halfStar = form.getByRole("radio", { name: "4.5 星", exact: true });
-    await expect(halfStar).toBeAttached({ timeout: 2500 });
-    await halfStar.locator("..").click();
-    await expect(halfStar).toBeChecked();
+    await pickScore(page,form,4.5);
     if (date === "2026-06-27") {
-      await form.getByRole("button", { name: "清除评分" }).click();
-      await expect(halfStar).not.toBeChecked();
-      const fullStar = form.getByRole("radio", { name: "5 星", exact: true });
-      await fullStar.locator("..").click();
-      await expect(fullStar).toBeChecked();
+      await form.getByRole("button",{name:"评分",exact:true}).click();
+      await page.getByRole("spinbutton", { name: "整数" }).click({ delay: 750 });
+      await expect(form.getByRole("button",{name:"评分",exact:true})).toContainText("未评");
+      await pickScore(page,form,5);
     }
     await form.getByLabel("人均（元）").fill(date === "2026-06-20" ? "120" : "40");
     await form.getByLabel("添加到访照片").setInputFiles({ name: `${date}.png`, mimeType: "image/png", buffer: png });
@@ -303,7 +299,7 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   const form = partner.getByRole("dialog", { name: "记一次到访" });
   await expect(form).toContainText("梧桐咖啡");
   await form.getByLabel("到访备注").fill("一起喝了咖啡");
-  await form.getByRole("radio", { name: "4.5 星", exact: true }).locator("..").click();
+  await pickScore(partner,form,4.7);
   await form.getByLabel("人均（元）").fill("55");
   await form.getByLabel("添加到访照片").setInputFiles({
     name: "coffee.png", mimeType: "image/png",
@@ -922,9 +918,21 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     await form.getByRole("button", { name: /悉达多.*选择/ }).click();
     await expect(form.locator('select, input[type="date"]')).toHaveCount(0);
     await form.getByRole("group", { name: "状态" }).getByRole("button", { name: "读过" }).click();
-    const bookStar = form.getByRole("radio", { name: "4.5 星", exact: true });
-    await bookStar.locator("..").click();
-    await expect(bookStar).toBeChecked();
+    await pickScore(page,form,4.7,"我的评分");
+    const rating = form.getByRole("button", { name: "我的评分" });
+    await rating.click();
+    const decimal = page.getByRole("spinbutton", { name: "小数" });
+    await decimal.press("End");
+    await decimal.press("ArrowDown");
+    const whole = page.getByRole("spinbutton", { name: "整数" });
+    await expect(whole).toHaveAttribute("aria-valuenow","5");
+    await expect(decimal).toHaveAttribute("aria-valuenow","0");
+    await decimal.press("Home");
+    await decimal.press("ArrowUp");
+    await expect(whole).toHaveAttribute("aria-valuenow","0");
+    await expect(decimal).toHaveAttribute("aria-valuenow","5");
+    await decimal.press("Escape");
+    await expect(rating).toContainText("4.7");
     await pickDate(page, form, "记录日期", "2026-05-18");
     await form.getByLabel("书评与回忆").fill("想再读一遍渡船夫那章。");
     await expect(form.getByLabel("阅读进度")).toHaveValue("65");
@@ -934,6 +942,7 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     expect(searches).toBe(1);
     await page.getByRole("button", { name: "悉达多", exact: true }).click();
     const detail = page.getByRole("dialog", { name: "记忆卡片详情" });
+    await expect(detail).toContainText("4.7");
     await expect(detail.getByRole("link", { name: "阅读", exact: true })).toHaveAttribute("href", reader);
     await expect(detail.getByRole("progressbar", { name: "阅读进度" })).toHaveAttribute("value", "65");
     await expect(detail.locator(".journal-cover img")).toHaveAttribute("src", /^blob:/);
@@ -952,7 +961,7 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
   } finally { await partner.context().close(); }
 });
 
-test("放弃提案时详情纸条先撕碎消失，列表再收窄补位", async ({ page, browser }) => {
+test("放弃提案成功后详情流沙消散并清理粒子", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "提案动作测试");
   await openAppTab(page, "想法");
 
@@ -966,39 +975,15 @@ test("放弃提案时详情纸条先撕碎消失，列表再收窄补位", async
 
   await proposal.click();
   const detailDialog = partner.getByLabel("提案详情弹窗");
-  const now = Date.now();
-  await partner.clock.install({ time: now });
-  await partner.clock.pauseAt(now + 1000);
+  await partner.route("**/proposals/*/status",route=>route.fulfill({status:409,json:{message:"暂时无法更新"}}),{times:1});
   await detailDialog.getByRole("button", { name: "放弃", exact: true }).click();
-  await expect(detailDialog).toHaveClass(/tearing/);
-  const detailTearAnimations = await detailDialog.evaluate((element) => ({
-    left: getComputedStyle(element, "::before").animationName,
-    right: getComputedStyle(element, "::after").animationName
-  }));
-  expect(detailTearAnimations.left).toContain("proposal-detail-left-tear");
-  expect(detailTearAnimations.right).toContain("proposal-detail-right-tear");
-  await expect(proposal).toHaveClass(/removing/);
-  const tearAnimations = await proposal.evaluate((element) => ({
-    left: getComputedStyle(element, "::before").animationName,
-    right: getComputedStyle(element, "::after").animationName
-  }));
-  expect(tearAnimations.left).toContain("proposal-paper-left-tear");
-  expect(tearAnimations.right).toContain("proposal-paper-right-tear");
-  // 固定 CSS 动画进度，避免机器繁忙时在取样前就卸载卡片。
-  const duringWidth = await proposal.evaluate(element => {
-    for (const animation of element.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 160;
-    }
-    return element.getBoundingClientRect().width;
-  });
-  expect(duringWidth).toBeGreaterThan((beforeBox?.width ?? 0) * 0.9);
-  await proposal.evaluate(element => {
-    for (const animation of element.getAnimations({ subtree: true })) animation.currentTime = 340;
-  });
-  await expect(proposal.locator(".proposal-card-content")).toHaveCSS("visibility", "hidden");
-  await partner.clock.runFor(650);
-  await partner.clock.resume();
+  await expect(detailDialog).toContainText("暂时无法更新");
+  await expect(partner.locator('canvas[data-effect="sand"]')).toHaveCount(0);
+  await expect(proposal).toBeVisible();
+  await detailDialog.getByRole("button", { name: "放弃", exact: true }).click();
+  await expectPaintedEffect(partner, "sand");
+  await expect(partner.locator('body > [inert] [role="alert"]')).toHaveCount(0, {timeout: 100});
+  await expect(partner.locator('canvas[data-effect="sand"]')).toHaveCount(0);
   await expect(detailDialog).toHaveCount(0);
   await expect(proposal).toHaveCount(0);
   await partner.context().close();
@@ -2307,13 +2292,12 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     await modal.getByRole("button", { name: "安静提醒日期" }).click();
     const dateDialog = page.getByRole("dialog", { name: "选择提醒日期" });
     await expect(dateDialog).toBeVisible();
-    const monthTitle = dateDialog.locator(".date-picker-month-title");
-    const initialMonth = await monthTitle.innerText();
-    await dateDialog.getByRole("button", { name: "下个月" }).click();
-    await expect(monthTitle).not.toHaveText(initialMonth);
-    await dateDialog.getByRole("button", { name: "上个月" }).click();
-    await expect(monthTitle).toHaveText(initialMonth);
-    await dateDialog.getByRole("button", { name: "明天" }).click();
+    const month=dateDialog.getByRole("spinbutton",{name:"月",exact:true});
+    const initial=await month.getAttribute("aria-valuenow");
+    await month.press("ArrowDown");
+    await expect(month).not.toHaveAttribute("aria-valuenow",initial!);
+    await month.press("ArrowUp");
+    await month.press("Enter");
     await expect(dateDialog).toHaveCount(0);
     await modal.getByLabel("安静提醒说明").fill("挑几张洗出来放相框");
     await saveReminder.click();

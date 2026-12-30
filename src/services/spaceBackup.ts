@@ -1,3 +1,4 @@
+import { ratingSchema } from "../../shared/rating";
 import { apiFetch } from "./emailAuth";
 import { strFromU8, strToU8, unzip, zip, type Zippable } from "fflate";
 import { z } from "zod";
@@ -22,7 +23,7 @@ const httpUrl = z.url({ protocol: /^https?$/i }).optional();
 const center = z.looseObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 const visit = z.looseObject({
   visitedOn: z.iso.date(), placeName: text, footprintAreaId: id.optional(), visitedTime: text.optional(),
-  rating: z.number().min(0.5).max(5).multipleOf(0.5).optional(), pricePerPerson: z.number().nonnegative().optional(),
+  rating: ratingSchema.optional(), pricePerPerson: z.number().nonnegative().optional(),
   category: text.optional(), subcategory: text.optional(), outingName: text.optional(), tags: z.array(text).optional(), shopUrl: httpUrl
 });
 const localDataShape = z.object({

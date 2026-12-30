@@ -25,14 +25,34 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request);
-    // 构建资源带内容哈希。页面优先读取线上版本，避免更新后继续引用旧资源。
+    // 带内容哈希的构建产物（JS/CSS/字体分片）优先直接命中本地缓存，消除二次打开等待。
     if (url.pathname.startsWith(scope.pathname + "assets/") && cached) return cached;
+
+    if (event.request.mode === "navigate") {
+      try {
+        const fresh = await fetch(event.request);
+        if (fresh.ok) await cache.put(event.request, fresh.clone()).catch(() => undefined);
+        return fresh;
+      } catch {
+        return cached ?? (await cache.match(new URL("./", scope).href)) ?? Response.error();
+      }
+    }
+
+    if (cached) {
+      event.waitUntil(
+        fetch(event.request)
+          .then((response) => (response.ok ? cache.put(event.request, response.clone()) : undefined))
+          .catch(() => undefined)
+      );
+      return cached;
+    }
+
     try {
       const response = await fetch(event.request);
       if (response.ok) await cache.put(event.request, response.clone()).catch(() => undefined);
       return response;
     } catch {
-      return cached ?? Response.error();
+      return Response.error();
     }
   })());
 });

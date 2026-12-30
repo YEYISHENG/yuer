@@ -4,7 +4,6 @@ import "@fontsource/noto-sans-sc/400.css";
 import "@fontsource/noto-sans-sc/500.css";
 import "@fontsource/noto-sans-sc/700.css";
 import "@fontsource/noto-serif-sc/500.css";
-import "leaflet/dist/leaflet.css";
 import App from "./App";
 import { emailAuth } from "./services/emailAuth";
 import EmailLogin from "./components/EmailLogin";

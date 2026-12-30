@@ -2370,15 +2370,37 @@ test("书影音总览在窄屏只占一排，作品库按状态过滤并分批�
       const result = await page.request.post(`/api/v2/spaces/${spaceId}/memories`, {
         headers: { Authorization: "Bearer " + token },
         data: { visibility: "shared", title, content: "", journal: {
-          work: { kind: "book", title, links: [] }, status: i ? "doing" : "done" } }
+          work: { kind: i === 2 ? "music" : "book", title, links: [] }, status: i ? "doing" : "done" } }
       });
       expect(result.ok()).toBeTruthy();
     }
     await page.setViewportSize({width: 360, height: 740});
     await page.reload();
     await openAppTab(page, "记忆");
+    const shelf = page.locator(".journal-poster-shelf");
+    await expect(shelf).toBeVisible();
     const posters = page.locator(".journal-posters button");
-    await expect(posters).toHaveCount(3);
+    await expect(posters).toHaveCount(8);
+    const shelfMetrics = await shelf.evaluate((el) => {
+      const buttons = [...el.querySelectorAll("button")];
+      const centersY = buttons.map((b) => {
+        const r = b.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      const ySpread = Math.max(...centersY) - Math.min(...centersY);
+      return { scrollable: el.scrollWidth > el.clientWidth, ySpread };
+    });
+    expect(shelfMetrics.scrollable).toBe(true);
+    expect(shelfMetrics.ySpread).toBeLessThan(20);
+
+    const spotlight = page.locator(".journal-spotlight-bar");
+    const firstTitle = (await posters.nth(0).innerText()).trim();
+    const thirdTitle = (await posters.nth(2).innerText()).trim();
+    await expect(spotlight).toContainText(firstTitle);
+    await posters.nth(2).click();
+    await expect(posters.nth(2)).toHaveClass(/is-focused/);
+    await expect(spotlight).toContainText(thirdTitle);
+
     await page.getByRole("button", {name:"全部书影音 13"}).click();
     await expect(posters).toHaveCount(12);
     await page.getByRole("button", {name:/加载更多.*1 条/}).click();

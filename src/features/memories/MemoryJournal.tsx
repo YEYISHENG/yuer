@@ -38,6 +38,7 @@ import {
   type JournalFilter
 } from "./journalPresentation";
 import { MemoryJournalEditor, MemoryPhoto } from "./MemoryJournalEditor";
+import { MediaPosterShelf } from "./MediaPosterShelf";
 import { type JournalWrite } from "./journalWrite";
 import { WorkCover } from "./WorkPicker";
 import "./memoryJournal.css";
@@ -259,9 +260,10 @@ export function MemoryJournal({
   function renderGroup(category: JournalFilter) {
     const group = selected.filter((card) => categoryOf(card) === category);
     if (!group.length && (!full || !shown.some(card => categoryOf(card) === category))) return null;
-    const limit = category === "media" ? narrow ? 3 : 4 : category === "plans" ? 3 : 2;
+    const limit = category === "media" ? 8 : category === "plans" ? 3 : 2;
+    const moreThreshold = category === "media" ? (narrow ? 3 : 4) : limit;
     const hideCompleted = category === "plans" && !query && group.some(card => card.journal?.done);
-    const more = !full && (group.length > limit || hideCompleted) && (
+    const more = !full && (group.length > moreThreshold || hideCompleted) && (
       <button type="button" className="journal-expand" aria-label={`全部${journalLabels[category]} ${group.length}`} onClick={() => browse(category)}>
         全部 {group.length}<ChevronRight size={14} />
       </button>
@@ -381,25 +383,36 @@ export function MemoryJournal({
               <FilterRow label="作品排序" value={sort} change={setSort} options={{updated:"最近更新", created:"最近添加", score:"我的评分", name:"名称"}} />
             </>}
             {entries.length > 0 ? (
-              <div className="journal-posters" data-library={full}>
-                {entries.map((card) => {
-                  const work = card.journal?.work;
-                  return (
-                    work && (
-                      <button
-                        type="button"
-                        key={card.id}
-                        data-memory-id={card.id}
-                        onClick={(event) => open(card, event.currentTarget)}
-                      >
-                        <WorkCover work={work} asset={media.get(card.journal?.posterId ?? "")} />
-                        <span>{work.title}</span>
-                        {full && <small>{card.reviews?.[activeMember.id]?.score ? "★ " + card.reviews[activeMember.id].score : workStatusLabels(work.kind)[card.journal?.status ?? "doing"]}</small>}
-                      </button>
-                    )
-                  );
-                })}
-              </div>
+              full ? (
+                <div className="journal-posters" data-library={full}>
+                  {entries.map((card) => {
+                    const work = card.journal?.work;
+                    return (
+                      work && (
+                        <button
+                          type="button"
+                          key={card.id}
+                          data-memory-id={card.id}
+                          data-work-kind={work.kind}
+                          onClick={(event) => open(card, event.currentTarget)}
+                        >
+                          <WorkCover work={work} asset={media.get(card.journal?.posterId ?? "")} />
+                          <span>{work.title}</span>
+                          <small>{card.reviews?.[activeMember.id]?.score ? "★ " + card.reviews[activeMember.id].score : workStatusLabels(work.kind)[card.journal?.status ?? "doing"]}</small>
+                        </button>
+                      )
+                    );
+                  })}
+                </div>
+              ) : (
+                <MediaPosterShelf
+                  entries={entries}
+                  activeMember={activeMember}
+                  members={members}
+                  media={media}
+                  onOpen={open}
+                />
+              )
             ) : (
               <p className="journal-empty">这里还没有记录。</p>
             )}

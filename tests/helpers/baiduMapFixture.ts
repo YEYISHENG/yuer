@@ -162,8 +162,9 @@ export async function baiduMarkers(page: Page, click?: { symbol: string; via: "m
   return page.evaluate(click => {
     type Label = { content?: string; point: unknown; click: () => void };
     const state = (window as unknown as {
-      __footprintMapState: { overlays: Label[]; clickMap: (point: unknown, overlay: Label) => void }
+      __footprintMapState?: { overlays: Label[]; clickMap: (point: unknown, overlay: Label) => void }
     }).__footprintMapState;
+    if (!state) return [];
     const labels = state.overlays.flatMap(overlay => {
       if (!overlay.content) return [];
       const element = document.createElement("div");

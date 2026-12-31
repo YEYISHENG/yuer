@@ -1111,11 +1111,13 @@ test("交流页侧栏互斥，完成任务飞入记录，档案筛选不跳动",
   await page.evaluate(()=>Object.defineProperty(navigator,"vibrate",{value:(p:number[])=>{document.body.dataset.pulse=JSON.stringify(p);return true}}));
   await expect(page.locator(".ideas-records-list")).toHaveCSS("margin-left","0px");
   const rail = page.getByRole("group",{name:"想法工具"});
-  const tools = await rail.boundingBox();
-  const heading = await page.locator(".ideas-feed-view h1").boundingBox();
-  expect(tools!.height).toBeGreaterThan(tools!.width);
-  expect(tools!.x).toBeLessThanOrEqual(heading!.x+2);
-  expect(tools!.y).toBeGreaterThan(heading!.y+heading!.height);
+  const {tools, heading} = await rail.evaluate(node => ({
+    tools: node.getBoundingClientRect().toJSON(),
+    heading: document.querySelector(".ideas-feed-view h1")!.getBoundingClientRect().toJSON()
+  }));
+  expect(tools.height).toBeGreaterThan(tools.width);
+  expect(tools.x).toBeLessThanOrEqual(heading.x+2);
+  expect(tools.y).toBeGreaterThan(heading.y+heading.height);
   await rail.getByRole("button",{name:/今日灵感/}).click({timeout:3000});
   await expect(page.getByLabel("搜索城市")).toBeVisible();
   const delta = () => page.evaluate(()=>{

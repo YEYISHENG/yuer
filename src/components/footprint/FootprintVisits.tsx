@@ -166,133 +166,120 @@ export function FootprintVisitComposer({
             setSaving(false);
           }
         }}>
-          <div className="visit-form-section">
-            <p className="footprint-visit-venue"><MapPin size={16} /> {placeName}</p>
+          <p className="footprint-visit-venue"><MapPin size={16} /> {placeName}</p>
+          <div className="visit-quick-fields">
+            <DatePicker compact value={date} onChange={setDate} title="选择到访日期"
+              ariaLabel="到访日期" allowClear={false} disabled={saving} />
             <StarRating label="评分" unit="分" value={rating} onChange={setRating} disabled={saving} />
-            <div className="footprint-visit-form-grid">
-              <div className="visit-form-control">
-                <span className="visit-form-control-label">到访日期</span>
-                <DatePicker
-                  value={date}
-                  onChange={setDate}
-                  title="选择到访日期"
-
-                  ariaLabel="到访日期"
-                  placeholder="请选择日期"
-
-                  allowClear={false}
-                  disabled={saving}
-                />
-              </div>
-              <div className="visit-form-control">
-                <span className="visit-form-control-label">到访时间</span>
-                <TimePicker
-                  value={time}
-                  onChange={setTime}
-                  title="选择到访时间"
-
-                  ariaLabel="到访时间"
-                  placeholder="选填时间"
-                  disabled={saving}
-                />
-              </div>
-              <label>分类<input value={primaryCategory} maxLength={40} placeholder={categories.category ?? "选填"} onChange={(event) => setPrimaryCategory(event.currentTarget.value)} /></label>
-              <label>细分<input value={subcategory} maxLength={40} placeholder={primaryCategory ? "选填" : categories.subcategory ?? "选填"} onChange={(event) => setSubcategory(event.currentTarget.value)} /></label>
+          </div>
+          <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
+          <label className="footprint-visit-photo-picker">
+            <Camera size={17} />
+            <span>
+              {processingPhotos
+                ? "正在压缩照片…"
+                : photoCount
+                  ? `添加照片 · ${photoCount}/${footprintVisitPhotoLimit}`
+                  : "添加照片"}
+            </span>
+            <input
+              aria-label="添加到访照片"
+              type="file"
+              multiple
+              accept="image/*"
+              disabled={saving || processingPhotos}
+              onChange={async (event) => {
+                const selected = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (!selected.length) return;
+                const remaining = footprintVisitPhotoLimit - photoCount;
+                if (remaining <= 0) {
+                  setError(`最多可添加 ${footprintVisitPhotoLimit} 张照片。`);
+                  return;
+                }
+                setProcessingPhotos(true);
+                setError("");
+                try {
+                  const { files: ready, error: photoError } = await preparePhotoFiles(selected, {
+                    maxCount: remaining,
+                    maxBytes: maxPhotoBytes
+                  });
+                  if (ready.length) setPhotos((current) => [...current, ...ready]);
+                  if (photoError) setError(photoError);
+                } finally {
+                  setProcessingPhotos(false);
+                }
+              }}
+            />
+          </label>
+          {photoCount ? (
+            <div className="visit-form-photo-grid">
+              {retainedPhotoIds.map((photoId, index) => (
+                <div key={photoId}>
+                  <FootprintCoverImage localMediaId={shared ? undefined : photoId} serverMediaAssetId={shared ? photoId : undefined} mediaAssets={mediaAssets} alt={`已保存照片 ${index + 1}`} />
+                  {(!shared || mediaAssets.some(asset => asset.id === photoId && asset.ownerId === memberId)) &&
+                  <button className="icon-button" type="button" aria-label={`移除已保存照片 ${index + 1}`} disabled={saving}
+                    onClick={e => {
+                      prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                      setRetainedPhotoIds((current) => current.filter((id) => id !== photoId));
+                    }}><X size={13} /></button>}
+                </div>
+              ))}
+              {photos.map((photo, index) => (
+                <div key={`${photo.name}-${photo.lastModified}-${index}`}>
+                  <NewVisitPhoto file={photo} />
+                  <button className="icon-button" type="button" aria-label={`移除新照片 ${index + 1}`} disabled={saving}
+                    onClick={e => {
+                      prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                      setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                    }}><X size={13} /></button>
+                </div>
+              ))}
             </div>
-          </div>
+          ) : null}
+          <details className="visit-details" open={Boolean(existing)}>
+            <summary>更多细节</summary>
+            <div className="visit-form-section">
+              <div className="footprint-visit-form-grid">
+                <div className="visit-form-control">
+                  <span className="visit-form-control-label">到访时间</span>
+                  <TimePicker
+                    value={time}
+                    onChange={setTime}
+                    title="选择到访时间"
 
-          <div className="visit-form-section">
-            <label className="footprint-visit-photo-picker">
-              <Camera size={17} />
-              <span>
-                {processingPhotos
-                  ? "正在压缩照片…"
-                  : photoCount
-                    ? `添加照片 · ${photoCount}/${footprintVisitPhotoLimit}`
-                    : "添加照片"}
-              </span>
-              <input
-                aria-label="添加到访照片"
-                type="file"
-                multiple
-                accept="image/*"
-                disabled={saving || processingPhotos}
-                onChange={async (event) => {
-                  const selected = Array.from(event.currentTarget.files ?? []);
-                  event.currentTarget.value = "";
-                  if (!selected.length) return;
-                  const remaining = footprintVisitPhotoLimit - photoCount;
-                  if (remaining <= 0) {
-                    setError(`最多可添加 ${footprintVisitPhotoLimit} 张照片。`);
-                    return;
-                  }
-                  setProcessingPhotos(true);
-                  setError("");
-                  try {
-                    const { files: ready, error: photoError } = await preparePhotoFiles(selected, {
-                      maxCount: remaining,
-                      maxBytes: maxPhotoBytes
-                    });
-                    if (ready.length) setPhotos((current) => [...current, ...ready]);
-                    if (photoError) setError(photoError);
-                  } finally {
-                    setProcessingPhotos(false);
-                  }
-                }}
-              />
-            </label>
-            {photoCount ? (
-              <div className="visit-form-photo-grid">
-                {retainedPhotoIds.map((photoId, index) => (
-                  <div key={photoId}>
-                    <FootprintCoverImage localMediaId={shared ? undefined : photoId} serverMediaAssetId={shared ? photoId : undefined} mediaAssets={mediaAssets} alt={`已保存照片 ${index + 1}`} />
-                    {(!shared || mediaAssets.some(asset => asset.id === photoId && asset.ownerId === memberId)) &&
-                    <button className="icon-button" type="button" aria-label={`移除已保存照片 ${index + 1}`} disabled={saving}
-                      onClick={e => {
-                        prepareSand(e.currentTarget.parentElement, "sand", "danger")();
-                        setRetainedPhotoIds((current) => current.filter((id) => id !== photoId));
-                      }}><X size={13} /></button>}
-                  </div>
-                ))}
-                {photos.map((photo, index) => (
-                  <div key={`${photo.name}-${photo.lastModified}-${index}`}>
-                    <NewVisitPhoto file={photo} />
-                    <button className="icon-button" type="button" aria-label={`移除新照片 ${index + 1}`} disabled={saving}
-                      onClick={e => {
-                        prepareSand(e.currentTarget.parentElement, "sand", "danger")();
-                        setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index));
-                      }}><X size={13} /></button>
-                  </div>
-                ))}
+                    ariaLabel="到访时间"
+                    placeholder="选填时间"
+                    disabled={saving}
+                  />
+                </div>
+                <label>分类<input value={primaryCategory} maxLength={40} placeholder={categories.category ?? "选填"} onChange={(event) => setPrimaryCategory(event.currentTarget.value)} /></label>
+                <label>细分<input value={subcategory} maxLength={40} placeholder={primaryCategory ? "选填" : categories.subcategory ?? "选填"} onChange={(event) => setSubcategory(event.currentTarget.value)} /></label>
               </div>
-            ) : null}
-          </div>
-
-          <div className="visit-form-section">
-            <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
-            {isFood || cost || highlights ? (
-              <div className="footprint-visit-food">
-                <p className="visit-revisit-label">人均和推荐菜（可选）</p>
-                <div className="footprint-visit-form-grid">
-                  <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
-                  <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
+              {isFood || cost || highlights ? (
+                <div className="footprint-visit-food">
+                  <p className="visit-revisit-label">人均和推荐菜（可选）</p>
+                  <div className="footprint-visit-form-grid">
+                    <label>人均（元）<input inputMode="decimal" type="number" min={0} max={100000} step={0.01} value={cost} onChange={(event) => setCost(event.currentTarget.value)} /></label>
+                    <label>推荐菜<input value={highlights} maxLength={200} onChange={(event) => setHighlights(event.currentTarget.value)} /></label>
+                  </div>
+                </div>
+              ) : null}
+              <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
+              <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
+              <div>
+                <p className="visit-revisit-label" id={revisitLabelId}>还想再去吗</p>
+                <div className="visit-revisit-options" role="group" aria-labelledby={revisitLabelId}>
+                  {footprintRevisitValues.map((option) => (
+                    <button type="button" className="ghost-button" key={option} aria-pressed={revisit === option}
+                      onClick={() => setRevisit(revisit === option ? undefined : option)}>{revisitLabels[option]}</button>
+                  ))}
                 </div>
               </div>
-            ) : null}
-            <label>标签<input value={tags} maxLength={200} placeholder="用顿号或逗号分隔" onChange={(event) => setTags(event.currentTarget.value)} /></label>
-            <label>店铺链接<input type="url" value={shopUrl} maxLength={2000} placeholder="粘贴店铺页地址" onChange={(event) => setShopUrl(event.currentTarget.value)} /></label>
-            <div>
-              <p className="visit-revisit-label" id={revisitLabelId}>还想再去吗</p>
-              <div className="visit-revisit-options" role="group" aria-labelledby={revisitLabelId}>
-                {footprintRevisitValues.map((option) => (
-                  <button type="button" className="ghost-button" key={option} aria-pressed={revisit === option}
-                    onClick={() => setRevisit(revisit === option ? undefined : option)}>{revisitLabels[option]}</button>
-                ))}
-              </div>
+              <label>归入出行<input value={outingName} maxLength={60} list={outingOptionsId} placeholder="选填，默认按同日回看" onChange={(event) => setOutingName(event.currentTarget.value)} /></label>
+              <datalist id={outingOptionsId}>{outings.map((name) => <option key={name} value={name} />)}</datalist>
             </div>
-            <label>归入出行<input value={outingName} maxLength={60} list={outingOptionsId} placeholder="选填，默认按同日回看" onChange={(event) => setOutingName(event.currentTarget.value)} /></label>
-            <datalist id={outingOptionsId}>{outings.map((name) => <option key={name} value={name} />)}</datalist>
-          </div>
+          </details>
 
           {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
           <footer className="modal-footer visit-form-footer">

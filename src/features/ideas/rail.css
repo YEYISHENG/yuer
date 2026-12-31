@@ -55,3 +55,27 @@
 }
 @keyframes rail-orient { 80% { transform: rotate(736deg); } 100% { transform: rotate(720deg); } }
 @keyframes rail-unfold { from { opacity: .2; clip-path: inset(0 100% 0 0 round 20px); transform: translateX(-14px); } to { opacity: 1; clip-path: inset(0 round 20px); transform: none; } }
+
+:is(.rail-sheet,.task-scroll,.inspiration-memory .modal-scroll,.inspiration-memory textarea) { scrollbar-width: none; }
+:is(.rail-sheet,.task-scroll,.inspiration-memory .modal-scroll,.inspiration-memory textarea)::-webkit-scrollbar { display: none; }
+@supports (animation-timeline: scroll(self)) {
+  .ideas-rail[data-motion=true] .rail-sheet:not(:has(.task-scroll)) {
+    animation: rail-unfold .36s cubic-bezier(.2,.8,.25,1) both, scroll-fade auto linear both;
+    animation-timeline: auto, scroll(self);
+  }
+  .task-scroll {
+    animation: scroll-fade auto linear both;
+    animation-timeline: scroll(self);
+
+  }
+}
+@keyframes scroll-fade {
+  0%, 98% { mask-image: linear-gradient(black calc(100% - 14px),transparent); }
+  100% { mask-image: none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .rail-tools small { animation: count-pop .32s ease-out; }
+}
+@keyframes count-pop { 45% { transform: scale(1.28); } }
+.quest-flight { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; }
+.quest-flight i { position: absolute; left: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor, 0 0 14px currentColor; opacity: 0; }

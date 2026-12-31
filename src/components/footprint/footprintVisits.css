@@ -238,13 +238,22 @@
   outline-offset: 2px;
 }
 
+.visit-quick-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-2);
+}
+.visit-quick-fields .score-stars { display: none; }
 .visit-form-section {
   display: grid;
   gap: 12px;
-  padding: 13px;
-  border: 1px solid var(--glass-control-border);
-  border-radius: var(--radius-card);
-  background: var(--glass-control-bg);
+  padding-block: var(--space-2);
+}
+.visit-details summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+  line-height: var(--control-height);
+  font-size: var(--font-label);
 }
 
 .visit-form-photo-grid {
@@ -605,10 +614,7 @@
   flex: 1;
 }
 
-.footprint-wishlist-scope {
-  color: var(--muted);
-  font-size: var(--font-caption);
-}
+
 
 .footprint-wishlist-actions {
   display: flex;

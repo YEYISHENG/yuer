@@ -374,3 +374,7 @@
 .quest-guide-source-link:hover {
   text-decoration: underline;
 }
+
+.diary-heading .page-intro { grid-column: 1 / -1; flex-basis: 100%; }
+.summary-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-inline-start: auto; }
+.summary-title-row .summary-actions button { padding-inline: var(--space-2); }

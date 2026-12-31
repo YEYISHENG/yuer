@@ -1,6 +1,6 @@
 import { prepareSand } from "../../ui/effects";
 import { Collection } from "../../ui/Collection";
-import { Bookmark, MapPin, Star, Trash2 } from "lucide-react";
+import { MapPin, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FootprintFavoritePlace, FootprintWishlistPriority } from "../../../shared/partnerSpaceContracts";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
@@ -8,11 +8,10 @@ import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 type WishlistEntry = FootprintFavoritePlace & { id: string };
 
 export function FootprintWishlist({
-  places, visitedPlaceIds, shared, onSelectOnMap, onUpdate, onRecordVisit
+  places, visitedPlaceIds, onSelectOnMap, onUpdate, onRecordVisit
 }: {
   places: WishlistEntry[];
   visitedPlaceIds: ReadonlySet<string>;
-  shared: boolean;
   onSelectOnMap: () => void;
   onUpdate: (place: FootprintFavoritePlace, action: FootprintWishlistPriority | "remove") => Promise<void>;
   onRecordVisit: (place: FootprintFavoritePlace) => void;
@@ -51,10 +50,6 @@ export function FootprintWishlist({
 
   return (
     <section className="footprint-visit-panel" role="tabpanel" aria-label="想去清单">
-      <div className="section-heading section-heading-between">
-        <div><Bookmark size={17} /><h2>想去清单</h2></div>
-        <span className="footprint-wishlist-scope">{shared ? "双方共用" : "本机清单"}</span>
-      </div>
       <div
         ref={priorityPill.containerRef}
         className="footprint-visit-grouping footprint-wishlist-priorities glass-segment-track glass-pill-bar"

@@ -31,7 +31,6 @@
   font-size: var(--font-page-title);
 }
 
-.footprint-head p,
 .server-map-detail p,
 .footprint-detail p {
   margin: 0;

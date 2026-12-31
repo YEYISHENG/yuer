@@ -2,13 +2,13 @@ import { expect, test } from "@playwright/test";
 import { joinTwoPersonSpace } from "./helpers/settings";
 import { openPrototypeTab } from "./helpers/v3JourneyPrototype";
 
-test("记录空周只给一次提示，窄屏保留写记录与摘要操作", async ({ page }) => {
+test("记录空周只给一次提示，窄屏保留归档与摘要操作", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
   await page.goto("/");
   await openPrototypeTab(page, "记录");
   await expect(page.getByRole("heading", { level: 1, name: "记录" })).toHaveCSS("font-size", "28px");
-  await expect(page.getByRole("button", { name: "写记录" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "写记录" })).toHaveCount(0);
   const chart = page.getByRole("region", { name: "本周共享记录" });
   await expect(chart).toBeInViewport();
   await expect(page.getByRole("group", {name: "回看节奏"})).toHaveCount(0);
@@ -28,8 +28,8 @@ test("记录空周只给一次提示，窄屏保留写记录与摘要操作", as
   await page.addStyleTag({ content: ":root { font-size: 125% }" });
 
   expect(await page.locator(".phone-content").evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-  await page.getByRole("button", { name: "写记录" }).click();
-  await expect(page.getByRole("button", { name: "发布", exact: true })).toBeVisible();
+  await expect(page.locator(".summary-title-row button")).toHaveText([/全部记录/, "本周摘要"]);
+  await expect(page.locator(".summary-card").getByRole("button",{name:"全部记录"})).toBeInViewport();
 });
 
 test("本周图表按自然周计数，近七天摘要保留上周末的记录", async ({ page }) => {
@@ -44,7 +44,7 @@ test("本周图表按自然周计数，近七天摘要保留上周末的记录",
   });
   await page.goto("/");
   await openPrototypeTab(page, "记录");
-  const history = page.locator("header").getByRole("button", { name: "全部记录" });
+  const history = page.locator(".summary-title-row").getByRole("button", { name: "全部记录" });
   await expect(history).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("region", { name: "本周共享记录" })).toContainText("本周共 3 条");
 
@@ -105,7 +105,7 @@ test("记录摘要保留五类内容，私密记忆按成员隔离", async ({ pa
   await expect(review).not.toContainText("秘密礼物");
 });
 
-test("手账首页保留往年同日，正文常驻想法，搜索与写作留在记录页", async ({ page }) => {
+test("手账首页保留往年同日，正文常驻想法，归档搜索留在记录页，发布集中在想法页", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.clock.setFixedTime(new Date(2026, 11, 28, 12));
   await page.addInitScript(() => {
@@ -128,12 +128,13 @@ test("手账首页保留往年同日，正文常驻想法，搜索与写作留�
   await page.locator(".record-card").click();
   await page.getByRole("button", { name: "返回记录" }).click();
   await expect(page.getByLabel("搜索共享记录")).toHaveValue("雨天");
-  await page.getByRole("button", { name: "写记录" }).click();
+  await openPrototypeTab(page, "想法");
+  await page.getByRole("button", { name: "发布想法" }).click();
   await page.getByLabel("记录内容", { exact: true }).fill("今天有星星");
   const publish = page.getByRole("button", { name: "发布", exact: true });
   await expect(publish).toBeInViewport({ ratio: 1 });
   await publish.click();
-  await expect(page.locator('[aria-current="page"]')).toHaveText("记录");
+  await expect(page.locator('[aria-current="page"]')).toHaveText("想法");
   await openPrototypeTab(page, "想法");
   await expect(page.locator(".record-card").first()).toContainText("今天有星星");
 });
@@ -163,7 +164,8 @@ test("空间读取中断不展示空数据，自动与手动重试成功后清�
   const partner = await joinTwoPersonSpace(page, browser, "加载恢复");
   try {
     await openPrototypeTab(page, "记录");
-    await page.getByRole("button", { name: "写记录" }).click();
+    await openPrototypeTab(page, "想法");
+  await page.getByRole("button", { name: "发布想法" }).click();
     await page.getByLabel("记录内容", { exact: true }).fill("周末看海");
     await page.getByRole("button", { name: "发布", exact: true }).click();
     await openPrototypeTab(page, "想法");

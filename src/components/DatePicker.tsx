@@ -13,9 +13,10 @@ function parseDateKey(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function formatTriggerDate(value: string): string {
+function formatTriggerDate(value: string, compact: boolean): string {
   const parsed = parseDateKey(value);
   if (!parsed) return "";
+  if (compact) return parsed.toDateString() === new Date().toDateString() ? "今天" : value;
   return parsed.toLocaleDateString("zh-CN", {
     year: "numeric",
     month: "long",
@@ -31,6 +32,7 @@ export function DatePicker({
   ariaLabel,
   placeholder = "选择日期",
   disabled = false,
+  compact = false,
   allowClear = true
 }: {
   value: string;
@@ -39,6 +41,7 @@ export function DatePicker({
   ariaLabel?: string;
   placeholder?: string;
   disabled?: boolean;
+  compact?: boolean;
   allowClear?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +50,7 @@ export function DatePicker({
   function choose(date: Date) {
     setDraft({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() });
   }
-  const formattedValue = formatTriggerDate(value);
+  const formattedValue = formatTriggerDate(value, compact);
   const { year, month, day } = draft;
   const maxDay = monthDays(year, month);
   const picked = wheelDate(year, month, day);

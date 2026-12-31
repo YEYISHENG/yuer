@@ -45,8 +45,9 @@ function SummaryBlock({ title, children }: { title: string; children: ReactNode[
 }
 
 export function WeeklyReview({
-  records, summary, members, isGenerating, onGenerate, error
+  onArchive, records, summary, members, isGenerating, onGenerate, error
 }: {
+  onArchive: () => void;
   records: readonly { createdAt: string }[];
   summary: WeeklySummary | V2WeeklySummary | null;
   members?: V2Member[];
@@ -62,7 +63,10 @@ export function WeeklyReview({
     <section className="summary-card" aria-label="本周值得回看">
       <div className="summary-title-row">
         <h2 className="section-title">共同记录</h2>
-        <button className="ghost-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">本周摘要</button>
+        <div className="summary-actions">
+          <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${records.length} 条共享记录`} onClick={onArchive}>全部记录 <span>{records.length}</span></button>
+          <button className="ghost-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">本周摘要</button>
+        </div>
       </div>
       <RecordWeekChart records={records} />
       {open && <AppModal className="weekly-modal" label="本周摘要" title="本周摘要" onClose={() => setOpen(false)}>
@@ -394,6 +398,10 @@ const PREFERENCE_OPTIONS = [
   { key: "manual", label: "手动生成", payload: { cadence: "manual" as V2SummaryCadence, paused: false } },
   { key: "paused", label: "先暂停", payload: { paused: true } },
 ] as const;
+
+export function summaryPreferenceLabel(preference: V2SummaryPreference | null) {
+  return PREFERENCE_OPTIONS.find(option => option.key === (preference?.paused ? "paused" : preference?.cadence))?.label ?? PREFERENCE_OPTIONS[0].label;
+}
 
 export function SummaryPreferenceControls({
   preference,

@@ -27,6 +27,8 @@ test("滑动长正文后工具栏停在左侧原位", async ({page})=>{
 
 test("手指从任务卡起滑可看完整末项，标题和背景保持静止",async ({page})=>{
   await page.getByRole("button",{name:/主线 \/ 支线/}).click();
+  await expect(page.locator(".rail-tools button:first-child small")).toHaveText("5",{timeout:1200});
+  await expect(page.locator(".task-scroll")).toHaveCSS("scrollbar-width","none");
   const cards=page.locator(".proposal-card");
   await expect(cards).toHaveCount(5);
   await page.waitForTimeout(450);

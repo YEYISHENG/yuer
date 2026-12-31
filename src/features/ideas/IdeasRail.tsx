@@ -5,10 +5,11 @@ import "./rail.css";
 
 export type IdeasTool = "tasks" | "inspiration" | null;
 
-export function IdeasRail({ tool, change, count, children }: {
+export function IdeasRail({ tool, change, count, tasks, children }: {
   tool: IdeasTool;
   change: (next: IdeasTool) => void;
   count: number;
+  tasks: number;
   children: ReactNode;
 }) {
   const rail = useRef<HTMLDivElement>(null);
@@ -39,8 +40,8 @@ export function IdeasRail({ tool, change, count, children }: {
   return <div ref={rail} className="ideas-rail" data-motion={motionAllowed()}>
     {tool && <button className="rail-backdrop" type="button" onClick={()=>change(null)} aria-label="收起侧栏" />}
     <div className="rail-tools glass-segment-track" role="group" aria-label="想法工具">
-      <button type="button" aria-expanded={tool==="tasks"} title="主线 / 支线 / DLC" onClick={()=>toggle("tasks")}>
-        <Sword /><Sword />
+      <button type="button" aria-expanded={tool==="tasks"} aria-label="主线 / 支线 / DLC" aria-description={`进行中 ${tasks} 项`} title="主线 / 支线 / DLC" onClick={()=>toggle("tasks")}>
+        <Sword /><Sword />{tasks > 0 && <small key={tasks}>{tasks}</small>}
       </button>
       <button type="button" aria-label="今日灵感" aria-expanded={tool==="inspiration"} title="今日灵感" onClick={()=>toggle("inspiration")}>
         <Compass />{count > 0 && <small>{count}</small>}

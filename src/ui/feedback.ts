@@ -7,7 +7,7 @@ export const patterns = {
   success: [18, 60, 18, 85, 80],
   achievement: [20, 65, 50, 85, 20, 110, 120],
   warning: [110, 170, 110],
-  sand: [68, 32, 24, 38, 21, 52, 18, 74, 16, 100, 14, 145, 12, 236, 48, 95, 20]
+  sand: [85, sandImpactMs - 85, 45, 46, 30, 68, 20, 95, 13, 120, 8]
 };
 const pulses = { ...patterns, wheelTick: [13], wheelLock: [22] };
 export const scenes = {
@@ -66,8 +66,7 @@ export function createFeedback(send: (pattern: number[]) => boolean) {
     if (now - last < interval) return;
     const pattern = pulses[effect].map((v, i) => (i % 2 ? v : Math.round(v * settings.strength)));
     // 流沙不同强度共用触底时刻，用触底前的留白补偿脉冲长度。
-    if (effect === "sand")
-      pattern[pattern.length - 4] = sandImpactMs - pattern.slice(0, -4).reduce((a, b) => a + b, 0);
+    if (effect === "sand") pattern[1] = sandImpactMs - pattern[0];
     const sent = send(pattern);
     if (!sent) return;
     last = now;

@@ -1,11 +1,10 @@
-export const sandImpactMs = 850;
-export const sandDuration = 1300;
+export const sandImpactMs = 1300;
+export const sandDuration = 2000;
 
 type Grain = {
   x: number;
   y: number;
-  dx: number;
-  dy: number;
+  lift: number;
   target: number;
   start: number;
   impact: number;
@@ -15,19 +14,19 @@ type Grain = {
 
 export function sandPosition(g: Grain, ms: number, surface: (x: number) => number, local = false) {
   const age = Math.max(0, ms - g.start);
-  const spread = local ? 0 : fallProgress(age / 280);
+  const t = Math.min(1, age / (g.impact - g.start));
   const elapsed = Math.max(0, ms - g.impact);
-  const phase = Math.min(1, elapsed / (local ? 110 : 215));
-  // 抛到顶点后由重力加速，再逐渐减速靠近底栏。
-  const time = local ? 0 : Math.max(0, Math.min(1, (age - 280) / (g.impact - g.start - 280)));
-  const fall = local ? fallProgress(age / (g.impact - g.start)) : time * time * (3 - 2 * time);
-  const burstX = g.x + g.dx * spread;
-  const burstY = g.y + g.dy * spread;
-  const x = burstX + (g.target - burstX) * fall + g.slide * Math.min(1, elapsed / 320);
-  const floor = surface(x);
-  const height = Math.min(24, Math.max(0, floor - burstY) * g.bounce ** 2);
-  const y = burstY + (floor - burstY) * fall - height * 4 * phase * (1 - phase);
-  return { x, y, fall, spread };
+  const period = local ? 110 : 135 + g.bounce * 500;
+  const rebound = !local && elapsed > period;
+  const phase = Math.min(1, rebound ? (elapsed - period) / (period * 0.42) : elapsed / period);
+  // 水平速度指数衰减，竖直方向按落点反求恒定加速度。局部勾选保持短程消散。
+  const fall = local ? fallProgress(t) : t * t;
+  const drift = local ? fall : Math.expm1(-2.8 * t) / Math.expm1(-2.8);
+  const x = g.x + (g.target - g.x) * drift + g.slide * Math.min(1, elapsed / 320);
+  const floor = surface(elapsed ? x : g.target);
+  const height = Math.min(32, Math.max(0, floor - g.y) * g.bounce ** 2) * (rebound ? 0.42 ** 2 : 1);
+  const y = g.y + (floor - g.y) * fall - g.lift * t * (1 - t) - height * 4 * phase * (1 - phase);
+  return { x, y, fall };
 }
 
 // 三次贝塞尔，纵向控制点为 0、1、1、1。

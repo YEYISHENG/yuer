@@ -657,6 +657,7 @@ test("草稿箱支持保存后继续编辑和丢弃", async ({ page }) => {
   await page.getByRole("button", { name: "继续" }).click();
   await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("继续编辑后的草稿内容。");
   await page.getByRole("button", { name: /丢弃草稿/ }).click();
+  await expectPaintedEffect(page, "sand");
   await expect(page.getByLabel("草稿箱")).not.toBeVisible();
 });
 
@@ -968,6 +969,53 @@ test("书影音查询后才出现候选并保留书封、链接和双人评论",
     await expect(partnerDetail).toContainText("周末一起读。");
     await expect(partnerDetail).toContainText("想再读一遍渡船夫那章。");
   } finally { await partner.context().close(); }
+});
+
+test("移出清单后地点原位沙化", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "清单移除");
+  const session = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
+  const response = await page.request.post(`/api/v2/spaces/${session.spaceId}/footprint-favorites`, {
+    headers: { Authorization: `Bearer ${session.token}` },
+    data: {
+      placeId: "tea", name: "梧桐茶馆", address: "北京市海淀区梧桐路", city: "北京市",
+      category: "餐饮", wishlistPriority: "want", center: { lat: 39.98, lng: 116.32, coordinateSystem: "bd09" }
+    }
+  });
+  expect(response.status()).toBe(201);
+  await partner.reload();
+  await openAppTab(partner, "足迹");
+  await partner.getByRole("tab", { name: "想去清单" }).click();
+  await partner.getByRole("button", { name: "移出清单" }).click();
+  await expectPaintedEffect(partner, "sand");
+  await expect(partner.getByRole("tabpanel", { name: "想去清单" })).not.toContainText("梧桐茶馆");
+  await partner.context().close();
+});
+
+test("珍珠磨砂弹窗没有嵌套白板，关闭按钮保留触控范围", async ({ page }) => {
+  await page.goto("/");
+  await openAppTab(page, "想法");
+  await page.getByRole("button", { name: "创建提案" }).click();
+  const dialog = page.getByLabel("创建提案弹窗");
+  for (const selector of [".proposal-form", ".modal-footer", ".modal-heading .icon-button"]) {
+    await expect(dialog.locator(selector)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+  await expect.poll(async () => (await dialog.locator(".modal-heading .icon-button").boundingBox())?.width).toBeGreaterThanOrEqual(44);
+});
+
+test("新建 DLC 排到主线和支线前，并回到横向列表起点", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "提案排序");
+  await openAppTab(page, "想法");
+  await createMainProposal(page, "第一条", "", "主线");
+  await createMainProposal(page, "第二条", "", "支线");
+  const strip = page.locator(".pending-proposals");
+  await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await createMainProposal(page, "最新番外", "", "DLC");
+  await expect(strip.locator(".proposal-card").first()).toContainText("最新番外");
+  await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBe(0);
+  await page.reload();
+  await openAppTab(page, "想法");
+  await expect(strip.locator(".proposal-card").first()).toContainText("最新番外");
+  await partner.context().close();
 });
 
 test("放弃提案成功后详情流沙消散并清理粒子", async ({ page, browser }) => {

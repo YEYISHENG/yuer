@@ -401,7 +401,7 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   padding: 9px 11px;
   border: none;
   color: var(--ink);
-  background-color: var(--surface);
+  background-color: transparent;
   text-align: left;
   transition: background-color 0.16s ease;
 }
@@ -424,7 +424,8 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background-color: var(--well);
+  background: var(--pearl-film), var(--pearl-wash);
+  box-shadow: var(--pearl-edge);
   border: 0;
   border-radius: var(--radius-chip);
   text-align: center;
@@ -539,17 +540,11 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
   box-shadow: none;
 }
 
-.journal-group[data-category="anniversaries"] .journal-calendars > * {
-  background-color: var(--well);
-}
 
 .journal-group[data-category="anniversaries"] .journal-calendars > button:hover {
   background-color: var(--glass-hover-bg);
 }
 
-.journal-group[data-category="anniversaries"] .journal-calendar-leaf {
-  background-color: var(--surface);
-}
 
 .journal-group-heading {
   align-items: baseline;
@@ -2011,10 +2006,9 @@ body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
 }
 
 .journal-spotlight-badge {
-  flex-shrink: 0;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  background-color: var(--accent-soft);
+  max-width: 52%;
+  overflow-wrap: anywhere;
+  text-align: end;
   color: var(--accent-ink);
   font-size: var(--font-caption);
   font-weight: var(--weight-strong);

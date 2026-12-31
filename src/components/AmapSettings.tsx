@@ -20,12 +20,14 @@ export function AmapSettings({
   const [error, setError] = useState("");
   async function apply(action: Extract<AmapAction, { action: "save" | "delete" | "toggle" }>) {
     if (busy) return;
+    const finish = action.action === "delete" ? prepareSand(document.activeElement, "sand", "danger") : undefined;
     if (action.action === "delete" && !(await confirmAction("删除个人高德密钥？之后将使用当前底图的搜索服务。")))
       return;
     setBusy(true);
     setError("");
     try {
       onChange(await requestAmap(user, action));
+      finish?.();
       setKey("");
       setOpen(false);
     } catch (e) {
@@ -135,3 +137,4 @@ export function AmapSettings({
     </>
   );
 }
+import { prepareSand } from "../ui/effects";

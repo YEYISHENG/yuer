@@ -292,8 +292,8 @@ function dedupeCandidates(candidates: CandidateMemory[]) {
   });
 }
 
-function prepareMemoryRemoval() {
-  const target = document.querySelector(".journal-modal") ?? document.activeElement?.closest(".app-modal,article");
+function prepareDetailRemoval() {
+  const target = document.activeElement?.closest(".app-modal,article") ?? document.querySelector(".journal-modal, .footprint-dialog");
   return prepareSand(target ?? null, "sand", "danger");
 }
 
@@ -1024,14 +1024,16 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function handleDiscardV2Draft(draft: V2Draft) {
+  async function handleDiscardV2Draft(draft: V2Draft, row: Element | null) {
     if (!v2Space || !v2ActiveMember) return;
+    const finish = prepareSand(row, "sand", "danger");
     if (!await confirmAction("这条私密草稿会被丢弃，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
     setV2ContentError(null);
 
     try {
       await deleteV2Draft(v2Space.id, draft.id, v2ActiveSessionToken);
+      finish();
       if (editingV2DraftId === draft.id) handleCancelEditV2Draft();
       if (previewV2DraftId === draft.id) setPreviewV2DraftId(null);
       setV2Content((current) =>
@@ -1065,7 +1067,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function handleDeleteV2PrivateMemory(memory: V2MemoryCard) {
-    const finish = prepareMemoryRemoval();
+    const finish = prepareDetailRemoval();
     if (!v2Space || !v2ActiveMember) return;
     if (!await confirmAction("这张私密卡片会被删除，不会通知 TA。继续吗？")) return;
     setV2ContentStatus("saving");
@@ -1097,7 +1099,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     action: "request" | "withdraw" | "approve"
   ) {
     if (!v2Space || !v2ActiveMember) return;
-    const finish = prepareMemoryRemoval();
+    const finish = prepareDetailRemoval();
     const confirmMessage =
       action === "request"
         ? "这会向 TA 发起共享卡片删除确认。TA 同意前，卡片仍会保留。继续吗？"
@@ -1827,12 +1829,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   async function handleDeleteV3PrivateFootprintArea(area: V3FootprintArea) {
     if (!v2Space || !v2ActiveMember || area.visibility !== "private") return;
+    const finish = prepareDetailRemoval();
     if (!await confirmAction("删除私密足迹只会移除当前成员自己的私密标记。继续吗？")) return;
     setV2ContentStatus("footprint");
     setV2ContentError(null);
 
     try {
       await outbox.enqueue({ type: "area", action: "remove", value: area });
+      finish();
       setSummaryNotice(`已删除私密足迹「${area.name}」。`);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "删除私密足迹失败。");
@@ -1846,6 +1850,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     action: ServerFootprintDeleteAction
   ) {
     if (!v2Space || !v2ActiveMember || area.source === "proposal" || area.visibility !== "shared") return;
+    const finish = action === "approve" ? prepareDetailRemoval() : undefined;
     if (
       action === "request" &&
       !await confirmAction("共享足迹区域需要 TA 同意后才会删除。现在先发起删除确认吗？")
@@ -1869,6 +1874,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         action,
         v2ActiveSessionToken
       );
+      if (!result.footprintArea) finish?.();
       if (!result.footprintArea && area.coverMediaAssetId) {
         await deleteV2MediaAsset(v2Space.id, area.coverMediaAssetId, v2ActiveSessionToken).catch(() => undefined);
       }
@@ -1943,16 +1949,19 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (returnToFeed) setIdeasMode("feed");
   }
 
-  function discardCurrentDraft() {
+  function discardCurrentDraft(event: React.MouseEvent<HTMLButtonElement>) {
+    const finish = prepareSand(event.currentTarget.closest(".app-modal") ?? event.currentTarget.parentElement, "sand", "danger");
     if (v2Space) {
       void spaceComposer.run(async () => {
         await spaceComposer.discard();
+        finish();
         clearComposerState();
         await refreshV2Content();
       }, setV2ContentError);
       return;
     }
     const draftId = activeDraft?.id;
+    finish();
     setSpaceData((current) => ({
       ...current,
       drafts: draftId ? current.drafts.filter((draft) => draft.id !== draftId) : current.drafts
@@ -2242,6 +2251,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   async function updateFootprintAreaDeleteRequest(areaId: string) {
     const area = spaceData.footprintAreas.find((item) => item.id === areaId);
     if (!area) return;
+    const finish = prepareDetailRemoval();
 
     if (area.visibility === "shared") {
       if (!area.deleteRequestedBy) {
@@ -2276,6 +2286,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       return;
     }
 
+    finish();
     if (area.coverMediaId) void deleteLocalFootprintCover(area.coverMediaId).catch(() => undefined);
     setSpaceData((current) => ({
       ...current,
@@ -2318,7 +2329,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function deleteMemoryCard(memoryId: string) {
-    const finish = prepareMemoryRemoval();
+    const finish = prepareDetailRemoval();
     const memory = spaceData.memories.find((item) => item.id === memoryId);
     if (!memory) return;
 
@@ -3203,7 +3214,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 onEditV2DraftContentChange={setEditingV2DraftContent}
                 onCancelEditV2Draft={handleCancelEditV2Draft}
                 onSaveV2DraftEdit={(draft) => void handleSaveV2DraftEdit(draft)}
-                onDiscardV2Draft={(draft) => void handleDiscardV2Draft(draft)}
+                onDiscardV2Draft={handleDiscardV2Draft}
                 onPreviewV2Draft={handlePreviewV2Draft}
                 onPublishV2Draft={(draft) => void handlePublishV2Draft(draft, [])}
               />

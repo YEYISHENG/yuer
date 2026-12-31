@@ -135,7 +135,10 @@ export function ScheduleEditor({
               <button
                 type="button"
                 className="ghost-button"
-                onClick={() => set({ ...value, rules: value.rules.filter((_, n) => i !== n) })}
+                onClick={e => {
+                  prepareSand(e.currentTarget.closest("fieldset"), "sand", "danger")();
+                  set({ ...value, rules: value.rules.filter((_, n) => i !== n) });
+                }}
               >
                 移除
               </button>
@@ -175,3 +178,4 @@ export function ScheduleEditor({
     </AppModal>
   );
 }
+import { prepareSand } from "../../ui/effects";

@@ -248,14 +248,20 @@ export function FootprintVisitComposer({
                     <FootprintCoverImage localMediaId={shared ? undefined : photoId} serverMediaAssetId={shared ? photoId : undefined} mediaAssets={mediaAssets} alt={`已保存照片 ${index + 1}`} />
                     {(!shared || mediaAssets.some(asset => asset.id === photoId && asset.ownerId === memberId)) &&
                     <button className="icon-button" type="button" aria-label={`移除已保存照片 ${index + 1}`} disabled={saving}
-                      onClick={() => setRetainedPhotoIds((current) => current.filter((id) => id !== photoId))}><X size={13} /></button>}
+                      onClick={e => {
+                        prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                        setRetainedPhotoIds((current) => current.filter((id) => id !== photoId));
+                      }}><X size={13} /></button>}
                   </div>
                 ))}
                 {photos.map((photo, index) => (
                   <div key={`${photo.name}-${photo.lastModified}-${index}`}>
                     <NewVisitPhoto file={photo} />
                     <button className="icon-button" type="button" aria-label={`移除新照片 ${index + 1}`} disabled={saving}
-                      onClick={() => setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={13} /></button>
+                      onClick={e => {
+                        prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                        setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index));
+                      }}><X size={13} /></button>
                   </div>
                 ))}
               </div>
@@ -468,3 +474,4 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
     </section>
   );
 }
+import { prepareSand } from "../../ui/effects";

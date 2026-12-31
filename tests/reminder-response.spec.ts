@@ -27,6 +27,26 @@ test("文字沙化从两侧笔画原位开始，空白处没有中心爆点", as
   expect(counts[2]).toBeGreaterThan(40);
 });
 
+test("流沙碰撞微光只沿底栏落点短暂出现", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/src/ui/sand.ts";
+    const { impactLight } = await import(path);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d")!;
+    const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+    impactLight(ctx, 40, 20, 30, "#fff");
+    const first = alpha(40, 20);
+    impactLight(ctx, 40, 20, 30, "#fff");
+    const second = alpha(40, 20);
+    impactLight(ctx, 80, 20, 260, "#fff");
+    return [first, second, alpha(50, 20), alpha(40, 26), alpha(80, 20)];
+  });
+  expect(result[0]).toBeGreaterThan(0);
+  expect(result[1]).toBeGreaterThan(result[0]);
+  expect(result.slice(2)).toEqual([0, 0, 0]);
+});
+
 test("慢网提醒先呈现，失败可恢复，收起时白沙落到底栏", async ({ page }) => {
   await page.goto("/");
   await openPrototypeTab(page, "设置");

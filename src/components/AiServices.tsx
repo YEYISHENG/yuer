@@ -76,7 +76,9 @@ export default function AiServices({ user, onChange }: { user: string; onChange:
         feedback("success","action");
         setModalNotice("连接成功，模型已回复。");
       } else {
+        const finish = action.action === "delete" ? prepareSand(document.querySelector(".ai-form")?.closest(".app-modal") ?? null, "sand", "danger") : undefined;
         const updated = await send<AiSettings>(user, action);
+        finish?.();
         setSettings(updated);
         if(action.action!=="delete")feedback("confirm","action");
         if (action.action === "save" || action.action === "delete") {
@@ -411,3 +413,4 @@ function ModelRoutesModal({
     </AppModal>
   );
 }
+import { prepareSand } from "../ui/effects";

@@ -34,6 +34,9 @@
 
   /* 全站通透磨砂玻璃与液态胶囊光学色阶 */
   --glass-blur: 18px;
+  --pearl-film: linear-gradient(145deg, var(--glass-sheen-top), transparent 72%);
+  --pearl-edge: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 var(--glass-inner-shade);
+  --pearl-wash: color-mix(in srgb, var(--glass-control-bg) 72%, transparent);
   --glass-card-blur: 16px;
   --glass-modal-blur: 26px;
   --glass-dock-bg: rgb(255 253 248 / 0.36);

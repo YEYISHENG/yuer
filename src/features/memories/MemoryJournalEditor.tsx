@@ -482,7 +482,10 @@ export function MemoryJournalEditor({
                       <button
                         aria-label="移除照片"
                         type="button"
-                        onClick={() => setAssetIds((ids) => ids.filter((other) => other !== id))}
+                        onClick={e => {
+                          prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                          setAssetIds((ids) => ids.filter((other) => other !== id));
+                        }}
                       >
                         <X size={13} />
                       </button>
@@ -495,7 +498,10 @@ export function MemoryJournalEditor({
                     <button
                       aria-label="移除待上传照片"
                       type="button"
-                      onClick={() => setFiles((all) => all.filter((_, index) => index !== i))}
+                      onClick={e => {
+                        prepareSand(e.currentTarget.parentElement, "sand", "danger")();
+                        setFiles((all) => all.filter((_, index) => index !== i));
+                      }}
                     >
                       <X size={13} />
                     </button>
@@ -574,3 +580,4 @@ export function MemoryJournalEditor({
     </form>
   );
 }
+import { prepareSand } from "../../ui/effects";

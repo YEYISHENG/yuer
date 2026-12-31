@@ -30,6 +30,8 @@ export function ProposalSection({
   const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const proposalCards = [
     ...localProposals.map((proposal) => ({
+      id: proposal.id,
+      createdAt: proposal.createdAt,
       kind: proposal.kind,
       status: proposal.status,
       card: (variant: "card" | "history") => <ProposalCard
@@ -39,6 +41,8 @@ export function ProposalSection({
       />
     })),
     ...v2Proposals.map((proposal) => ({
+      id: proposal.id,
+      createdAt: proposal.createdAt,
       kind: proposal.kind,
       status: proposal.status,
       card: (variant: "card" | "history") => <V2MainProposalCard
@@ -48,7 +52,8 @@ export function ProposalSection({
       />
     }))
   ];
-  const activeProposalCards = proposalCards.filter(({ status }) => status === "active");
+  const activeProposalCards = proposalCards.filter(({ status }) => status === "active")
+    .sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0));
   const completedProposalCards = proposalCards.filter(({ status }) => status === "completed");
 
   const proposalList = proposalCards.filter(item => item.status === proposalMode &&
@@ -81,7 +86,7 @@ export function ProposalSection({
       {!ideasProposalCollapsed ? (
         <>
           {showExample ? <OnboardingExample kind="proposal" /> : (
-            <div className="proposal-strip pending-proposals">
+            <div key={activeProposalCards[0]?.id} className="proposal-strip pending-proposals">
               {activeProposalCards.length ? activeProposalCards.slice(0, 5).map(({ card }) => card("card")) : (
                 <ProposalEmptyCard
                   title="还没有新的冒险纸条"

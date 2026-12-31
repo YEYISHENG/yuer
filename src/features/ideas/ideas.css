@@ -37,6 +37,17 @@
   position: static;
 }
 
+.ideas-sticky-stack:not(.flow-stack)::before {
+  content: "";
+  position: absolute;
+  inset: -2px 0 0;
+  z-index: -1;
+  background: var(--glass-track-bg);
+  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  backdrop-filter: blur(var(--glass-modal-blur));
+  -webkit-backdrop-filter: blur(var(--glass-modal-blur));
+}
+
 .ideas-sticky-stack > * {
   pointer-events: auto;
   min-width: 0;
@@ -417,12 +428,6 @@
   color: var(--on-danger);
 }
 
-.modal-proposal-form {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
 
 .proposal-detail-meta {
   display: flex;
@@ -631,12 +636,7 @@
 
 .proposal-form {
   display: grid;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
+  gap: var(--space-3);
 }
 
 .proposal-form textarea {
@@ -647,10 +647,15 @@
 .kind-selector {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--glass-track-bg);
+  box-shadow: var(--pearl-edge);
 }
 
 .proposal-strip {
+  scroll-padding-inline: 2px;
   width: 100%;
   min-width: 0;
   display: flex;

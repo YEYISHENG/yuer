@@ -1,3 +1,4 @@
+import { prepareSand } from "../../ui/effects";
 import { Collection } from "../../ui/Collection";
 import { Bookmark, MapPin, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -34,11 +35,13 @@ export function FootprintWishlist({
     onSelectIndex: (index) => setPriority(index === 0 ? "want" : "must"),
   });
 
-  async function update(place: WishlistEntry, action: FootprintWishlistPriority | "remove") {
+  async function update(place: WishlistEntry, action: FootprintWishlistPriority | "remove", row?: Element | null) {
+    const finish = row && prepareSand(row, "sand", "danger");
     setPending(place.id);
     setError("");
     try {
       await onUpdate(place, action);
+      finish?.();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "暂时无法更新想去清单。");
     } finally {
@@ -85,7 +88,7 @@ export function FootprintWishlist({
               <Star size={15} />{priority === "want" ? "标为必去" : "移回想去"}
             </button>
             <button className="ghost-button danger" type="button" disabled={Boolean(pending)}
-              onClick={() => void update(place, "remove")}><Trash2 size={15} />移出清单</button>
+              onClick={e => void update(place, "remove", e.currentTarget.closest("article"))}><Trash2 size={15} />移出清单</button>
           </div>
         </article>
       )}</Collection> : <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>}

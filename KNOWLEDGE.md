@@ -52,3 +52,4 @@
 - 评估提醒延迟需分开测量点击至界面变化与写入响应。浏览器并行编译时首帧也可能超过 200ms，单次自动化点击耗时不能代表手机表现。见[慢网验收](tests/reminder-response.spec.ts)。
 - [记忆入口](src/features/memories/MemorySection.tsx)根据空间状态切换布局。验收正式版记忆页时使用隔离的双人测试空间并对齐主题，未入空间的本机示例页不能作为对照。
 - 移动浏览器测试确认，服务端写入后丢失回执会触发重放，照片和记录都需要稳定编号。见[重放验收](tests/offline.spec.ts)及[空间隔离测试](server/space/offline.test.ts)。
+- 横向滚动的提案条会保留原偏移量，新增提案时需同步重置滚动起点并对齐吸附内边距，见[新建 DLC 验收](tests/prototype.spec.ts)。

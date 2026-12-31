@@ -86,6 +86,7 @@ export function Wheel({
     | undefined
   >(undefined);
   const raw = useRef(0);
+  const crossedTick = useRef(false);
   const input = useRef({ time: 0, text: "" });
   const current = useRef(value);
   const column = useRef<HTMLDivElement>(null);
@@ -98,7 +99,7 @@ export function Wheel({
     if (next === current.current) return false;
     current.current = next;
     onChange(next);
-    feedback("tick", "control");
+    feedback("wheelTick", "control");
     return true;
   }
   function shift(distance: number) {
@@ -106,7 +107,10 @@ export function Wheel({
     const crossed = Math.round(raw.current);
     if (crossed) {
       if (!move(crossed)) raw.current = Math.sign(raw.current) * 0.28;
-      else raw.current -= crossed;
+      else {
+        crossedTick.current = true;
+        raw.current -= crossed;
+      }
     }
     setOffset(raw.current);
   }
@@ -168,7 +172,7 @@ export function Wheel({
         setOffset(raw.current);
         if (t === 1) {
           frame.current = 0;
-          if (snap) feedback("tick", "control");
+          if (snap && crossedTick.current) feedback("wheelLock", "control");
           return;
         }
       }
@@ -227,6 +231,7 @@ export function Wheel({
         input.current.text = "";
         stop();
         e.currentTarget.setPointerCapture(e.pointerId);
+        crossedTick.current = false;
         drag.current = {
           id: e.pointerId,
           y: e.clientY,

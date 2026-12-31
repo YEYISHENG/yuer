@@ -34,6 +34,8 @@ export function AppModal({
   closeLabel,
   className = "",
   onClose,
+  followKeyboard = false,
+  controlledClose = false,
   closePolicy = "allow",
   children
 }: {
@@ -43,6 +45,8 @@ export function AppModal({
   closeLabel?: string;
   className?: string;
   onClose: () => void;
+  followKeyboard?: boolean;
+  controlledClose?: boolean;
   closePolicy?: ClosePolicy;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
@@ -52,6 +56,23 @@ export function AppModal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const layer = backdrop.current;
+    if (!followKeyboard || !viewport || !layer) return;
+    function resize() {
+      layer!.style.top = viewport!.offsetTop + "px";
+      layer!.style.height = viewport!.height + "px";
+    }
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+    };
+  }, [followKeyboard]);
+
   const [confirming, setConfirming] = useState(false);
   const policy = useRef(closePolicy);
   policy.current = closePolicy;
@@ -59,6 +80,7 @@ export function AppModal({
   function close() {
     if (policy.current === "block") return;
     if (policy.current === "confirm") setConfirming(true);
+    else if (controlledClose) onCloseRef.current();
     else setIsClosing(true);
   }
 

@@ -579,13 +579,14 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "我们的存档点" })).toHaveCount(0);
   await openAppTab(page, "想法");
-  await expect(page.getByRole("button", { name: "发布想法" })).toBeVisible();
+  await expect(page.getByRole("button", { name:"发布想法" })).toBeVisible();
 
   const recordText = "今天 TA 说最近项目评审压力有点大，周末也许可以轻轻问问睡得怎么样。";
   await openAppTab(page, "设置");
   await openIdeaComposer(page);
-  await expect(page.getByLabel("想法编辑器")).toContainText("发布想法");
-  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill(recordText);
+  await expect(page.getByRole("dialog",{name:"发布想法",exact:true})).toContainText("发布想法");
+  await page.getByLabel("记录内容", { exact:true }).fill(recordText);
+  await page.getByRole("button", { name: "更多", exact: true }).click();
   await page.getByRole("button", { name: /帮我整理/ }).click();
 
   await expect(page.getByRole("heading", { name: "候选记忆" })).toBeVisible();
@@ -596,13 +597,15 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await page.getByRole("button", { name: /保存为私密卡片/ }).click();
   await expect(page.getByText("选中的候选记忆已保存为私密卡片")).toBeVisible();
   await expect(page.getByLabel("发布前确认")).toContainText("项目评审前的压力");
+  await page.getByRole("button", { name:"返回想法" }).click();
   await openAppTab(page, "记忆");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("私密卡片");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("项目评审前的压力");
   await openIdeaComposer(page);
+  await page.getByRole("button", { name: "更多", exact: true }).click();
   await page.getByLabel("草稿箱").getByRole("button", { name: "继续" }).click();
 
-  await page.getByRole("button", { name: /发布想法/ }).click();
+  await page.getByRole("button", { name:"发布",exact:true }).click();
   await respondConfirm(page);
 
   const ownerRecord = page.locator(".record-card").filter({ hasText: recordText });
@@ -689,16 +692,16 @@ test("草稿箱支持保存后继续编辑和丢弃", async ({ page }) => {
   await page.waitForLoadState("networkidle");
 
   await openIdeaComposer(page);
-  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("先写一半，晚点再补。");
+  await page.getByLabel("记录内容", { exact:true }).fill("先写一半，晚点再补。");
+  await page.getByRole("button", { name: "更多", exact: true }).click();
   await page.getByRole("button", { name: /保存草稿/ }).click();
 
-  await openIdeaComposer(page);
   await expect(page.getByLabel("草稿箱")).toContainText("先写一半，晚点再补。");
   await expect
     .poll(async () => page.locator(".draft-list").evaluate((element) => getComputedStyle(element).overflowX))
     .toMatch(/auto|scroll/);
   await page.getByRole("button", { name: "继续" }).click();
-  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("继续编辑后的草稿内容。");
+  await page.getByLabel("记录内容", { exact:true }).fill("继续编辑后的草稿内容。");
   await page.getByRole("button", { name: /丢弃草稿/ }).click();
   await expectPaintedEffect(page, "sand");
   await expect(page.getByLabel("草稿箱")).not.toBeVisible();
@@ -1615,7 +1618,7 @@ test("纯附件直接发布想法并由本人删除",async ({page,browser})=>{
       {name:"声音.wav",mimeType:"audio/wav",buffer:Buffer.from("RIFFtest")},
       {name:"短片.mp4",mimeType:"video/mp4",buffer:Buffer.from("test")}
     ]);
-    await page.getByRole("button",{name:"发布想法",exact:true}).click();
+    await page.getByRole("button",{name:"发布",exact:true}).click();
     const card=page.locator(".record-card").first();
     await expect(card).toBeVisible();
     await card.click();
@@ -1640,12 +1643,13 @@ test("双人空间从写记录保存私密草稿、发布记录并跨设备留�
   const partner = await joinTwoPersonSpace(page, browser, "想法验收");
   try {
     await openIdeaComposer(page);
-    const input = page.getByPlaceholder(/今天 TA 说最近项目压力/);
+    const input = page.getByLabel("记录内容", { exact:true });
     await input.fill("私密的书单");
+    await page.getByRole("button", { name: "更多", exact: true }).click();
     await page.getByRole("button", { name: "保存草稿", exact: true }).click();
     await expect(page.getByLabel("草稿箱")).toContainText("私密的书单");
     await input.fill("一起读书吧");
-    await page.getByRole("button", { name: "发布想法" }).click();
+    await page.getByRole("button", { name:"发布",exact:true }).click();
     const sharedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
     await expect(sharedCard).toBeVisible();
     await expect(sharedCard.locator(".record-comment-badge")).toHaveText("0");
@@ -2337,8 +2341,8 @@ test("底栏拖动缩放与契合震动、无蓝色点击底块及共享记录�
 
   // 3. 想法页最近共享记录右下角留言标记：无留言显示 0，新增两条留言后显示 2 并高亮
   await openIdeaComposer(page);
-  await page.getByPlaceholder(/今天 TA 说最近项目压力/).fill("傍晚买了糖炒栗子");
-  await page.getByRole("button", { name: "发布想法" }).click();
+  await page.getByLabel("记录内容", { exact:true }).fill("傍晚买了糖炒栗子");
+  await page.getByRole("button", { name:"发布",exact:true }).click();
   const card = page.locator(".record-card").filter({ hasText: "傍晚买了糖炒栗子" });
   const badge = card.locator(".record-comment-badge");
   await expect(badge).toBeVisible();

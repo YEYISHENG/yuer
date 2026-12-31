@@ -158,6 +158,7 @@ export type V3FootprintVisitWrite = V3FootprintVisitFields & {
 export type V3UpdateFootprintVisit = V3FootprintVisitWrite & { expectedRevision: number };
 
 export type V3FootprintVisitDestination = { areaId: string } | {
+  clientId?: string;
   place: {
     placeId: string;
     name: string;

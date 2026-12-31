@@ -1,6 +1,6 @@
 export const sandImpactMs = 760;
 export const patterns = {
-  tick: [15],
+  tick: [8],
   selection: [45],
   snap: [20, 55, 55],
   confirm: [65, 70, 18],
@@ -61,7 +61,7 @@ export function createFeedback(send: (pattern: number[]) => boolean) {
   let last = -Infinity;
   function start(effect: Effect, scene: Scene, settings = current, now = performance.now()) {
     if (!settings.enabled || !settings[scene]) return;
-    if (now - last < (effect === "tick" ? 46 : 32)) return;
+    if (now - last < (effect === "tick" ? 24 : 32)) return;
     const pattern = patterns[effect].map((v, i) => (i % 2 ? v : Math.round(v * settings.strength)));
     // 流沙不同强度共用触底时刻，用触底前的留白补偿脉冲长度。
     if (effect === "sand")

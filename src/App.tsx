@@ -48,14 +48,11 @@ import {
   createPartnerSpace,
   createV2Account,
   createV2MemoryCard,
-  createV2Proposal,
   createV2Reminder,
-  createV3FootprintArea,
   deleteV2Draft,
   deleteV2MediaAsset,
   deleteV2PrivateMemoryCard,
   deleteV3FootprintVisit,
-  deleteV3PrivateFootprintArea,
   dismissV2SharedCardNotice,
   dismissV3TodayInspiration,
   generateLocalTodayInspirations,
@@ -65,13 +62,9 @@ import {
   getSpaceContent,
   getV2Session,
   getV2WeeklySummary,
-  lightV3PlannedFootprintArea,
   postRecordComment,
   publishV2Draft,
-  recordV3FootprintVisit,
-  removeV3FootprintFavorite,
   saveV3FootprintAreaAsMemory,
-  saveV3FootprintFavorite,
   saveV3TodayInspirationAsMemory,
   shareV3PrivateFootprintArea,
   type ProposalStageDraft,
@@ -90,14 +83,10 @@ import {
   type V3TodayInspiration,
   updateMemberSettings,
   updateV2Draft,
-  updateV2MemoryCard,
-  updateV2ProposalStages,
   updateV2ProposalStatus,
   updateV2SharedMemoryDeleteRequest,
   updateV2SummaryPreference,
   updateV3FootprintAreaCover,
-  updateV3FootprintAreaVisitNote,
-  updateV3FootprintVisit,
   updateV3SharedFootprintAreaDeleteRequest,
   uploadV2MediaAsset,
   uploadSpacePhoto,
@@ -182,7 +171,9 @@ import { HomeV2ReminderPanel, QuestGuideBanner, WeeklyReview } from "./features/
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { SheetBoard } from "./features/memories/SheetBoard";
-import { saveJournal, type JournalWrite } from "./features/memories/journalWrite";
+import { useOutbox, cachedSession } from "./services/useOutbox";
+import { localStages } from "./services/outboxProjection";
+import { type JournalWrite } from "./features/memories/journalWrite";
 
 const loadMemorySection = () => import("./features/memories/MemorySection");
 const loadSuggestionInbox = () => import("./features/memories/SuggestionInbox");
@@ -367,9 +358,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [v2InviteCode, setV2InviteCode] = useState("");
   const [v2Status, setV2Status] = useState<PartnerSpaceStatus>("idle");
   const [v2Error, setV2Error] = useState<string | null>(null);
-  const [v2Content, setV2Content] = useState<V2SpaceContent | null>(null);
+  const [serverContent, setV2Content] = useState<V2SpaceContent | null>(null);
   const [v2ActiveSessionToken, setV2ActiveSessionToken] = useState<string>();
   const v2SessionTokenRef = useRef<string | undefined>(undefined);
+  const outbox = useOutbox(v2Space, v2CurrentMember, v2ActiveSessionToken, serverContent, setV2Content);
+  const v2Content = outbox.visible;
   const phoneContentRef = useRef<HTMLDivElement>(null);
   const recordFeedScroll = useRef<{ view: ViewMode; top: number } | undefined>(undefined);
   const [visibleRecordCount, setVisibleRecordCount] = useState(recordPageSize);
@@ -502,8 +495,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const beforeUnread = useRef(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
   useEffect(() => { setUnreadOnly(false); }, [activeSpaceId, viewMode]);
-  const reminderActions = useReminderActions(activeSpaceId, v2ActiveSessionToken, v2SessionTokenRef, v2Content, setV2Content);
-  const syncReady = !reminderActions.syncing && v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
+  const reminderActions = useReminderActions(activeSpaceId, v2ActiveMember?.id, outbox);
+  const syncReady = !outbox.busy && v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
   const readingFeed = viewMode === "records" || viewMode === "drafts";
   const signals = useSpaceSignals(activeSpaceId, emailUserId);
   useSpaceSync(
@@ -671,6 +664,19 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await refreshV2Content(space.id, token);
       return true;
     } catch (caught) {
+      if (caught instanceof TypeError) {
+        const cache = await cachedSession(token).catch(() => undefined);
+        if (cache && (!spaceId || cache.space.id === spaceId)) {
+          setV2Space(cache.space);
+          setV2CurrentMember(cache.member);
+          setV2SessionToken(token);
+          setV2Content(cache.content);
+          setActiveActor(cache.member.role === "owner" ? "me" : "partner");
+          setSpaceReadFailed(true);
+          if (emailUserId) setViewMode("records");
+          return true;
+        }
+      }
       if (emailUserId) setViewMode("settings");
       setV2Error(caught instanceof Error ? `会话恢复失败：${caught.message}` : "会话恢复失败。");
       return false;
@@ -741,6 +747,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     if (emailAuth) {
       if (!await confirmAction("退出当前账号？下次可用邮箱和密码登录。")) return false;
       await sharing.stop();
+      await outbox.forget();
       const { error } = await emailAuth.signOut({ scope: "local" });
       if (error) setV2Error("暂时无法退出，请稍后重试。");
       return !error;
@@ -751,6 +758,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     );
     if (!confirmed) return false;
     void sharing.stop();
+    await outbox.forget();
     clearStoredV2Session();
     setV2Space(null);
     setV2CurrentMember(null);
@@ -927,35 +935,28 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function handleSaveJournal(data: JournalWrite, original?: V2MemoryCard) {
-    if (!v2Space || !v2ActiveSessionToken) throw new Error("请重新进入伴侣空间。");
-    setV2ContentStatus("saving");
-    setV2ContentError(null);
-    try {
-      const card = await saveJournal(v2Space.id, v2ActiveSessionToken, data, original);
-      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return card;
-      setV2Content(current => current && ({
-        ...current,
-        memories: [card, ...current.memories.filter(item => item.id !== card.id)]
-      }));
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      feedback("success","action");
-      return card;
-    } finally { setV2ContentStatus("idle"); }
+    if (!v2Space || !v2ActiveMember) throw new Error("请重新进入伴侣空间。");
+    const { files, review, ...fields } = data;
+    const now = new Date().toISOString();
+    const reviews = { ...original?.reviews };
+    if (review) reviews[v2ActiveMember.id] = review;
+    if (review === null) delete reviews[v2ActiveMember.id];
+    const card: V2MemoryCard = {
+      id: crypto.randomUUID(), spaceId: v2Space.id, ownerId: v2ActiveMember.id, createdAt: now,
+      tags: [], ...original, ...fields, reviews, updatedAt: now,
+      mediaAssetIds: [...fields.mediaAssetIds, ...(files ?? []).map(() => crypto.randomUUID())]
+    };
+    await outbox.enqueue({ type: "memory", value: card, expected: original?.updatedAt, review,
+      oldPoster: original?.journal?.posterId }, files);
+    feedback("confirm", "action");
+    return card;
   }
 
   async function handleToggleJournalPlan(card: V2MemoryCard) {
-    if (!v2Space || !v2ActiveSessionToken) throw new Error("请重新进入伴侣空间。");
-    setV2ContentStatus("saving");
-    setV2ContentError(null);
-    try {
-      const updated = await updateV2MemoryCard(v2Space.id, card.id,
-        { journal: { ...card.journal, done: !card.journal?.done } }, v2ActiveSessionToken);
-      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
-      feedback(updated.journal?.done?"achievement":"selection","task");
-      setV2Content(current => current && ({
-        ...current, memories: current.memories.map(item => item.id === updated.id ? updated : item)
-      }));
-    } finally { setV2ContentStatus("idle"); }
+    const journal = { ...card.journal, done: !card.journal?.done };
+    await outbox.enqueue({ type: "memory", expected: card.updatedAt, toggle: true,
+      value: { ...card, journal, updatedAt: new Date().toISOString() } });
+    feedback(journal.done ? "achievement" : "selection", "task");
   }
 
   async function handlePublishV2Draft(draft: V2Draft, memoryCardIds: string[] = []) {
@@ -1165,8 +1166,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentError(null);
 
     try {
-      await updateV2ProposalStatus(v2Space.id, proposalId, status, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      const saved = await updateV2ProposalStatus(v2Space.id, proposalId, status, v2ActiveSessionToken);
+      setV2Content(c => c && ({ ...c, proposals: c.proposals.map(p => p.id === saved.id ? saved : p),
+        reminders: c.reminders.filter(r => r.sourceProposalId !== proposalId) }));
       return true;
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "暂时无法更新提案。");
@@ -1182,8 +1184,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentError(null);
 
     try {
-      await updateV2ProposalStages(v2Space.id, proposalId, stages, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      const proposal = v2Content?.proposals.find(item => item.id === proposalId);
+      if (!proposal) return false;
+      await outbox.enqueue({ type: "proposal", expectedStages: toStageDrafts(proposal.stages ?? []),
+        value: { ...proposal, stages: localStages(stages) } });
       return true;
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "保存阶段步骤失败。");
@@ -1268,16 +1272,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentError(null);
 
     try {
-      await createV2Proposal(v2Space.id, {
-        kind: proposalKind as V2ProposalKind,
-        title: proposalTitle.trim(),
-        note: proposalNote.trim() || undefined,
-        ...(proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
-        ...(proposalInitialStages?.length ? { stages: proposalInitialStages } : {})
-      }, v2ActiveSessionToken);
+      await outbox.enqueue({ type: "proposal", value: {
+        id: crypto.randomUUID(), spaceId: v2Space.id, createdBy: v2ActiveMember.id,
+        createdAt: new Date().toISOString(), status: "active", kind: proposalKind as V2ProposalKind,
+        title: proposalTitle.trim(), note: proposalNote.trim(), sourceMemoryId: proposalSourceMemoryId || undefined,
+        stages: proposalInitialStages?.length ? localStages(proposalInitialStages) : undefined
+      } });
       feedback("success","action");
       closeProposalCreationDialog();
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "创建提案失败。");
     } finally {
@@ -1412,15 +1414,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentError(null);
 
     try {
-      await lightV3PlannedFootprintArea(
-        v2Space.id,
-        area.id,
-        { confirmLight: true },
-        v2ActiveSessionToken
-      );
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      await outbox.enqueue({ type: "area", action: "light", value: { ...area, source: "manual" } });
       feedback("achievement","task");
-      setSummaryNotice(`已把「${area.name}」点亮为共同足迹区域，并自动生成一条共享回看记录。`);
+      setSummaryNotice(`已把「${area.name}」点亮为共同足迹区域，同步后将生成共享回看记录。`);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "点亮足迹区域失败。");
     } finally {
@@ -1507,36 +1503,29 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  async function saveWithUploadedFootprintPhotos(
-    spaceId: string, token: string, photos: File[], save: (photoIds: string[]) => Promise<V2SharedRecord>
-  ): Promise<V2SharedRecord> {
-    const photoIds: string[] = [];
-    let saved: V2SharedRecord | undefined;
-    try {
-      for (const photo of photos) {
-        const asset = await uploadSpacePhoto(spaceId, photo, token);
-        photoIds.push(asset.id);
-      }
-      saved = await save(photoIds);
-      return saved;
-    } finally {
-      const unused = photoIds.filter((id) => !saved?.mediaAssetIds.includes(id));
-      await Promise.allSettled(unused.map((id) => deleteV2MediaAsset(spaceId, id, token)));
-    }
-  }
+
 
   async function handleRecordFootprintVisit(
     destination: V3FootprintVisitDestination, draft: FootprintVisitDraft, photos: File[]
   ): Promise<string | undefined> {
-    if (v2Space && v2ActiveSessionToken) {
-      const { id: spaceId } = v2Space;
-      const token = v2ActiveSessionToken;
-      const record = await saveWithUploadedFootprintPhotos(spaceId, token, photos, (photoIds) =>
-        recordV3FootprintVisit(spaceId, { ...draft, destination, mediaAssetIds: photoIds, confirmShared: true }, token)
-      );
-      await refreshV2Content(spaceId, token);
-      feedback("success","action");
-      return record.visit?.footprintAreaId;
+    if (v2Space && v2ActiveMember) {
+      const now = new Date().toISOString();
+      let area = v2Content?.footprintAreas.find(a => a.visibility === "shared" &&
+        ("areaId" in destination ? a.id === destination.areaId : a.placeId === destination.place.placeId));
+      if (!area && "place" in destination) {
+        area = { ...destination.place, id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
+          visibility: "shared", source: "manual", radiusMeters: 120, note: "", createdAt: now, updatedAt: now };
+      }
+      if (!area) throw new Error("请先选择共享地点。");
+      const { id, content, ...fields } = draft;
+      await outbox.enqueue({ type: "visit", destination: "place" in destination ? { ...destination, clientId: area.id } : destination,
+        area: { ...area, source: area.source === "proposal" ? "manual" : area.source },
+        value: { id, content, spaceId: v2Space.id, authorId: v2ActiveMember.id, createdAt: now,
+          mediaAssetIds: photos.map(() => crypto.randomUUID()), memoryCardIds: [],
+          visit: { ...fields, footprintAreaId: area.id, placeName: area.name } }
+      }, photos);
+      feedback("confirm", "action");
+      return area.id;
     }
 
     const recorded = spaceData.records.find((record) => record.id === draft.id);
@@ -1583,14 +1572,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     { id, content, ...details }: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number
   ): Promise<void> {
     if (v2Space && v2ActiveSessionToken) {
-      const { id: spaceId } = v2Space;
-      const token = v2ActiveSessionToken;
-      await saveWithUploadedFootprintPhotos(spaceId, token, photos, (newPhotoIds) =>
-        updateV3FootprintVisit(spaceId, id, {
-          ...details, content, expectedRevision, mediaAssetIds: [...retainedPhotoIds, ...newPhotoIds]
-        }, token)
-      );
-      await refreshV2Content(spaceId, token);
+      const record = v2Content?.records.find(item => item.id === id);
+      if (!record?.visit) throw new Error("找不到这次到访。");
+      await outbox.enqueue({ type: "visit", expectedRevision, value: {
+        ...record, content, mediaAssetIds: [...retainedPhotoIds, ...photos.map(() => crypto.randomUUID())],
+        visit: { ...details, revision: expectedRevision + 1, footprintAreaId: record.visit.footprintAreaId,
+          placeName: record.visit.placeName }
+      } }, photos);
       return;
     }
 
@@ -1647,10 +1635,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       setV2ContentStatus("footprint");
       setV2ContentError(null);
       try {
-        await createV3FootprintArea(
-          v2Space.id,
-          {
-            visibility: "private",
+        const now = new Date().toISOString();
+        await outbox.enqueue({ type: "area", action: "add", value: {
+            id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
+            createdAt: now, updatedAt: now, visibility: "private",
             name: place.name,
             placeId: place.id,
             address: place.address,
@@ -1663,10 +1651,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             center,
             radiusMeters: 120,
             source: "manual"
-          },
-          v2ActiveSessionToken
-        );
-        await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+        } });
         setSummaryNotice(`已把「${place.name}」添加到你的私密足迹纪念。`);
       } catch (caught) {
         setV2ContentError(caught instanceof Error ? caught.message : "添加地图地点到足迹失败。");
@@ -1708,15 +1693,17 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const matchesPlace = (favorite: FootprintFavoritePlace) =>
       favorite.placeId === place.placeId && Boolean(favorite.wishlistPriority) === isWishlist;
 
-    if (v2Space && v2ActiveSessionToken) {
+    if (v2Space && v2ActiveMember) {
       const favorite = v2Content?.footprintFavorites.find(matchesPlace);
-      if (action === "remove" || (action === "togglePrivate" && favorite)) {
-        if (favorite) await removeV3FootprintFavorite(v2Space.id, favorite.id, v2ActiveSessionToken);
-      } else {
-        await saveV3FootprintFavorite(v2Space.id, { ...place, wishlistPriority }, v2ActiveSessionToken);
-      }
-      feedback(action==="must"?"snap":"confirm","action");
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      const remove = action === "remove" || (action === "togglePrivate" && !!favorite);
+      if (remove && !favorite) return;
+      const now = new Date().toISOString();
+      await outbox.enqueue({ type: "favorite", remove, value: {
+        ...place, id: favorite?.id ?? crypto.randomUUID(), spaceId: v2Space.id, memberId: v2ActiveMember.id,
+        createdAt: favorite?.createdAt ?? now, updatedAt: now,
+        wishlistPriority: remove ? favorite?.wishlistPriority : wishlistPriority
+      } });
+      feedback(action === "must" ? "snap" : "confirm", "action");
       return;
     }
 
@@ -1758,8 +1745,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentStatus("footprint");
     setV2ContentError(null);
     try {
-      await updateV3FootprintAreaVisitNote(v2Space.id, areaId, content, v2ActiveSessionToken);
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      const area = v2Content?.footprintAreas.find(a => a.id === areaId);
+      if (!area) throw new Error("地点已移除。");
+      const visitNotes = (area.visitNotes ?? []).filter(note => note.memberId !== v2ActiveMember.id);
+      if (content) visitNotes.push({ memberId: v2ActiveMember.id, content, updatedAt: new Date().toISOString() });
+      await outbox.enqueue({ type: "area", action: "note", value: { ...area, visitNotes }, note: content });
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "保存足迹游玩备注失败。");
       throw caught;
@@ -1842,11 +1832,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentError(null);
 
     try {
-      await deleteV3PrivateFootprintArea(v2Space.id, area.id, v2ActiveSessionToken);
-      if (area.coverMediaAssetId) {
-        await deleteV2MediaAsset(v2Space.id, area.coverMediaAssetId, v2ActiveSessionToken).catch(() => undefined);
-      }
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
+      await outbox.enqueue({ type: "area", action: "remove", value: area });
       setSummaryNotice(`已删除私密足迹「${area.name}」。`);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "删除私密足迹失败。");
@@ -2555,6 +2541,18 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const selectedMemoryIdList = Array.from(publishMemoryIds);
     if (v2Space) {
       void spaceComposer.run(async () => {
+        if (!spaceComposer.draft && !selectedMemoryIdList.length && v2ActiveMember) {
+          await outbox.enqueue({ type: "record", value: {
+            id: crypto.randomUUID(), spaceId: v2Space.id, authorId: v2ActiveMember.id,
+            sourceDraftId: crypto.randomUUID(), content: draftContent.trim(), createdAt: new Date().toISOString(),
+            memoryCardIds: [], mediaAssetIds: []
+          } });
+          clearComposerState();
+          setIdeasMode("feed");
+          setArchiveQuery(null);
+          feedback("confirm", "action");
+          return;
+        }
         const draft = await spaceComposer.save(draftContent.trim());
         await handlePublishV2Draft(draft, selectedMemoryIdList);
       }, setV2ContentError);
@@ -3030,6 +3028,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               disabled={v2ContentStatus !== "idle"}>重新加载</button>
           </div>
         )}
+        {outbox.status}
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         {viewMode !== "settings" && !v2Content && (v2CurrentMember || v2Status === "recovering") ? (
           <section className="space-loading" aria-busy={!spaceReadFailed}>

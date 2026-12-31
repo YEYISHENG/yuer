@@ -371,8 +371,8 @@ export function HomeV2ReminderPanel({
                 <button
                   className="primary-button"
                   type="button"
-                  onClick={() => {
-                    const error=actions.create();
+                  onClick={async () => {
+                    const error=await actions.create();
                     setSaveError(error);
                     if(!error)setComposerOpen(false);
                   }}

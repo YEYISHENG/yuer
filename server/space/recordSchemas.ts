@@ -2,6 +2,7 @@ import { previewMaxBytes } from "../../shared/mediaPreview.js";
 import { z } from "zod";
 
 export const createDraftSchema = z.object({
+  clientId: z.uuid().optional(),
   content: z.string().trim().min(1, "请输入草稿内容。").max(4000, "草稿太长了，先拆成几段。"),
   mediaAssetIds: z.array(z.string().trim().min(1)).max(8).default([])
 });
@@ -11,6 +12,7 @@ export const updateDraftSchema = z.object({
 });
 
 export const publishDraftSchema = z.object({
+  clientId: z.uuid().optional(),
   draftId: z.string().trim().min(1),
   memoryCardIds: z.array(z.string().trim().min(1)).max(20).default([])
 });
@@ -22,6 +24,7 @@ export const createMediaAssetSchema = z.object({
 });
 
 export const uploadMediaAssetSchema = z.object({
+  clientId: z.uuid().optional(),
   kind: z.enum(["image", "video", "audio"]),
   filename: z.string().trim().min(1, "请选择文件。").max(160, "文件名太长了。"),
   mimeType: z.string().trim().min(1, "缺少文件类型。").max(120, "文件类型太长了。"),

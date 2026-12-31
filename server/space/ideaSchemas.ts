@@ -48,6 +48,7 @@ export const proposalStageInputSchema = z.object({
 });
 
 export const createProposalSchema = z.object({
+  clientId: z.uuid().optional(),
   kind: z.enum(v2ProposalKindValues),
   title: z.string().trim().min(1, "请输入提案标题。").max(80, "标题先控制在 80 个字符以内。"),
   note: z.string().trim().max(600, "说明先控制在 600 个字符以内。").optional(),
@@ -56,6 +57,7 @@ export const createProposalSchema = z.object({
 });
 
 export const updateProposalStagesSchema = z.object({
+  expectedStages: z.array(proposalStageInputSchema).max(proposalStageLimit).optional(),
   stages: z.array(proposalStageInputSchema).max(proposalStageLimit, `最多拆分成 ${proposalStageLimit} 个阶段。`)
 });
 

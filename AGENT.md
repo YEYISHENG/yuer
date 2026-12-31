@@ -15,3 +15,4 @@
 
 - 触感与动效按[设计规范](DESIGN.md#触感反馈)选择，浏览器振动仅由[共享入口](src/ui/feedback.ts)调用。
 - 安静提醒的待同步状态与失败恢复统一由[提醒操作](src/features/records/useReminderActions.ts)管理，输入校验见[共享契约](shared/reminder.ts)。
+- 双人空间的本地写入统一从[待同步队列](src/services/useOutbox.tsx)进入，分别维护[界面投影](src/services/outboxProjection.ts)与[云端提交](src/services/outboxDelivery.ts)。授权、共享删除审批和终止副本仍须等待服务器确认。

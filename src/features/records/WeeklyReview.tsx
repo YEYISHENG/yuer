@@ -1,3 +1,4 @@
+import type { useReminderActions } from "./useReminderActions";
 import { Collection, useBatch } from "../../ui/Collection";
 import { TimeBars } from "../../ui/TimeBars";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
@@ -179,17 +180,8 @@ export function HomeV2ReminderPanel({
   memories,
   proposals = [],
   nextQuestGuide = null,
-  reminderTitle,
-  reminderDate,
-  reminderNote,
-  reminderSourceMemoryId,
+  actions,
   disabled,
-  onReminderTitleChange,
-  onReminderDateChange,
-  onReminderNoteChange,
-  onReminderSourceMemoryChange,
-  onCreateReminder,
-  onDismissReminder,
   onOpenProposal,
   onCompleteQuestStep
 }: {
@@ -197,20 +189,12 @@ export function HomeV2ReminderPanel({
   memories: V2MemoryCard[];
   proposals?: V2GameProposal[];
   nextQuestGuide?: NextQuestGuide<ProposalLike> | null;
-  reminderTitle: string;
-  reminderDate: string;
-  reminderNote: string;
-  reminderSourceMemoryId: string;
+  actions: ReturnType<typeof useReminderActions>;
   disabled: boolean;
-  onReminderTitleChange: (title: string) => void;
-  onReminderDateChange: (date: string) => void;
-  onReminderNoteChange: (note: string) => void;
-  onReminderSourceMemoryChange: (memoryId: string) => void;
-  onCreateReminder: () => Promise<boolean>;
-  onDismissReminder: (reminderId: string,element:HTMLElement) => void;
   onOpenProposal?: (proposalId: string) => void;
   onCompleteQuestStep?: (proposalId: string, stageId: string, stepId: string, element:HTMLElement) => void;
 }) {
+  const {draft,setDraft}=actions;
   const [composerOpen, setComposerOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const memoryById = new Map(memories.map((memory) => [memory.id, memory]));
@@ -252,6 +236,20 @@ export function HomeV2ReminderPanel({
             onCompleteStep={onCompleteQuestStep}
           />
         ) : null}
+        {actions.error && <p role="alert" className="v2-error">{actions.error}</p>}
+        {actions.pending.map(row=>(
+          <article key={row.id} className="home-v2-reminder-item">
+            <div className="reminder-item-copy">
+              <strong>{row.draft.title}</strong>
+              <small role={row.error?"alert":"status"}>{row.error || "同步中…"}</small>
+            </div>
+            {row.error && <button type="button" className="ghost-button" onClick={()=>{
+              actions.restore(row);
+              setSaveError(null);
+              setComposerOpen(true);
+            }}>恢复编辑</button>}
+          </article>
+        ))}
         {reminders.length ? (
           <Collection items={[...reminders].sort((a,b) => a.remindAt.localeCompare(b.remindAt))} initial={3} step={12}>{(reminder) => {
             const sourceMemory = reminder.sourceMemoryId ? memoryById.get(reminder.sourceMemoryId) : null;
@@ -284,7 +282,7 @@ export function HomeV2ReminderPanel({
                 <button
                   className="ghost-button reminder-dismiss-btn"
                   type="button"
-                  onClick={event => onDismissReminder(reminder.id,event.currentTarget)}
+                  onClick={event => actions.dismiss(reminder,event.currentTarget)}
                   disabled={disabled}
                 >
                   <Check size={14} />
@@ -293,7 +291,7 @@ export function HomeV2ReminderPanel({
               </article>
             );
           }}</Collection>
-        ) : nextQuestGuide ? null : (
+        ) : nextQuestGuide || actions.pending.length ? null : (
           <p className="reminder-empty-line">还没有待办提醒。</p>
         )}
       </div>
@@ -310,8 +308,8 @@ export function HomeV2ReminderPanel({
               <label className="reminder-field">
                 <span>提醒内容</span>
                 <input
-                  value={reminderTitle}
-                  onChange={(event) => onReminderTitleChange(event.target.value)}
+                  value={draft.title}
+                  onChange={(event) => setDraft({...draft,title:event.target.value})}
                   placeholder="比如：周末看看照片"
                   aria-label="安静提醒标题"
                   disabled={disabled}
@@ -321,8 +319,8 @@ export function HomeV2ReminderPanel({
               <div className="reminder-field">
                 <span>提醒日期</span>
                 <DatePicker
-                  value={reminderDate}
-                  onChange={onReminderDateChange}
+                  value={draft.date}
+                  onChange={(date)=>setDraft({...draft,date})}
 
                   title="选择提醒日期"
                   ariaLabel="安静提醒日期"
@@ -334,8 +332,8 @@ export function HomeV2ReminderPanel({
               <label className="reminder-field">
                 <span>补充说明，可选</span>
                 <textarea
-                  value={reminderNote}
-                  onChange={(event) => onReminderNoteChange(event.target.value)}
+                  value={draft.note}
+                  onChange={(event) => setDraft({...draft,note:event.target.value})}
                   placeholder="给自己留一句很短的说明"
                   aria-label="安静提醒说明"
                   disabled={disabled}
@@ -348,7 +346,7 @@ export function HomeV2ReminderPanel({
                   eyebrow="安静提醒"
                   title="选择关联记忆"
                   ariaLabel="安静提醒关联记忆"
-                  value={reminderSourceMemoryId}
+                  value={draft.memoryId}
                   searchable={memories.length > 4}
                   searchPlaceholder="搜索记忆标题或内容"
                   disabled={disabled}
@@ -361,7 +359,7 @@ export function HomeV2ReminderPanel({
                       meta: memory.sheetId ? sheetLabels[memory.sheetId] : undefined
                     }))
                   ]}
-                  onChange={(nextValue) => onReminderSourceMemoryChange(nextValue)}
+                  onChange={(nextValue) => setDraft({...draft,memoryId:nextValue})}
                 />
               </div>
 
@@ -373,15 +371,12 @@ export function HomeV2ReminderPanel({
                 <button
                   className="primary-button"
                   type="button"
-                  onClick={async () => {
-                    setSaveError(null);
-                    try {
-                      if (await onCreateReminder()) close();
-                    } catch (caught) {
-                      setSaveError(caught instanceof Error ? caught.message : "创建安静提醒失败。");
-                    }
+                  onClick={() => {
+                    const error=actions.create();
+                    setSaveError(error);
+                    if(!error)setComposerOpen(false);
                   }}
-                  disabled={disabled || !reminderTitle.trim() || !reminderDate}
+                  disabled={disabled || !draft.title.trim() || !draft.date}
                 >
                   <Save size={15} />
                   保存安静提醒

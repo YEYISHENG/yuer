@@ -9,6 +9,7 @@ import { useDailyInspirations } from "./services/useDailyInspirations";
 import { saveSchedule,takePlan } from "./services/partnerSpaceClient";
 import { useSpaceSignals } from "./services/useSpaceSignals";
 import { usePresence } from "./services/usePresence";
+import { useReminderActions } from "./features/records/useReminderActions";
 import { useSpaceSync } from "./services/useSpaceSync";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "./ui/GlassPillBar";
@@ -55,7 +56,6 @@ import {
   deleteV2PrivateMemoryCard,
   deleteV3FootprintVisit,
   deleteV3PrivateFootprintArea,
-  dismissV2Reminder,
   dismissV2SharedCardNotice,
   dismissV3TodayInspiration,
   generateLocalTodayInspirations,
@@ -382,10 +382,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [editingV2DraftId, setEditingV2DraftId] = useState<string | null>(null);
   const [editingV2DraftContent, setEditingV2DraftContent] = useState("");
   const [previewV2DraftId, setPreviewV2DraftId] = useState<string | null>(null);
-  const [v2ReminderTitle, setV2ReminderTitle] = useState("");
-  const [v2ReminderNote, setV2ReminderNote] = useState("");
-  const [v2ReminderDate, setV2ReminderDate] = useState("");
-  const [v2ReminderSourceMemoryId, setV2ReminderSourceMemoryId] = useState("");
   const [v2WeeklySummary, setV2WeeklySummary] = useState<V2WeeklySummary | null>(null);
   const [v2SummaryStatus, setV2SummaryStatus] = useState<V2SummaryStatus>("idle");
   const [selectedFootprintAreaId, setSelectedFootprintAreaId] = useState<string | null>(null);
@@ -506,7 +502,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const beforeUnread = useRef(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
   useEffect(() => { setUnreadOnly(false); }, [activeSpaceId, viewMode]);
-  const syncReady = v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
+  const reminderActions = useReminderActions(activeSpaceId, v2ActiveSessionToken, v2SessionTokenRef, v2Content, setV2Content);
+  const syncReady = !reminderActions.syncing && v2Status === "idle" && v2ContentStatus === "idle" && ideasMode === "feed";
   const readingFeed = viewMode === "records" || viewMode === "drafts";
   const signals = useSpaceSignals(activeSpaceId, emailUserId);
   useSpaceSync(
@@ -532,12 +529,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [v2Content]
   );
   const v2SummaryPreference = v2Content?.summaryPreference ?? null;
-  const v2Proposals = useMemo(() => v2Content?.proposals ?? [], [v2Content]);
+  const v2Proposals = reminderActions.visible?.proposals ?? [];
   const v2CandidateInspirations = useMemo(
     () => (v2Content?.todayInspirations ?? []).filter((inspiration) => inspiration.status === "candidate").slice(0, 5),
     [v2Content]
   );
-  const v2Reminders = useMemo(() => v2Content?.reminders ?? [], [v2Content]);
+  const v2Reminders = reminderActions.visible?.reminders ?? [];
   const v2VisibleMediaAssets = useMemo(() => v2Content?.mediaAssets ?? [], [v2Content?.mediaAssets]);
   const mediaSession = useMediaSession(activeSpaceId, v2ActiveSessionToken, v2VisibleMediaAssets);
 
@@ -1159,55 +1156,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       await refreshV2Content(v2Space.id, v2ActiveSessionToken);
     } catch (caught) {
       setV2ContentError(caught instanceof Error ? caught.message : "关闭共享卡片告知失败。");
-    }
-  }
-
-  async function handleCreateV2Reminder(): Promise<boolean> {
-    if (!v2Space || !v2ActiveMember || !v2ReminderTitle.trim() || !v2ReminderDate) return false;
-    setV2ContentStatus("saving");
-    setV2ContentError(null);
-
-    try {
-      await createV2Reminder(v2Space.id, {
-        title: v2ReminderTitle.trim(),
-        note: v2ReminderNote.trim() || undefined,
-        remindAt: new Date(`${v2ReminderDate}T12:00:00`).toISOString(),
-        sourceMemoryId: v2ReminderSourceMemoryId || undefined
-      }, v2ActiveSessionToken);
-      feedback("confirm","action");
-      setV2ReminderTitle("");
-      setV2ReminderNote("");
-      setV2ReminderDate("");
-      setV2ReminderSourceMemoryId("");
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      return true;
-    } finally {
-      setV2ContentStatus("idle");
-    }
-  }
-
-  async function handleDismissV2Reminder(reminderId: string, element:HTMLElement) {
-    if (!v2Space || !v2ActiveMember) return;
-    setV2ContentStatus("saving");
-    setV2ContentError(null);
-
-    try {
-      const finish = prepareSand(element.closest("article"));
-      await dismissV2Reminder(v2Space.id, reminderId, v2ActiveSessionToken);
-      finish();
-      setV2Content((current) =>
-        current
-          ? {
-              ...current,
-              reminders: current.reminders.filter((reminder) => reminder.id !== reminderId)
-            }
-          : current
-      );
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-    } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "关闭安静提醒失败。");
-    } finally {
-      setV2ContentStatus("idle");
     }
   }
 
@@ -2806,7 +2754,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       : {
           source: "v2" as const,
           proposal:
-            (v2Content?.proposals ?? []).find((item) => item.id === selectedProposalDetail.proposal.id) ??
+            v2Proposals.find((item) => item.id === selectedProposalDetail.proposal.id) ??
             selectedProposalDetail.proposal
         }
     : null;
@@ -2840,11 +2788,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             : null
         }
     : null;
-  const nextV2QuestGuide = v2ActiveMember ? pickNextQuestGuide(v2Content?.proposals ?? []) : null;
+  const nextV2QuestGuide = v2ActiveMember ? pickNextQuestGuide(v2Proposals) : null;
   const nextLocalQuestGuide = !v2ActiveMember ? pickNextQuestGuide(spaceData.proposals) : null;
 
   function openV2ProposalById(proposalId: string) {
-    const found = (v2Content?.proposals ?? []).find((item) => item.id === proposalId);
+    const found = v2Proposals.find((item) => item.id === proposalId);
     if (!found) return;
     setSelectedProposalDetail({ source: "v2", proposal: found });
   }
@@ -3183,22 +3131,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 <HomeV2ReminderPanel
                   reminders={v2Reminders}
                   memories={[...v2VisiblePrivateMemories, ...v2VisibleSharedMemories]}
-                  proposals={v2Content?.proposals ?? []}
+                  proposals={v2Proposals}
                   nextQuestGuide={nextV2QuestGuide}
-                  reminderTitle={v2ReminderTitle}
-                  reminderDate={v2ReminderDate}
-                  reminderNote={v2ReminderNote}
-                  reminderSourceMemoryId={v2ReminderSourceMemoryId}
-                  disabled={v2ContentStatus !== "idle"}
-                  onReminderTitleChange={setV2ReminderTitle}
-                  onReminderDateChange={setV2ReminderDate}
-                  onReminderNoteChange={setV2ReminderNote}
-                  onReminderSourceMemoryChange={setV2ReminderSourceMemoryId}
-                  onCreateReminder={handleCreateV2Reminder}
-                  onDismissReminder={handleDismissV2Reminder}
+                  actions={reminderActions}
+                  disabled={v2ContentStatus !== "idle" || !v2Content}
                   onOpenProposal={openV2ProposalById}
                   onCompleteQuestStep={async (proposalId, stageId, stepId, element) => {
-                    const target = (v2Content?.proposals ?? []).find((item) => item.id === proposalId);
+                    const target = v2Proposals.find((item) => item.id === proposalId);
                     if (!target?.stages || !v2ActiveMember) return;
                     const updated = toggleProposalStep(target.stages, stageId, stepId, v2ActiveMember.id);
                     const finish=prepareSand(element,"success","task",true);
@@ -3392,7 +3331,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               localProposals={v2ActiveMember ? [] : spaceData.proposals}
               selectedMemory={v2ActiveMember ? null : selectedMemory}
               v2Memories={v2Content?.memories ?? []}
-              v2Proposals={v2Content?.proposals ?? []}
+              v2Proposals={v2Proposals}
               selectedV2MemoryId={selectedV2MemoryId}
               journalWorkspace={v2Space && v2ActiveSessionToken && v2ActiveMember ? {
                 spaceId: v2Space.id,
@@ -3497,7 +3436,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             serverAreas={v2Content?.footprintAreas ?? []}
             focusServerAreaId={journalFootprintId}
             onConsumeServerAreaFocus={() => setJournalFootprintId(null)}
-            serverProposals={v2Content?.proposals ?? []}
+            serverProposals={v2Proposals}
             serverRecords={v2Content?.records ?? []}
             serverMemories={v2Content?.memories ?? []}
             serverMediaAssets={v2Content?.mediaAssets ?? []}

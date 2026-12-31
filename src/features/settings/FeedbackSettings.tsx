@@ -10,7 +10,8 @@ const samples: [Effect, string, Scene][] = [
   ["confirm", "确认", "action"],
   ["success", "成功", "task"],
   ["achievement", "成就", "task"],
-  ["warning", "警示", "danger"]
+  ["warning", "警示", "danger"],
+  ["sand", "流沙", "task"]
 ];
 export function FeedbackSettings({ close }: { close: () => void }) {
   const [prefs, set] = useState(preferences);

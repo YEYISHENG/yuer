@@ -21,7 +21,7 @@ test("日期自动限位但保留用户原日，闰年和世纪年遵守公历",
   assert.equal(moveScore(5, -1), 5);
 });
 
-import { createFeedback, defaults } from "./feedback";
+import { createFeedback, defaults, patterns } from "./feedback";
 test("按设备和场景关闭触感，限频刻度，强度只缩放振动不拉长停顿", () => {
   const calls: number[][] = [];
   const play = createFeedback((p) => {
@@ -33,5 +33,38 @@ test("按设备和场景关闭触感，限频刻度，强度只缩放振动不�
   play("snap", "navigation", { ...defaults, navigation: false }, 200);
   play("achievement", "task", { ...defaults, enabled: false }, 300);
   play("success", "task", { ...defaults, strength: 1.5 }, 400);
-  assert.deepEqual(calls, [[15], [38, 45, 60]]);
+  assert.deepEqual(calls, [[15], [27, 60, 27, 85, 120]]);
+});
+
+test("八种触感节奏可区分，流沙首次触底在 760 毫秒", () => {
+  assert.equal(new Set(Object.values(patterns).map((p) => p.join(","))).size, 8);
+  assert.ok(patterns.snap.length >= 3 && patterns.confirm.length >= 3);
+  assert.equal(
+    patterns.sand.slice(0, -3).reduce((a, b) => a + b, 0),
+    760
+  );
+});
+
+test("流沙三档强度保持落点，撤销不会中断后续触感", () => {
+  const sent: number[][] = [];
+  const play = createFeedback((p) => {
+    sent.push(p);
+    return true;
+  });
+  for (const strength of [0.7, 1, 1.5]) {
+    const stop = play.start("sand", "task", { ...defaults, strength }, strength * 1000);
+    assert.equal(
+      sent
+        .at(-1)!
+        .slice(0, -3)
+        .reduce((a, b) => a + b, 0),
+      760
+    );
+    stop?.();
+    assert.deepEqual(sent.at(-1), [0]);
+  }
+  const stop = play.start("sand", "task", defaults, 2000);
+  play("selection", "control", defaults, 2100);
+  stop?.();
+  assert.deepEqual(sent.at(-1), patterns.selection);
 });

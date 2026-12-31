@@ -70,3 +70,4 @@
 
 - [慢网与拖动验收](../tests/prototype.spec.ts)覆盖灵感确认触感、提案放弃失败恢复、单排到访分组的鼠标与触屏拖动。
 - [周回顾验收](../tests/weekly-review.spec.ts)覆盖自然周图表、近七天摘要、弹窗缩放与失败重试。
+- [想法交互验收](../tests/ideas-interaction.spec.ts)覆盖长正文悬浮、从任务卡起滑和[发布弹层](../src/features/ideas/IdeaComposer.tsx)的可视区域变化。真机另测输入法候选条展开、切换与收起。

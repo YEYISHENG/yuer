@@ -69,6 +69,7 @@ export function ProposalSection({
             发布任务
           </button>
       </div>
+      <div className="task-scroll">
           {showExample ? <OnboardingExample kind="proposal" /> : (
             <div key={activeProposalCards[0]?.id} className="proposal-strip pending-proposals">
               {activeProposalCards.length ? activeProposalCards.slice(0, 5).map(({ card }) => card("card")) : (
@@ -96,6 +97,7 @@ export function ProposalSection({
               <ChevronRight size={17} aria-hidden="true" />
             </button>
           ) : null}
+      </div>
           {proposalHistoryOpen ? (
             <AppModal
               label="任务档案"

@@ -1,5 +1,5 @@
 import { Compass, Sword } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { feedback, motionAllowed } from "../../ui/feedback";
 import "./rail.css";
 
@@ -11,6 +11,16 @@ export function IdeasRail({ tool, change, count, children }: {
   count: number;
   children: ReactNode;
 }) {
+  const rail = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = rail.current!;
+    const header = node.previousElementSibling!;
+    const observer = new ResizeObserver(() => {
+      node.style.setProperty("--heading-height", header.getBoundingClientRect().height + "px");
+    });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
   const touch = useRef<{x:number;y:number} | null>(null);
   useEffect(() => {
     if (!tool) return;
@@ -26,7 +36,7 @@ export function IdeasRail({ tool, change, count, children }: {
     feedback(opening && next === "tasks" ? "clash" : "selection", "control");
     change(opening ? next : null);
   }
-  return <div className="ideas-rail" data-motion={motionAllowed()}>
+  return <div ref={rail} className="ideas-rail" data-motion={motionAllowed()}>
     {tool && <button className="rail-backdrop" type="button" onClick={()=>change(null)} aria-label="收起侧栏" />}
     <div className="rail-tools glass-segment-track" role="group" aria-label="想法工具">
       <button type="button" aria-expanded={tool==="tasks"} title="主线 / 支线 / DLC" onClick={()=>toggle("tasks")}>

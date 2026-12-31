@@ -3,7 +3,7 @@
 .ideas-feed-view > .diary-heading .action-row { grid-column: 3; grid-row: 1; }
 .ideas-feed-view > .diary-heading .primary-button { padding-inline: var(--space-2); }
 .ideas-feed-view > .diary-heading .unread-filter { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
-.ideas-rail { grid-area: 2 / 1; position: relative; height: 0; z-index: 30; }
+.ideas-rail { grid-area: 2 / 1; position: sticky; top: calc(var(--heading-height, var(--control-height)) + var(--space-3)); align-self: start; height: 0; z-index: 30; }
 .ideas-records-list .diary-day:first-child > h3 { display: flex; align-items: center; height: calc(var(--rail-row) + 6px); padding-block: 0; margin-block: 0; }
 .ideas-records-list .diary-day:first-child > h3,
 .ideas-records-list .diary-day:first-child > article:first-of-type .record-meta,
@@ -27,7 +27,10 @@
 .rail-sheet > section.expanded, .rail-sheet > section { margin: 0; padding: 2px var(--space-3) var(--space-3); min-width: 0; }
 .rail-sheet .section-heading { flex-wrap: wrap; gap: var(--space-1); }
 .rail-sheet .section-heading button { padding-inline: var(--space-2); }
-.rail-sheet .proposal-strip { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 240px),1fr)); grid-auto-flow: row; gap: var(--space-3); }
+.rail-sheet:has(.task-scroll) { overflow: hidden; }
+.rail-sheet .ideas-proposal-panel { display: flex; flex-direction: column; max-height: inherit; }
+.task-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; touch-action: pan-y pinch-zoom; }
+.phone-content:has(.rail-sheet) { overflow-y: hidden; }
 .rail-sheet .proposal-card { width: 100%; min-width: 0; }
 .rail-sheet .section-title { margin: 0; font-size: var(--font-body); }
 .rail-sheet .inspiration-search-row { grid-template-columns: minmax(0,1fr) auto auto; }

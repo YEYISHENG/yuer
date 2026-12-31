@@ -56,3 +56,4 @@
 - [记忆与周摘要的景深](src/ui/primitives.css)作用在页面容器，弹窗本身只提供遮罩。手机与桌面浏览器均测得背景缩放至 95.5%。
 - [灵感定位](src/components/TodayInspirationControls.tsx)与足迹位置共享独立。仅在组件内标记手填城市会在侧栏关闭后失效，刷新后的选择由[定位回归](tests/prototype.spec.ts)验证。
 - [左侧悬浮栏](src/features/ideas/rail.css)与正文共用一行网格。分成两行时即使工具栏高度为零，行间距仍会让首日日期偏低。
+- 纵向任务列表内的旧横滑容器若保留 `touch-action: pan-x`，从卡片起滑会阻断纵向手势。用[触屏回归](tests/ideas-interaction.spec.ts)检查首尾卡片与背景位置。

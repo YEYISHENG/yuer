@@ -29,7 +29,7 @@ test("记录空周只给一次提示，窄屏保留写记录与摘要操作", as
 
   expect(await page.locator(".phone-content").evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.getByRole("button", { name: "写记录" }).click();
-  await expect(page.getByRole("button", { name: "发布想法" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "发布", exact: true })).toBeVisible();
 });
 
 test("本周图表按自然周计数，近七天摘要保留上周末的记录", async ({ page }) => {
@@ -130,7 +130,7 @@ test("手账首页保留往年同日，正文常驻想法，搜索与写作留�
   await expect(page.getByLabel("搜索共享记录")).toHaveValue("雨天");
   await page.getByRole("button", { name: "写记录" }).click();
   await page.getByLabel("记录内容", { exact: true }).fill("今天有星星");
-  const publish = page.getByRole("button", { name: "发布想法" });
+  const publish = page.getByRole("button", { name: "发布", exact: true });
   await expect(publish).toBeInViewport({ ratio: 1 });
   await publish.click();
   await expect(page.locator('[aria-current="page"]')).toHaveText("记录");
@@ -165,7 +165,7 @@ test("空间读取中断不展示空数据，自动与手动重试成功后清�
     await openPrototypeTab(page, "记录");
     await page.getByRole("button", { name: "写记录" }).click();
     await page.getByLabel("记录内容", { exact: true }).fill("周末看海");
-    await page.getByRole("button", { name: "发布想法" }).click();
+    await page.getByRole("button", { name: "发布", exact: true }).click();
     await openPrototypeTab(page, "想法");
     await expect(page.locator(".record-card")).toContainText("周末看海");
     await openPrototypeTab(page, "设置");

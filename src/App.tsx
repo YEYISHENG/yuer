@@ -152,20 +152,18 @@ import { type FootprintPlace } from "./services/baiduMapSdk";
 import { type ServerFootprintDeleteAction } from "./components/footprint/AreaCard";
 import { assembleInspirationBatch, buildTodayInspirationSeeds } from "../shared/todayInspirationRules";
 import {
-  ArrowLeft,
   Bot,
   Check,
-  Paperclip,
   ClipboardList,
   Plus,
   Save,
-  Send,
   Trash2,
 } from "lucide-react";
 import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalSection, type MainProposalDetail } from "./features/ideas/ProposalSection";
 import { buildStagesFromPlanChecklist, pickNextQuestGuide, toStageDrafts, toggleProposalStep } from "./features/ideas/proposalStages";
+import { IdeaComposer } from "./features/ideas/IdeaComposer";
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
@@ -2655,71 +2653,76 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }
   }
 
-  const draftComposer = (
-    <section className={`composer-panel ${draftContent || activeDraft ? "open" : ""}`} aria-label="想法编辑器">
-      <div className="composer-header">
-        <div>
-          <h2>发布想法</h2>
+  const draftComposer = ideasMode === "compose" && (
+    <IdeaComposer actor={currentDraftActorLabel} busy={spaceComposer.busy}
+      back={viewMode === "records" ? "返回记录" : "返回想法"}
+      onBack={async () => {
+        if (attachments.length && !await confirmAction("返回会移除未发布的附件，继续吗？")) return;
+        setAttachments([]);
+        void saveAndCloseDraft(true);
+      }}
+      content={draftContent} onChange={setDraftContent} onPublish={handlePublish}
+      files={attachments} onRemove={index => setAttachments(items => items.filter((_, i) => i !== index))}
+      onAdd={v2ActiveMember && !spaceComposer.draft ? selected => {
+        const limit = apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES;
+        void spaceComposer.run(async () => {
+          if (selected.length + attachments.length > 8) throw new Error("每次最多添加 8 个附件。");
+          const files = [...attachments];
+          for (const file of selected) {
+            if (!file.size || !/^(image|audio|video)\//.test(file.type)) throw new Error("请选择有效的图片、音频或视频。");
+            if (file.type.startsWith("image/")) files.push(await preparePhotoFile(file, limit));
+            else if (file.size > limit) throw new Error(file.name + " 超过 " + formatBytes(limit) + "，请选取较短的片段。");
+            else files.push(file);
+          }
+          setAttachments(files);
+        }, setV2ContentError);
+      } : undefined}
+      more={<>
+        <div className="idea-actions">
+          <button className="secondary-button" type="button" onClick={() => void saveAndCloseDraft()} disabled={!draftContent.trim()}>
+            <Save size={17} />
+            保存草稿
+          </button>
+          <button className="danger-button" type="button" onClick={discardCurrentDraft} disabled={!draftContent.trim() && !activeDraft}>
+            <Trash2 size={17} />
+            丢弃草稿
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={handleOrganize}
+            disabled={isOrganizing || !draftContent.trim()}
+          >
+            <Bot size={17} />
+            {isOrganizing ? "整理中" : "帮我整理"}
+          </button>
         </div>
-        <small>{currentDraftActorLabel} · 发布后双方可见</small>
-      </div>
-
-      <textarea
-        value={draftContent}
-        onChange={(event) => setDraftContent(event.target.value)}
-        aria-label="记录内容"
-        placeholder="比如：今天 TA 说最近项目压力有点大，周末也许可以轻轻问问。"
-      />
-
-      {v2ActiveMember && !spaceComposer.draft && <>
-        <label className="secondary-button attachment-picker">
-          <Paperclip size={16} />添加附件
-          <input type="file" multiple accept="image/*,audio/*,video/*" aria-label="添加附件"
-            onChange={event => {
-              const selected = Array.from(event.target.files ?? []);
-              event.target.value = "";
-              const limit = apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES;
-              void spaceComposer.run(async () => {
-                if (selected.length + attachments.length > 8) throw new Error("每次最多添加 8 个附件。");
-                const files = [...attachments];
-                for (const file of selected) {
-                  if (!file.size || !/^(image|audio|video)\//.test(file.type)) throw new Error("请选择有效的图片、音频或视频。");
-                  if (file.type.startsWith("image/")) files.push(await preparePhotoFile(file, limit));
-                  else if (file.size > limit) throw new Error(file.name + " 超过 " + formatBytes(limit) + "，请选取较短的片段。");
-                  else files.push(file);
-                }
-                setAttachments(files);
-              }, setV2ContentError);
-            }} />
-        </label>
-        {attachments.map((file,index) => <button type="button" className="secondary-button attachment-name"
-          key={index} aria-label={"移除 " + file.name} onClick={()=>setAttachments(items=>items.filter((_,i)=>i!==index))}>
-          <Trash2 size={16} />{file.name}
-        </button>)}
-      </>}
-      <button className="primary-button full-width-button" type="button" onClick={handlePublish} disabled={!draftContent.trim() && !attachments.length}>
-        <Send size={17} />发布想法
-      </button>
-      {!attachments.length && <div className="composer-actions triple-actions">
-        <button className="secondary-button" type="button" onClick={() => void saveAndCloseDraft()} disabled={!draftContent.trim()}>
-          <Save size={17} />
-          保存草稿
-        </button>
-        <button className="danger-button" type="button" onClick={discardCurrentDraft} disabled={!draftContent.trim() && !activeDraft}>
-          <Trash2 size={17} />
-          丢弃草稿
-        </button>
-        <button
-          className="secondary-button"
-          type="button"
-          onClick={handleOrganize}
-          disabled={isOrganizing || !draftContent.trim()}
-        >
-          <Bot size={17} />
-          {isOrganizing ? "整理中" : "帮我整理"}
-        </button>
-      </div>}
-
+        <DraftBox
+          drafts={v2Space ? [] : spaceData.drafts}
+          v2Drafts={v2PrivateDrafts}
+          v2Members={v2Members}
+          v2MediaAssets={v2VisibleMediaAssets}
+          isV2Busy={v2ContentStatus !== "idle"}
+          editingV2DraftId={editingV2DraftId}
+          editingV2DraftContent={editingV2DraftContent}
+          previewV2DraftId={previewV2DraftId}
+          onOpenDraft={openDraft}
+          onDiscardDraft={(draftId) =>
+            setSpaceData((current) => ({
+              ...current,
+              drafts: current.drafts.filter((draft) => draft.id !== draftId)
+            }))
+          }
+          onStartEditV2Draft={handleStartEditV2Draft}
+          onEditV2DraftContentChange={setEditingV2DraftContent}
+          onCancelEditV2Draft={handleCancelEditV2Draft}
+          onSaveV2DraftEdit={(draft) => void handleSaveV2DraftEdit(draft)}
+          onDiscardV2Draft={handleDiscardV2Draft}
+          onPreviewV2Draft={handlePreviewV2Draft}
+          onPublishV2Draft={(draft) => void handlePublishV2Draft(draft, [])}
+        />
+      </>}>
+      {v2ContentError && <p className="v2-error" role="alert">{v2ContentError}</p>}
       {error ? (
         <div className="error-panel" role="alert">
           <p>{error}</p>
@@ -2809,7 +2812,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         </section>
       ) : null}
 
-    </section>
+    </IdeaComposer>
   );
 
   const liveSelectedProposal = selectedProposalDetail
@@ -3083,14 +3086,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   useLayoutEffect(() => {
     const scroller = phoneContentRef.current;
     if (!scroller) return;
-    if (recordDetailKey || ideasMode === "compose") {
+    if (recordDetailKey) {
       scroller.scrollTop = 0;
       return;
     }
     const previous = recordFeedScroll.current;
     recordFeedScroll.current = undefined;
     if (previous?.view === viewMode) scroller.scrollTop = previous.top;
-  }, [recordDetailKey, viewMode, ideasMode]);
+  }, [recordDetailKey, viewMode]);
 
   const recordDetail = selectedRecordDetail ? (
     <RecordDetailView
@@ -3140,7 +3143,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         )}
         {outbox.status}
         {summaryNotice && <p className="summary-notice" role="status">{summaryNotice}</p>}
-        {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
+        {ideasMode !== "compose" && v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         {viewMode !== "settings" && !v2Content && (v2CurrentMember || v2Status === "recovering") ? (
           <section className="space-loading" aria-busy={!spaceReadFailed}>
             {!spaceReadFailed && <p role="status">正在加载我们的空间…</p>}
@@ -3196,7 +3199,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           />
         )}
 
-        {viewMode === "records" && ideasMode !== "compose" && (recordDetail ?? (
+        {viewMode === "records" && (recordDetail ?? (
           <div className="diary-page">
             <header className="diary-heading">
               <h1 className="page-heading">记录</h1>
@@ -3272,49 +3275,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           </div>
         ))}
 
-        {viewMode === "drafts" || (viewMode === "records" && ideasMode === "compose") ? (
-          ideasMode === "compose" ? (
-            <section className="idea-compose-view" aria-label="写记录">
-              <button
-                className="back-button"
-                type="button"
-                disabled={spaceComposer.busy}
-                onClick={async () => {
-                  if (attachments.length && !await confirmAction("返回会移除未发布的附件，继续吗？")) return;
-                  setAttachments([]);
-                  void saveAndCloseDraft(true);
-                }}
-              >
-                <ArrowLeft size={17} />
-                {viewMode === "records" ? "返回记录" : "返回想法"}
-              </button>
-              <fieldset className="compose-fields" disabled={spaceComposer.busy}>{draftComposer}</fieldset>
-              <DraftBox
-                drafts={v2Space ? [] : spaceData.drafts}
-                v2Drafts={v2PrivateDrafts}
-                v2Members={v2Members}
-                v2MediaAssets={v2VisibleMediaAssets}
-                    isV2Busy={v2ContentStatus !== "idle"}
-                editingV2DraftId={editingV2DraftId}
-                editingV2DraftContent={editingV2DraftContent}
-                previewV2DraftId={previewV2DraftId}
-                onOpenDraft={openDraft}
-                onDiscardDraft={(draftId) =>
-                  setSpaceData((current) => ({
-                    ...current,
-                    drafts: current.drafts.filter((draft) => draft.id !== draftId)
-                  }))
-                }
-                onStartEditV2Draft={handleStartEditV2Draft}
-                onEditV2DraftContentChange={setEditingV2DraftContent}
-                onCancelEditV2Draft={handleCancelEditV2Draft}
-                onSaveV2DraftEdit={(draft) => void handleSaveV2DraftEdit(draft)}
-                onDiscardV2Draft={handleDiscardV2Draft}
-                onPreviewV2Draft={handlePreviewV2Draft}
-                onPublishV2Draft={(draft) => void handlePublishV2Draft(draft, [])}
-              />
-            </section>
-          ) : selectedRecordDetail ? (
+        {draftComposer}
+        {viewMode === "drafts" ? (
+          selectedRecordDetail ? (
             recordDetail
           ) : (
             <section className="ideas-feed-view" aria-label="想法">

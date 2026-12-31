@@ -1,7 +1,7 @@
 import { FilterRow } from "../../ui/Collection";
 import { PlanCandidate,type AcceptPlan } from "./PlanCandidate";
 import { type ProposalKind, type TodayInspiration } from "../../domain";
-import { type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
+import { v2SheetIdValues, type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
 import { Check, ClipboardList, Compass, X } from "lucide-react";
 import {
   InspirationSourceDetails,
@@ -17,7 +17,8 @@ import {
 } from "../../services/v3JourneyFlow";
 import { useState } from "react";
 import { AppModal } from "../../components/AppModal";
-import { SheetCategoryPicker } from "../../components/SheetCategoryPicker";
+import { OptionPicker } from "../../components/OptionPicker";
+import { sheetLabels } from "../../components/SheetCategoryPicker";
 
 export function TodayInspirationPanel({
   inspirations,
@@ -45,7 +46,7 @@ export function TodayInspirationPanel({
           <div className="today-inspiration-list">
             {inspirations.length ? (
               inspirations.map((inspiration) => (
-                <article className="today-inspiration-card" key={inspiration.id}>
+                <article data-inspiration={inspiration.id} className="today-inspiration-card" key={inspiration.id}>
                   <div className="proposal-topline">
                     <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>{proposalLabels[inspiration.kindHint]}倾向</span>
                     <small>候选</small>
@@ -146,7 +147,7 @@ export function ServerInspirationPreview({
           <div className="server-inspiration-preview-list">
             {inspirations.map((inspiration) => inspiration.plan?
               <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
-              <article key={inspiration.id}>
+              <article key={inspiration.id} data-inspiration={inspiration.id}>
                 <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
                   {proposalLabels[inspiration.kindHint as ProposalKind]}倾向
                 </span>
@@ -237,9 +238,9 @@ export function ServerInspirationPreview({
       {activeDialog?.mode === "memory" && dialogInspiration && dialogDraft ? (
         <AppModal
           label={`今日灵感记忆确认：${dialogInspiration.title}`}
-          eyebrow="今日灵感"
-          title="存入记忆卡片"
-          className="memory-modal"
+          title="存入记忆"
+          followKeyboard
+          className="inspiration-memory"
           onClose={() => setActiveDialog(null)}
         >
           {(close) => (
@@ -264,12 +265,18 @@ export function ServerInspirationPreview({
               />
               <FilterRow label="今日灵感记忆可见性" value={dialogDraft.memoryVisibility} options={{private:"私密", shared:"共享"}} disabled={isBusy}
                 change={memoryVisibility => updateDraft(dialogInspiration, current => ({...current, memoryVisibility}))} />
-              <SheetCategoryPicker
-                label="今日灵感记忆归类"
+              <div className="memory-classification">
+                <span>归入分类</span>
+                <OptionPicker
+                title="选择记忆分类"
+                ariaLabel="今日灵感记忆归类"
+                options={[{ value: "" as const, label: "暂不归类" },
+                  ...v2SheetIdValues.map(value => ({value, label: sheetLabels[value]}))]}
                 value={dialogDraft.memorySheetId}
                 onChange={(value) => updateDraft(dialogInspiration, (current) => ({ ...current, memorySheetId: value }))}
                 disabled={isBusy}
               />
+              </div>
               <footer className="modal-footer">
                 <button type="button" className="ghost-button" onClick={close}>取消</button>
                 <button

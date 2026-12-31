@@ -1313,3 +1313,27 @@
   font-size: var(--font-caption);
   line-height: 1.55;
 }
+
+.inspiration-memory .proposal-form > :is(input,textarea) {
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.inspiration-memory .proposal-form > input { font-size: var(--font-section-title); font-weight: var(--weight-strong); }
+.inspiration-memory .proposal-form > textarea {
+  line-height: 1.7;
+  field-sizing: content;
+  resize: none;
+  min-height: 6em;
+  border-bottom: 1px solid var(--line);
+}
+.memory-classification {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.memory-classification > span { flex-shrink: 0; color: var(--muted); }
+.memory-classification button { width: auto; border: 0; background: transparent; box-shadow: none; }

@@ -683,7 +683,7 @@ export function FootprintView({
       <div className="footprint-head">
         <div>
           <h1>足迹</h1>
-          <p>在地图上选个地点，记下那天的照片和感受。</p>
+          <p className="page-intro">在地图上选个地点，记下那天的照片和感受。</p>
         </div>
       </div>
 
@@ -712,7 +712,6 @@ export function FootprintView({
         <FootprintWishlist
           places={wishlistPlaces}
           visitedPlaceIds={new Set(visitAreas.flatMap((area) => area.placeId && visitEntries.some(({ visit }) => visit.footprintAreaId === area.id) ? [area.placeId] : []))}
-          shared={!useLocalVisits}
           onSelectOnMap={() => {
             changeFootprintTab("map");
             setMapPickHint(true);

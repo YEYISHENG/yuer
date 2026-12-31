@@ -27,7 +27,7 @@
 | 顺序与入口 | 观察 | 改造与验收 |
 | --- | --- | --- |
 | 1 [设置](../src/features/settings/SettingsView.tsx) | 分组标题 21px，贴近上一组分隔线。创建与加入两个按钮紧邻。新分组、尾部值和操作组类名缺少配套[样式](../src/components/settings.css)。 | 先统一分组、行尾值、箭头和按钮间距。检查未加入、等待加入、两人到齐三态及长空间名。 |
-| 2 [记录](../src/features/records/WeeklyReview.tsx) | 320、393 宽时标题为 26px，其余四页为 28px。记录使用普通 h1，命中[窄屏规则](../src/styles.css)，想法、记忆、设置使用共享标题类，足迹有[独立标题样式](../src/components/footprint/footprintMap.css)。空周仍列出五组提示。 | 统一页头，窄屏操作换行。空周合并重复提示，保留生成摘要和写记录入口。五组内容与周界见[记录页专项](../tests/weekly-review.spec.ts)，提醒弹窗见[跨页回归](../tests/prototype.spec.ts)。 |
+| 2 [记录](../src/features/records/WeeklyReview.tsx) | 320、393 宽时标题为 26px，其余四页为 28px。记录使用普通 h1，命中[窄屏规则](../src/styles.css)，想法、记忆、设置使用共享标题类，足迹有[独立标题样式](../src/components/footprint/footprintMap.css)。空周仍列出五组提示。 | 统一页头，窄屏操作换行。空周合并重复提示，归档与摘要并列，发布入口见想法页。五组内容与周界见[记录页专项](../tests/weekly-review.spec.ts)，提醒弹窗见[跨页回归](../tests/prototype.spec.ts)。 |
 | 3 [想法](../src/features/ideas/IdeasRail.tsx) | 共享正文常驻，侧栏与正文共用窄屏空间。 | 验证[纯附件发布与作者删除](../tests/prototype.spec.ts)、[完成任务双方删除](../server/partnerSpace.test.ts)、展开互斥、任务档案切换高度、折纸收信、灵感慢网恢复与手填城市优先，见[交互回归](../tests/prototype.spec.ts)。 |
 | 4 [记忆](../src/features/memories/MemoryJournal.tsx) | 初始页私密与共享各有空提示，下方又出现搜索无结果提示。整理与新建按钮均高 36px。 | 区分初次使用和筛选无结果。保留可见范围及计数，验证长书名、清除筛选、私密与共享切换。 |
 | 5 [足迹](../src/features/footprints/FootprintView.tsx) | 搜索按钮高 38px，定位、地图风格、全屏按钮高 40px。地图和统计图同时需要紧凑布局。 | 扩大独立点击区域，检查相邻按钮与地图拖动的边界。验证全屏返回、长地点名、空月、跨月对齐和底栏遮挡。 |
@@ -71,3 +71,4 @@
 - [慢网与拖动验收](../tests/prototype.spec.ts)覆盖灵感确认触感、提案放弃失败恢复、单排到访分组的鼠标与触屏拖动。
 - [周回顾验收](../tests/weekly-review.spec.ts)覆盖自然周图表、近七天摘要、弹窗缩放与失败重试。
 - [想法交互验收](../tests/ideas-interaction.spec.ts)覆盖长正文悬浮、从任务卡起滑和[发布弹层](../src/features/ideas/IdeaComposer.tsx)的可视区域变化。真机另测输入法候选条展开、切换与收起。
+- [灵感接下与到访](../tests/prototype.spec.ts)覆盖慢网下的[双剑收光](../src/features/ideas/questFlight.ts)、失败恢复、记忆分类选择及[到访详情折叠](../src/components/footprint/FootprintVisits.tsx)。触感强度需在开启震动的安卓设备上复核。

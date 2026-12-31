@@ -199,6 +199,7 @@ export function MemorySection({
       : <>
         <div className="journal-header">
           <h1 className="page-heading">记忆</h1>
+          <p className="page-intro">收藏那些不想忘记的小事。</p>
           <div className="section-actions">{organize}
             <button className="primary-button compact-action-btn" type="button" onClick={onToggleForm}>
               {formOpen ? <X size={15} /> : <Plus size={15} />}新建卡片

@@ -35,7 +35,6 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
 
   return (
     <section className="footprint-visit-panel footprint-review" role="tabpanel" aria-label="足迹回顾">
-      <h2>足迹回顾</h2>
       {!summary.visitCount ? <p className="footprint-visit-empty">记下第一次到访后，就能在这里回顾常去的地方。</p> : (
         <>
           <section className="footprint-review-sheet" aria-label="本周到访">

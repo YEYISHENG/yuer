@@ -163,12 +163,13 @@ import { NavTabIcon } from "./ui/NavTabIcon";
 import { SheetCategoryPicker } from "./components/SheetCategoryPicker";
 import { ProposalSection, type MainProposalDetail } from "./features/ideas/ProposalSection";
 import { buildStagesFromPlanChecklist, pickNextQuestGuide, toStageDrafts, toggleProposalStep } from "./features/ideas/proposalStages";
+import { questFlight } from "./features/ideas/questFlight";
 import { IdeaComposer } from "./features/ideas/IdeaComposer";
 import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext, useMediaSession } from "./services/mediaAssetUrl";
-import { HomeV2ReminderPanel, QuestGuideBanner, SummaryPreferenceControls, WeeklyReview } from "./features/records/WeeklyReview";
+import { HomeV2ReminderPanel, QuestGuideBanner, summaryPreferenceLabel, SummaryPreferenceControls, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { SheetBoard } from "./features/memories/SheetBoard";
@@ -529,6 +530,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   );
   const v2SummaryPreference = v2Content?.summaryPreference ?? null;
   const [pendingProposal, setPendingProposal] = useState<string>();
+  const [arrivedTask, setArrivedTask] = useState(false);
   const [pendingInspiration, setPendingInspiration] = useState<string>();
   const v2Proposals = useMemo(() => (reminderActions.visible?.proposals ?? [])
     .filter(item => item.id !== pendingProposal), [reminderActions.visible?.proposals, pendingProposal]);
@@ -1341,9 +1343,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setV2ContentStatus("inspiration");
     setV2ContentError(null);
 
+    const flight = new AbortController();
     try {
       const acceptOptions = buildAcceptV3TodayInspirationOptions(inspiration, draft);
-      feedback("confirm", "action");
+      const arrival = questFlight(inspiration.id, flight.signal).then(() => {
+        if (!flight.signal.aborted && v2ActiveSessionToken === v2SessionTokenRef.current) setArrivedTask(true);
+      });
       setPendingInspiration(inspiration.id);
       const result = await acceptV3TodayInspiration(
         v2Space.id,
@@ -1351,6 +1356,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         acceptOptions,
         v2ActiveSessionToken
       );
+      await arrival;
       if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
       setV2Content(current => current && ({
         ...current,
@@ -1372,9 +1378,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           : `已接下「${acceptOptions.title}」，它已进入提案列表。`
       );
     } catch (caught) {
+      flight.abort();
       if (v2ActiveSessionToken === v2SessionTokenRef.current)
         setV2ContentError(caught instanceof Error ? caught.message : "接下今日灵感失败。");
     } finally {
+      setArrivedTask(false);
       setPendingInspiration(undefined);
       setV2ContentStatus("idle");
     }
@@ -2478,7 +2486,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           )
         : current.inspirations
     }));
-    feedback("success","action");
+    if (sourceInspiration) void questFlight(sourceInspiration.id);
+    else feedback("success","action");
     closeProposalCreationDialog();
   }
 
@@ -2655,7 +2664,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   const draftComposer = ideasMode === "compose" && (
     <IdeaComposer actor={currentDraftActorLabel} busy={spaceComposer.busy}
-      back={viewMode === "records" ? "返回记录" : "返回想法"}
+      back="返回想法"
       onBack={async () => {
         if (attachments.length && !await confirmAction("返回会移除未发布的附件，继续吗？")) return;
         setAttachments([]);
@@ -3154,6 +3163,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && (
           <SettingsView
+            summaryLabel={summaryPreferenceLabel(v2SummaryPreference)}
             summaryControls={v2ActiveMember && <SummaryPreferenceControls preference={v2SummaryPreference}
               disabled={v2SummaryStatus === "generating" || v2ContentStatus !== "idle"} onUpdate={handleUpdateV2SummaryPreference} />}
             schedule={v2Content?.schedule}
@@ -3203,14 +3213,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           <div className="diary-page">
             <header className="diary-heading">
               <h1 className="page-heading">记录</h1>
-              <div className="action-row">
-                <button type="button" className="ghost-button" aria-label={archiveQuery === null ? "全部记录" : "返回首页"}
-                  aria-description={`共 ${diaryRecords.length} 条共享记录`}
-                  onClick={() => { setArchiveMonth(""); setVisibleRecordCount(recordPageSize); setArchiveQuery(archiveQuery === null ? "" : null); }}>
-                  {archiveQuery === null ? <>全部记录 <span aria-hidden="true">{diaryRecords.length}</span></> : "返回首页"}
-                </button>
-                <button type="button" className="primary-button" onClick={openComposer}><Plus size={16} aria-hidden="true" />写记录</button>
-              </div>
+              {archiveQuery !== null && <button type="button" className="ghost-button" onClick={() => setArchiveQuery(null)}>返回首页</button>}
+              <p className="page-intro">回看走过的日子，也别忘了接下来的约定。</p>
             </header>
             {archiveQuery !== null && (
               <div className="archive-tools">
@@ -3223,7 +3227,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             )}
             <FeedSection {...diaryProps} archiveIds={archive?.ids}
               hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "", month: archiveMonth,
-                review: <WeeklyReview records={diaryRecords} summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
+                review: <WeeklyReview onArchive={() => {
+                  setArchiveMonth("");
+                  setVisibleRecordCount(recordPageSize);
+                  setArchiveQuery("");
+                }} records={diaryRecords} summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
                   members={v2ActiveMember ? v2Members : undefined} isGenerating={v2SummaryStatus === "generating"}
                   onGenerate={regenerateHomeSummary} error={summaryError} /> }}
               page={archive ? undefined : { limit: visibleRecordCount, onMore: () => setVisibleRecordCount(count => count + recordPageSize) }}
@@ -3296,8 +3304,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 <div className="action-row">
                   <button className="primary-button" type="button" onClick={openComposer}><Plus size={16} />发布想法</button>
                 </div>
+                <p className="page-intro">分享此刻的心情，一起解锁下一段故事。</p>
               </header>
-              <IdeasRail tool={tool} change={setTool} count={v2ActiveMember ? v2CandidateInspirations.length : visibleInspirations.length}>
+              <IdeasRail tasks={(v2ActiveMember ? v2Proposals : spaceData.proposals).filter(item => item.status === "active").length + Number(arrivedTask)}
+                tool={tool} change={setTool} count={v2ActiveMember ? v2CandidateInspirations.length : visibleInspirations.length}>
                 {tool === "tasks" ? <ProposalSection
                   localProposals={v2ActiveMember ? [] : spaceData.proposals}
                   v2Proposals={v2Proposals}

@@ -496,6 +496,7 @@ export function MemoryJournal({
     <div className="memory-journal" ref={listRef} data-sheet-open={creating || Boolean(active) ? "true" : undefined}>
       <header className="journal-header">
         <h1 className="page-heading">记忆</h1>
+          <p className="page-intro">收藏那些不想忘记的小事。</p>
         <div className="journal-actions">
           <button className="icon-button journal-search" type="button" aria-label={search === null ? "搜索记忆" : "关闭搜索"}
             aria-expanded={search !== null} onClick={() => setSearch(search === null ? "" : null)}>

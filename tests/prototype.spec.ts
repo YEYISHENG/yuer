@@ -135,7 +135,9 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
     const form = page.getByRole("dialog", { name: "记一次到访" });
     await expect(form.locator('input[type="date"], input[type="time"]')).toHaveCount(0);
     await pickDate(page, form, "到访日期", date);
+    await expect(form.getByLabel("店铺链接")).toBeHidden();
     await form.getByLabel("到访备注").fill(note);
+    await form.getByText("更多细节").click();
     if (date === "2026-06-20") {
       await pickTime(page, form, "到访时间", "14:20");
       await form.getByLabel("分类", { exact: true }).fill("餐饮");
@@ -325,7 +327,7 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await openAppTab(partner, "足迹");
   await partner.getByRole("tab", { name: "想去清单" }).click({ timeout: 3000 });
   const wishlist = partner.getByRole("tabpanel", { name: "想去清单" });
-  await expect(wishlist).toContainText("双方共用");
+  await expect(wishlist).not.toContainText("双方共用");
   await wishlist.getByRole("button", { name: "标为必去" }).click();
   await wishlist.getByRole("button", { name: "必去", exact: true }).click();
   await expect(wishlist).toContainText("梧桐咖啡");
@@ -334,6 +336,7 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await expect(form).toContainText("梧桐咖啡");
   await form.getByLabel("到访备注").fill("一起喝了咖啡");
   await pickScore(partner,form,4.7);
+  await form.getByText("更多细节").click();
   await form.getByLabel("人均（元）").fill("55");
   await form.getByLabel("添加到访照片").setInputFiles({
     name: "coffee.png", mimeType: "image/png",
@@ -489,6 +492,20 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await expect(candidate).toBeVisible();
   await candidate.getByRole("button", { name: "接下" }).click();
   const acceptDialog = page.getByRole("dialog", { name: /今日灵感确认/ });
+  const badge = page.locator(".rail-tools button:first-child");
+  const initial = await badge.innerText();
+  await page.route("**/today-inspirations/*/accept", route => route.fulfill({status:409,json:{message:"接下失败"}}), {times:1});
+  await acceptDialog.getByRole("button", {name:"确认接下"}).click();
+  await expect(candidate).toBeVisible();
+  await expect(badge).toHaveText(initial);
+  await candidate.getByRole("button",{name:"存入记忆"}).click();
+  const memory = page.getByRole("dialog",{name:/今日灵感记忆确认/});
+  await expect(memory.locator("textarea")).toHaveCSS("scrollbar-width","none");
+  await memory.getByLabel("今日灵感记忆归类").click();
+  await page.getByRole("option",{name:"计划"}).click();
+  await expect(memory.getByLabel("今日灵感记忆归类")).toContainText("计划");
+  await memory.getByRole("button",{name:"取消"}).click();
+  await candidate.getByRole("button", {name:"接下"}).click();
   const title = await acceptDialog.getByLabel("今日灵感提案标题").inputValue();
   await page.evaluate(() => Object.defineProperty(navigator, "vibrate", { configurable: true,
     value: () => { document.body.dataset.vibrated = "yes"; return true; } }));
@@ -498,9 +515,12 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
     await gate;
     await route.continue();
   });
+  const before = Number(await page.locator(".rail-tools button:first-child").innerText());
   await acceptDialog.getByRole("button", { name: "确认接下" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-vibrated", "yes", {timeout: 800});
   await expect(acceptDialog).toHaveCount(0);
+  await expect(page.locator(".quest-flight")).toHaveCount(1);
+  await expect(page.locator(".rail-tools button:first-child small")).toHaveText(String(before+1));
   await expect(candidate).toHaveCount(0);
   release();
   await expect(page.getByLabel("共同足迹")).toBeVisible();
@@ -2382,6 +2402,7 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
 
     // 2. 回看节奏分段采用磨砂滑动胶囊
     await openAppTab(page, "设置");
+    await page.getByRole("button",{name:/本周摘要/}).click();
     const cadenceGroup = page.getByRole("group", { name: "回看节奏" });
     const cadencePill = cadenceGroup.locator(".glass-active-pill");
     await expect(cadencePill).toHaveAttribute("data-ready", "true");
@@ -2392,7 +2413,9 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     expect(xManual).toBeGreaterThan(xWeekly);
     await page.reload();
     await openAppTab(page, "设置");
+    await page.getByRole("button",{name:/本周摘要/}).click();
     await expect(cadenceGroup.getByRole("button", { name: "手动生成" })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
     await openAppTab(page, "记录");
 
     // 3. 点击「添一条」弹出瓷白新建提醒窗，使用主题化日期选择器选「明天」并保存

@@ -14,7 +14,7 @@ import { SettingsHelp } from "./SettingsHelp";
 const AiServices = lazy(() => import("../../components/AiServices"));
 const BackupSettings = lazy(() => import("./BackupSettings"));
 
-type SettingsDialog = "feedback" | "schedule" | "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
+type SettingsDialog = "summary" | "feedback" | "schedule" | "theme" | "mapStyle" | "account" | "backup" | "ai" | "map" | "help";
 
 function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
   icon: LucideIcon;
@@ -37,9 +37,10 @@ function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
 }
 
 export function SettingsView({
-  summaryControls, schedule, saveSchedule, spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
+  summaryLabel, summaryControls, schedule, saveSchedule, spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
 }: {
   schedule?: Schedule;
+  summaryLabel: string;
   summaryControls?: React.ReactNode;
   saveSchedule?: (s: Schedule) => Promise<void>;
   spaceSettings: PartnerSpaceSettingsProps;
@@ -62,7 +63,10 @@ export function SettingsView({
 
   return (
     <div className="settings-home">
-      <h1 className="page-heading">设置</h1>
+      <header>
+        <h1 className="page-heading">设置</h1>
+        <p className="page-intro">按照你喜欢的方式，装扮我们的空间。</p>
+      </header>
       <PartnerSpaceSettings {...spaceSettings} error={dialog ? null : spaceSettings.error} />
 
       <section className="settings-home-section" aria-label="外观">
@@ -89,13 +93,14 @@ export function SettingsView({
         <div className="settings-home-group">
           {saveSchedule&&<SettingsRow icon={CalendarDays} title="我的时间安排" value={schedule?.rules.length? schedule.rules.length+" 个时段":"日程与灵感"} onOpen={()=>open("schedule")}/>}
           {saveSchedule&&dialog==="schedule"&&<ScheduleEditor initial={schedule} save={saveSchedule} close={close}/>}
-          {summaryControls && <section aria-label="本周摘要"><h2 className="section-title">本周摘要</h2>{summaryControls}</section>}
+          {summaryControls && <SettingsRow icon={CalendarDays} title="本周摘要" value={summaryLabel} onOpen={() => open("summary")} />}
           {user && <SettingsRow icon={Sparkles} title="AI 服务" onOpen={() => open("ai")} />}
           <SettingsRow icon={Map} title="地图服务" value={provider === "baidu" ? "百度地图" : "默认底图"} onOpen={() => open("map")} />
           <SettingsRow icon={CircleHelp} title="使用帮助" onOpen={() => open("help")} />
         </div>
       </section>
 
+      {dialog === "summary" && <AppModal label="本周摘要" title="本周摘要" onClose={close}>{summaryControls}</AppModal>}
       {dialog === "theme" && <ThemePickerModal onClose={close} />}
       {dialog === "mapStyle" && <MapStyleModal onClose={close} />}
       {dialog === "account" && (

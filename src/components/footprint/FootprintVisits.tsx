@@ -353,6 +353,11 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
   onOpenVisit: (recordId: string) => void;
 }) {
   const grouping = controls?.grouping ?? "day";
+  const pill = useGlidingPill<HTMLDivElement>({
+    activeIndex: visitGroupOptions.findIndex(option => option.value === grouping),
+    itemCount: visitGroupOptions.length,
+    onSelectIndex: index => controls?.onGroupingChange(visitGroupOptions[index].value)
+  });
   const sorting = controls?.sorting ?? "recent";
   const batch = useBatch(entries.length, places[0]?.id, 3, 6);
   const history = collapsible ? entries : [...entries].sort(compareVisitsByRecent).slice(0, batch.limit);
@@ -363,9 +368,13 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
     <section className="footprint-visit-list" aria-label={showPlace ? "全部到访" : "到访历史"}>
       {controls ? (
         <div className="footprint-visit-review-tools">
-          <div className="footprint-visit-grouping" role="group" aria-label="到访分组">
+          <div className="footprint-visit-grouping glass-segment-track glass-pill-bar" role="group"
+            aria-label="到访分组" ref={pill.containerRef} {...pill.pointerHandlers}>
+            <GlassActivePill pillRef={pill.pillRef} style={pill.pillStyle} ready={pill.isReady}
+              gliding={pill.isGliding} dragging={pill.isDragging} variant="segment" />
             {visitGroupOptions.map(({ value, label }) => (
-              <button key={value} type="button" aria-pressed={grouping === value} onClick={() => controls.onGroupingChange(value)}>{label}</button>
+              <button key={value} type="button" aria-label={label} aria-pressed={grouping === value}
+                onClick={() => controls.onGroupingChange(value)}><span>按</span>{label.slice(1)}</button>
             ))}
           </div>
           <div className="footprint-visit-review-summary">
@@ -475,3 +484,4 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
   );
 }
 import { prepareSand } from "../../ui/effects";
+import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";

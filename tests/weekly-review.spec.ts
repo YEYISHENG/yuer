@@ -9,17 +9,22 @@ test("记录空周只给一次提示，窄屏保留写记录与摘要操作", as
   await openPrototypeTab(page, "记录");
   await expect(page.getByRole("heading", { level: 1, name: "记录" })).toHaveCSS("font-size", "28px");
   await expect(page.getByRole("button", { name: "写记录" })).toBeInViewport();
-  await page.locator(".journal-week summary").click();
-  const review = page.getByRole("region", { name: "本周值得回看" });
-  await expect(review.getByRole("heading", { level: 3 })).toHaveCount(0);
-  await expect(review.getByText("近七天还没有新动态。")).toBeVisible();
-  const chart = review.getByRole("region", { name: "本周共享记录" });
+  const chart = page.getByRole("region", { name: "本周共享记录" });
+  await expect(chart).toBeInViewport();
+  await expect(page.getByRole("group", {name: "回看节奏"})).toHaveCount(0);
   await expect(chart).toContainText("12月28日 – 1月3日");
   await expect(chart.getByRole("listitem")).toHaveCount(7);
   await expect(chart).toContainText("今天，0 条共享记录");
   await expect(chart).toContainText("12月29日，未到");
+  await page.getByRole("button", { name: "本周摘要" }).click();
+  const review = page.getByRole("dialog", { name: "本周摘要" });
+  await expect.poll(() => page.locator(".diary-page").evaluate(node =>
+    new DOMMatrix(getComputedStyle(node).transform).a)).toBeCloseTo(0.955, 3);
+  await expect(review.getByRole("heading", { level: 3 })).toHaveCount(0);
+  await expect(review.getByText("近七天还没有新动态。")).toBeVisible();
   await page.getByRole("button", { name: "生成本周摘要" }).click();
-  await expect(page.getByRole("status")).toContainText("已根据当前记录");
+  await expect(review.getByText("近七天还没有新动态。")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.addStyleTag({ content: ":root { font-size: 125% }" });
 
   expect(await page.locator(".phone-content").evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -41,12 +46,12 @@ test("本周图表按自然周计数，近七天摘要保留上周末的记录",
   await openPrototypeTab(page, "记录");
   const history = page.locator("header").getByRole("button", { name: "全部记录" });
   await expect(history).toBeInViewport({ ratio: 1 });
-  await page.locator(".journal-week summary").click();
-  const review = page.getByRole("region", { name: "本周值得回看" });
-  await expect(review.getByRole("region", { name: "本周共享记录" })).toContainText("本周共 3 条");
-  await expect(review).toContainText("近七天");
+  await expect(page.getByRole("region", { name: "本周共享记录" })).toContainText("本周共 3 条");
 
   await expect(history).toHaveAccessibleDescription("共 4 条共享记录");
+  await page.getByRole("button", { name: "本周摘要" }).click();
+  const review = page.getByRole("dialog", { name: "本周摘要" });
+  await expect(review).toContainText("近七天");
   const showAll = review.getByRole("button", { name: "查看全部 4 条" });
   await expect(review).not.toContainText("周日的电影");
   await showAll.click();
@@ -62,7 +67,7 @@ test("双人摘要生成失败后可重试，空摘要不展示占位话题", as
   try {
     await openPrototypeTab(page, "记录");
     await page.route("**/api/v2/spaces/*/summary", route => route.abort(), { times: 1 });
-    await page.locator(".journal-week summary").click();
+    await page.getByRole("button", { name: "本周摘要" }).click();
     const generate = page.getByRole("button", { name: "生成本周摘要" });
     await generate.click();
     await expect(page.getByRole("alert")).toBeVisible();
@@ -90,8 +95,8 @@ test("记录摘要保留五类内容，私密记忆按成员隔离", async ({ pa
   });
   await page.goto("/");
   await openPrototypeTab(page, "记录");
-  await page.locator(".journal-week summary").click();
-  const review = page.getByRole("region", { name: "本周值得回看" });
+  await page.getByRole("button", { name: "本周摘要" }).click();
+  const review = page.getByRole("dialog", { name: "本周摘要" });
   await expect(review.getByRole("heading", { level: 3 })).toHaveText([
     "新增共享记录", "新确认的记忆卡片", "提案状态变化", "TA 提到的线索", "可以继续聊的小话题"
   ]);

@@ -520,3 +520,15 @@ h1 {
   font-size: var(--font-label);
 }
 .collection-filter button[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .memory-journal, .diary-page {
+    transform-origin: center top;
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal,
+  body:has(.app-modal-backdrop:not(.closing) .weekly-modal) .diary-page {
+    transform: scale(0.955) translateY(4px);
+    filter: brightness(0.9);
+  }
+}

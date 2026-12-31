@@ -53,3 +53,4 @@
 - [记忆入口](src/features/memories/MemorySection.tsx)根据空间状态切换布局。验收正式版记忆页时使用隔离的双人测试空间并对齐主题，未入空间的本机示例页不能作为对照。
 - 移动浏览器测试确认，服务端写入后丢失回执会触发重放，照片和记录都需要稳定编号。见[重放验收](tests/offline.spec.ts)及[空间隔离测试](server/space/offline.test.ts)。
 - 横向滚动的提案条会保留原偏移量，新增提案时需同步重置滚动起点并对齐吸附内边距，见[新建 DLC 验收](tests/prototype.spec.ts)。
+- [记忆与周摘要的景深](src/ui/primitives.css)作用在页面容器，弹窗本身只提供遮罩。手机与桌面浏览器均测得背景缩放至 95.5%。

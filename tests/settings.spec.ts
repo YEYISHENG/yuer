@@ -150,7 +150,6 @@ test("玫瑰夜雾独立保存，记录页可切回海盐静夜", async ({ page 
     await openPrototypeTab(page, "记录");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", id);
-    await page.locator(".journal-week summary").click();
     await expect(page.getByRole("region", { name: "本周共享记录" })).toBeVisible();
     await expect(page.locator("body")).toHaveCSS("background-color", id === "rose" ? "rgb(20, 16, 27)" : "rgb(17, 24, 34)");
   }

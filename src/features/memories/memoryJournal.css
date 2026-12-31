@@ -6,14 +6,6 @@
   display: grid;
   gap: 10px;
   min-width: 0;
-  transform-origin: center top;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 层叠景深转场：打开详情或新建抽屉时背景主页柔和后退微缩 */
-body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal {
-  transform: scale(0.955) translateY(4px);
-  filter: brightness(0.9);
 }
 
 .journal-header,

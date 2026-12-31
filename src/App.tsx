@@ -167,7 +167,7 @@ import { AppModal } from "./components/AppModal";
 import { confirmAction } from "./components/confirmDialog";
 import { MapServiceProvider } from "./components/MapService";
 import { MediaSessionContext, useMediaSession } from "./services/mediaAssetUrl";
-import { HomeV2ReminderPanel, QuestGuideBanner, WeeklyReview } from "./features/records/WeeklyReview";
+import { HomeV2ReminderPanel, QuestGuideBanner, SummaryPreferenceControls, WeeklyReview } from "./features/records/WeeklyReview";
 import { DraftBox } from "./features/ideas/DraftBox";
 import { ServerInspirationPreview, TodayInspirationPanel } from "./features/ideas/InspirationPanel";
 import { SheetBoard } from "./features/memories/SheetBoard";
@@ -339,7 +339,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [recordCommentDraft, setRecordCommentDraft] = useState("");
   const [summaryGeneratedAt, setSummaryGeneratedAt] = useState(() => Date.now());
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryNotice, setSummaryNotice] = useState("");
+  useEffect(() => {
+    if (!summaryNotice) return;
+    const timer = window.setTimeout(() => setSummaryNotice(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [summaryNotice]);
   const [proposalFormOpen, setProposalFormOpen] = useState(false);
   const [proposalKind, setProposalKind] = useState<ProposalKind>("side");
   const [proposalTitle, setProposalTitle] = useState("");
@@ -522,12 +528,17 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [v2Content]
   );
   const v2SummaryPreference = v2Content?.summaryPreference ?? null;
-  const v2Proposals = reminderActions.visible?.proposals ?? [];
+  const [pendingProposal, setPendingProposal] = useState<string>();
+  const [pendingInspiration, setPendingInspiration] = useState<string>();
+  const v2Proposals = useMemo(() => (reminderActions.visible?.proposals ?? [])
+    .filter(item => item.id !== pendingProposal), [reminderActions.visible?.proposals, pendingProposal]);
   const v2CandidateInspirations = useMemo(
-    () => (v2Content?.todayInspirations ?? []).filter((inspiration) => inspiration.status === "candidate").slice(0, 5),
-    [v2Content]
+    () => (v2Content?.todayInspirations ?? []).filter(item =>
+      item.status === "candidate" && item.id !== pendingInspiration).slice(0, 5),
+    [v2Content, pendingInspiration]
   );
-  const v2Reminders = reminderActions.visible?.reminders ?? [];
+  const v2Reminders = (reminderActions.visible?.reminders ?? []).filter(item =>
+    !pendingProposal || item.sourceProposalId !== pendingProposal);
   const v2VisibleMediaAssets = useMemo(() => v2Content?.mediaAssets ?? [], [v2Content?.mediaAssets]);
   const mediaSession = useMediaSession(activeSpaceId, v2ActiveSessionToken, v2VisibleMediaAssets);
 
@@ -889,9 +900,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }, [emailUserId]);
 
   async function regenerateHomeSummary() {
+    setSummaryError(null);
     if (!v2Space || !v2ActiveMember) {
       setSummaryGeneratedAt(Date.now());
-      setSummaryNotice("已根据当前记录、记忆卡片和提案重新生成。");
+
       return;
     }
     setSummaryNotice("");
@@ -900,9 +912,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       setV2WeeklySummary(await getV2WeeklySummary(v2Space.id, v2ActiveSessionToken));
-      setSummaryNotice("已更新近七天的摘要。");
+
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "生成本周摘要失败。");
+      setSummaryError(caught instanceof Error ? caught.message : "生成本周摘要失败。");
     } finally {
       setV2SummaryStatus("idle");
     }
@@ -1169,11 +1181,13 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       const saved = await updateV2ProposalStatus(v2Space.id, proposalId, status, v2ActiveSessionToken);
+      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return false;
       setV2Content(c => c && ({ ...c, proposals: c.proposals.map(p => p.id === saved.id ? saved : p),
         reminders: c.reminders.filter(r => r.sourceProposalId !== proposalId) }));
       return true;
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "暂时无法更新提案。");
+      if (v2ActiveSessionToken === v2SessionTokenRef.current)
+        setV2ContentError(caught instanceof Error ? caught.message : "暂时无法更新提案。");
       return false;
     } finally {
       setV2ContentStatus("idle");
@@ -1326,14 +1340,23 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
     try {
       const acceptOptions = buildAcceptV3TodayInspirationOptions(inspiration, draft);
+      feedback("confirm", "action");
+      setPendingInspiration(inspiration.id);
       const result = await acceptV3TodayInspiration(
         v2Space.id,
         inspiration.id,
         acceptOptions,
         v2ActiveSessionToken
       );
-      await refreshV2Content(v2Space.id, v2ActiveSessionToken);
-      feedback("success","action");
+      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
+      setV2Content(current => current && ({
+        ...current,
+        todayInspirations: current.todayInspirations.map(item => item.id === inspiration.id ? result.inspiration : item),
+        proposals: [result.proposal, ...current.proposals.filter(item => item.id !== result.proposal.id)],
+        footprintAreas: result.footprintArea
+          ? [result.footprintArea, ...current.footprintAreas.filter(item => item.id !== result.footprintArea?.id)]
+          : current.footprintAreas
+      }));
       if (result.footprintArea && options.openFootprintPlan) {
         setSelectedRecordId(null);
         setRecordCommentDraft("");
@@ -1346,8 +1369,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           : `已接下「${acceptOptions.title}」，它已进入提案列表。`
       );
     } catch (caught) {
-      setV2ContentError(caught instanceof Error ? caught.message : "接下今日灵感失败。");
+      if (v2ActiveSessionToken === v2SessionTokenRef.current)
+        setV2ContentError(caught instanceof Error ? caught.message : "接下今日灵感失败。");
     } finally {
+      setPendingInspiration(undefined);
       setV2ContentStatus("idle");
     }
   }
@@ -2821,10 +2846,14 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const { proposal, source } = liveSelectedProposal;
     const complete = status === "completed";
     const finish = prepareSand(target.closest(".app-modal"), complete ? "achievement" : "sand", complete ? "task" : "danger");
-    if (source === "local") updateProposalStatus(proposal.id, status);
-    else if (!await handleUpdateV2ProposalStatus(proposal.id,status)) return;
     finish();
     closeProposalDetail();
+    if (source === "local") return updateProposalStatus(proposal.id, status);
+    setPendingProposal(proposal.id);
+    const saved = await handleUpdateV2ProposalStatus(proposal.id, status);
+    setPendingProposal(undefined);
+    if (!saved && v2ActiveSessionToken === v2SessionTokenRef.current)
+      setSelectedProposalDetail(current => current ?? liveSelectedProposal);
   }
 
   function closeProposalCreationDialog() {
@@ -3040,6 +3069,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           </div>
         )}
         {outbox.status}
+        {summaryNotice && <p className="summary-notice" role="status">{summaryNotice}</p>}
         {v2ContentError ? <p className="v2-error" role="alert">{v2ContentError}</p> : null}
         {viewMode !== "settings" && !v2Content && (v2CurrentMember || v2Status === "recovering") ? (
           <section className="space-loading" aria-busy={!spaceReadFailed}>
@@ -3051,6 +3081,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         <div key={viewMode} className="view-stage" data-transition={viewTransitionDir}>
         {viewMode === "settings" && (
           <SettingsView
+            summaryControls={v2ActiveMember && <SummaryPreferenceControls preference={v2SummaryPreference}
+              disabled={v2SummaryStatus === "generating" || v2ContentStatus !== "idle"} onUpdate={handleUpdateV2SummaryPreference} />}
             schedule={v2Content?.schedule}
             saveSchedule={activeSpaceId&&v2ActiveSessionToken?async schedule=>{
               await saveSchedule(activeSpaceId,v2ActiveSessionToken,schedule);
@@ -3117,26 +3149,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               </div>
             )}
             <FeedSection {...diaryProps} archiveIds={archive?.ids}
-              hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "", month: archiveMonth }}
+              hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "", month: archiveMonth,
+                review: <WeeklyReview records={diaryRecords} summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
+                  members={v2ActiveMember ? v2Members : undefined} isGenerating={v2SummaryStatus === "generating"}
+                  onGenerate={regenerateHomeSummary} error={summaryError} /> }}
               page={archive ? undefined : { limit: visibleRecordCount, onMore: () => setVisibleRecordCount(count => count + recordPageSize) }}
               loading={archive?.busy} />
             {archive?.next && <button className="ghost-button collection-more" disabled={archive.busy} onClick={archive.more}>
               查看更多记录 · 共 {archive.total} 条</button>}
             {archiveQuery === null && <>
-              <details className="journal-week">
-                <summary>本周回顾</summary>
-                <WeeklyReview
-                  records={diaryRecords}
-                  summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
-                  members={v2ActiveMember ? v2Members : undefined}
-                  preference={v2SummaryPreference}
-                  isGenerating={v2SummaryStatus === "generating"}
-                  preferenceDisabled={v2ContentStatus !== "idle"}
-                  onUpdatePreference={handleUpdateV2SummaryPreference}
-                  onGenerate={regenerateHomeSummary}
-                  notice={summaryNotice}
-                />
-              </details>
               {v2ActiveMember ? (
                 <HomeV2ReminderPanel
                   reminders={v2Reminders}
@@ -3246,8 +3267,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                     onGenerate={handleGenerateV3TodayInspirations}
                     onTakePlan={async (id,input)=>{
                       if(!v2ActiveSessionToken) throw new Error("请重新登录");
-                      await takePlan(v2Space.id,v2ActiveSessionToken,id,input);
-                      feedback("success","action");
+                      feedback("confirm", "action");
+                      const saved = await takePlan(v2Space.id,v2ActiveSessionToken,id,input);
+                      if (v2ActiveSessionToken !== v2SessionTokenRef.current) return;
+                      setV2Content(current => current && ({ ...current,
+                        todayInspirations: current.todayInspirations.map(item => item.id === id ? saved : item)
+                      }));
                       await refreshV2Content();
                     }}
                     onRevokeLocation={() => clearInspirationLocation(v2Space.id, v2ActiveSessionToken)}

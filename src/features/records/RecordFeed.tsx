@@ -36,7 +36,7 @@ export function FeedSection({
   unreadOnly?: boolean;
   loading?: boolean;
   highlightRecordId: string | null;
-  journal?: { archive: boolean; query: string; month?: string };
+  journal?: { archive: boolean; query: string; month?: string; review: React.ReactNode };
   hideHeading?: boolean;
   showExample?: boolean;
   page?: { limit: number; onMore: () => void };
@@ -63,6 +63,7 @@ export function FeedSection({
   return (
     <section className={home ? "feed-section journal-recent" : "feed-section"} aria-label={home ? "最近的日常" : "共享记录流"}>
       {home && <JournalCover members={v2Members} media={v2MediaById} items={feedItems} onOpen={onOpenRecord} />}
+      {home && journal.review}
       {hideHeading ? null : (
         <div className="section-heading">
           <Archive size={18} />

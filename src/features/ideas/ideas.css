@@ -810,7 +810,7 @@
 }
 
 .pending-proposals .proposal-card {
-  --proposal-card-width: min(84%, 334px);
+  --proposal-card-width: 100%;
   min-height: 108px;
 }
 
@@ -821,9 +821,10 @@
   font-weight: var(--font-display-weight);
 }
 
-.pending-proposals:has(.proposal-card + .proposal-card) .proposal-card:first-child {
-  box-shadow: 0 5px 0 -2px var(--surface), 0 6px 0 -2px var(--line), 0 10px 0 -5px var(--surface), 0 11px 0 -5px var(--line);
-}
+.attachment-picker { display: inline-flex; position: relative; align-items: center; gap: var(--space-2); overflow: hidden; }
+.attachment-picker input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.attachment-picker:focus-within { outline: 2px solid var(--accent); }
+.attachment-name { max-width: 100%; overflow-wrap: anywhere; }
 
 .proposal-history-list {
   display: grid;

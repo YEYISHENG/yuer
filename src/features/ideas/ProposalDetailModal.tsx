@@ -36,6 +36,7 @@ export function ProposalDetailModal({
   reminders,
   canCreateReminder,
   memberNameOf,
+  onDelete,
   onClose,
   onChangeStatus,
   onSaveStages,
@@ -58,6 +59,7 @@ export function ProposalDetailModal({
   reminders: V2ExplicitReminder[];
   canCreateReminder: boolean;
   memberNameOf: (id?: string) => string | null;
+  onDelete: (element: HTMLElement) => void;
   onClose: () => void;
   onChangeStatus: (next: V2ProposalTerminalStatus,element:HTMLElement) => Promise<void>;
   onSaveStages: (next: ProposalStageDraft[]) => Promise<boolean>;
@@ -615,9 +617,10 @@ export function ProposalDetailModal({
                 放弃
               </button>
             </div>
-          ) : status === "completed" && onSaveAsSharedMemory ? (
+          ) : status === "completed" ? (
             <div className="proposal-archive-bar">
-              <button
+              <button type="button" className="danger-button" onClick={e=>onDelete(e.currentTarget)}>删除任务</button>
+              {onSaveAsSharedMemory && <button
                 type="button"
                 className="secondary-button"
                 disabled={savingMemory || savedMemoryTip}
@@ -625,7 +628,7 @@ export function ProposalDetailModal({
               >
                 <BookmarkPlus size={15} aria-hidden="true" />
                 {savedMemoryTip ? "已沉淀到共享记忆" : savingMemory ? "保存中…" : "沉淀为共享记忆"}
-              </button>
+              </button>}
             </div>
           ) : null}
         </div>

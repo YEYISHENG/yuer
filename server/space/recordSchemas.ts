@@ -3,9 +3,9 @@ import { z } from "zod";
 
 export const createDraftSchema = z.object({
   clientId: z.uuid().optional(),
-  content: z.string().trim().min(1, "请输入草稿内容。").max(4000, "草稿太长了，先拆成几段。"),
+  content: z.string().trim().max(4000, "草稿太长了，先拆成几段。"),
   mediaAssetIds: z.array(z.string().trim().min(1)).max(8).default([])
-});
+}).refine(value => value.content || value.mediaAssetIds.length, "请输入内容或添加附件。");
 
 export const updateDraftSchema = z.object({
   content: z.string().trim().min(1, "请输入草稿内容。").max(4000, "草稿太长了，先拆成几段。")

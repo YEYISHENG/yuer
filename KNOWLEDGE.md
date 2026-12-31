@@ -55,3 +55,4 @@
 - 横向滚动的提案条会保留原偏移量，新增提案时需同步重置滚动起点并对齐吸附内边距，见[新建 DLC 验收](tests/prototype.spec.ts)。
 - [记忆与周摘要的景深](src/ui/primitives.css)作用在页面容器，弹窗本身只提供遮罩。手机与桌面浏览器均测得背景缩放至 95.5%。
 - [灵感定位](src/components/TodayInspirationControls.tsx)与足迹位置共享独立。仅在组件内标记手填城市会在侧栏关闭后失效，刷新后的选择由[定位回归](tests/prototype.spec.ts)验证。
+- [左侧悬浮栏](src/features/ideas/rail.css)与正文共用一行网格。分成两行时即使工具栏高度为零，行间距仍会让首日日期偏低。

@@ -178,7 +178,7 @@ export function registerV3JourneyRoutes(
     }
   });
 
-  async function removeVisitPhotos(photos: V2MediaAsset[]) {
+  async function removeRecordFiles(photos: V2MediaAsset[]) {
     const results = await Promise.allSettled(photos.map(removeUploadedMediaFile));
     const failed = results.filter((result) => result.status === "rejected").length;
     if (failed) console.warn("有到访照片未能从磁盘移除。", { count: failed });
@@ -195,24 +195,37 @@ export function registerV3JourneyRoutes(
     try {
       const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
       const { record, removedPhotos } = partnerSpaceStore.updateFootprintVisit({ ...parsed.data, spaceId, memberId, recordId });
-      await removeVisitPhotos(removedPhotos);
+      await removeRecordFiles(removedPhotos);
       response.json({ record });
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
   });
 
-  app.delete("/api/v2/spaces/:spaceId/footprint-visits/:recordId", async (request, response) => {
-    const { spaceId, recordId } = request.params;
+  app.delete("/api/v2/spaces/:spaceId/proposals/:proposalId", (request, response) => {
+    const { spaceId, proposalId } = request.params;
     try {
       const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
-      const photos = partnerSpaceStore.deleteFootprintVisit({ spaceId, memberId, recordId });
-      await removeVisitPhotos(photos);
+      partnerSpaceStore.deleteCompletedProposal(spaceId, memberId, proposalId);
       response.status(204).end();
     } catch (error) {
       handlePartnerSpaceError(error, response);
     }
   });
+
+  for (const resource of ["records", "footprint-visits"] as const) {
+    app.delete(`/api/v2/spaces/:spaceId/${resource}/:recordId`, async (request, response) => {
+    const { spaceId, recordId } = request.params;
+    try {
+      const memberId = resolveMemberId(request, partnerSpaceStore, spaceId);
+      const photos = partnerSpaceStore.deleteRecord({ spaceId, memberId, recordId, visitOnly: resource === "footprint-visits" });
+      await removeRecordFiles(photos);
+      response.status(204).end();
+    } catch (error) {
+      handlePartnerSpaceError(error, response);
+    }
+    });
+  }
 
   app.post("/api/v2/spaces/:spaceId/footprint-areas", (request, response) => {
     const parsed = createFootprintAreaSchema.safeParse(request.body);

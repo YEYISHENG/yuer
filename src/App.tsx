@@ -126,6 +126,8 @@ import {
 import type { PartnerSpaceStatus } from "./components/PartnerSpaceSettings";
 import { SettingsView } from "./features/settings/SettingsView";
 import { generateWeeklySummary } from "./services/weeklySummary";
+import { preparePhotoFile } from "./services/photoUpload";
+import { deletePublished } from "./services/partnerSpaceClient";
 import { useSpaceComposer } from "./services/useSpaceComposer";
 import { useOnboardingExamples } from "./services/useOnboardingExamples";
 import { useFootprintSharing } from "./services/useFootprintSharing";
@@ -153,6 +155,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  Paperclip,
   ClipboardList,
   Plus,
   Save,
@@ -312,6 +315,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const [tool, setTool] = useState<IdeasTool>(null);
   const [composerActor, setComposerActor] = useState<Actor>("me");
   const [activeDraft, setActiveDraft] = useState<Draft | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [draftContent, setDraftContent] = useState("");
   const [candidates, setCandidates] = useState<CandidateMemory[]>([]);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<Set<string>>(new Set());
@@ -558,7 +562,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     [publishMemoryIds, visibleMemories, v2Space, v2VisiblePrivateMemories, spaceComposer.draft]
   );
 
-  const diaryRecords = v2ActiveMember ? (v2Content?.records ?? []) : spaceData.records;
+  const [deletingRecord, setDeletingRecord] = useState<string>();
+  const diaryRecords = useMemo(() => v2ActiveMember ? v2Content?.records.filter(r=>r.id!==deletingRecord) ?? [] : spaceData.records,
+    [v2ActiveMember, v2Content?.records, deletingRecord, spaceData.records]);
   const feed = useMemo(() => buildRecordFeed(diaryRecords, v2Members, v2VisibleMediaAssets, recordComments),
     [diaryRecords, v2Members, v2VisibleMediaAssets, recordComments]);
   const selectedRecordDetail = selectedRecordId ? feed.byKey.get(selectedRecordId) : undefined;
@@ -1999,6 +2005,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   function clearComposerState() {
     spaceComposer.reset();
+    setAttachments([]);
     setActiveDraft(null);
     setDraftContent("");
     setCandidates([]);
@@ -2576,7 +2583,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   async function handlePublish() {
-    if (!draftContent.trim()) return;
+    if (!draftContent.trim() && !attachments.length) return;
     const selectedMemoryIdList = Array.from(publishMemoryIds);
     if (v2Space) {
       void spaceComposer.run(async () => {
@@ -2584,8 +2591,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           await outbox.enqueue({ type: "record", value: {
             id: crypto.randomUUID(), spaceId: v2Space.id, authorId: v2ActiveMember.id,
             sourceDraftId: crypto.randomUUID(), content: draftContent.trim(), createdAt: new Date().toISOString(),
-            memoryCardIds: [], mediaAssetIds: []
-          } });
+            memoryCardIds: [], mediaAssetIds: attachments.map(() => crypto.randomUUID())
+          } }, attachments);
           clearComposerState();
           setIdeasMode("feed");
           setArchiveQuery(null);
@@ -2649,13 +2656,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   }
 
   const draftComposer = (
-    <section className={`composer-panel ${draftContent || activeDraft ? "open" : ""}`} aria-label="私密草稿">
+    <section className={`composer-panel ${draftContent || activeDraft ? "open" : ""}`} aria-label="想法编辑器">
       <div className="composer-header">
         <div>
-          <p className="eyebrow">{currentDraftActorLabel}的私密草稿</p>
-          <h2>写记录</h2>
+          <h2>发布想法</h2>
         </div>
-        <small>发布前仅自己可见</small>
+        <small>{currentDraftActorLabel} · 发布后双方可见</small>
       </div>
 
       <textarea
@@ -2665,7 +2671,36 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         placeholder="比如：今天 TA 说最近项目压力有点大，周末也许可以轻轻问问。"
       />
 
-      <div className="composer-actions triple-actions">
+      {v2ActiveMember && !spaceComposer.draft && <>
+        <label className="secondary-button attachment-picker">
+          <Paperclip size={16} />添加附件
+          <input type="file" multiple accept="image/*,audio/*,video/*" aria-label="添加附件"
+            onChange={event => {
+              const selected = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              const limit = apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES;
+              void spaceComposer.run(async () => {
+                if (selected.length + attachments.length > 8) throw new Error("每次最多添加 8 个附件。");
+                const files = [...attachments];
+                for (const file of selected) {
+                  if (!file.size || !/^(image|audio|video)\//.test(file.type)) throw new Error("请选择有效的图片、音频或视频。");
+                  if (file.type.startsWith("image/")) files.push(await preparePhotoFile(file, limit));
+                  else if (file.size > limit) throw new Error(file.name + " 超过 " + formatBytes(limit) + "，请选取较短的片段。");
+                  else files.push(file);
+                }
+                setAttachments(files);
+              }, setV2ContentError);
+            }} />
+        </label>
+        {attachments.map((file,index) => <button type="button" className="secondary-button attachment-name"
+          key={index} aria-label={"移除 " + file.name} onClick={()=>setAttachments(items=>items.filter((_,i)=>i!==index))}>
+          <Trash2 size={16} />{file.name}
+        </button>)}
+      </>}
+      <button className="primary-button full-width-button" type="button" onClick={handlePublish} disabled={!draftContent.trim() && !attachments.length}>
+        <Send size={17} />发布想法
+      </button>
+      {!attachments.length && <div className="composer-actions triple-actions">
         <button className="secondary-button" type="button" onClick={() => void saveAndCloseDraft()} disabled={!draftContent.trim()}>
           <Save size={17} />
           保存草稿
@@ -2683,7 +2718,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           <Bot size={17} />
           {isOrganizing ? "整理中" : "帮我整理"}
         </button>
-      </div>
+      </div>}
 
       {error ? (
         <div className="error-panel" role="alert">
@@ -2773,10 +2808,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
           <small>未勾选的私密卡片仍然仅自己可见。</small>
         </section>
       ) : null}
-      <button className="primary-button full-width-button" type="button" onClick={handlePublish} disabled={!draftContent.trim()}>
-        <Send size={17} />
-        发布共享记录
-      </button>
+
     </section>
   );
 
@@ -2838,6 +2870,45 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const found = spaceData.proposals.find((item) => item.id === proposalId);
     if (!found) return;
     setSelectedProposalDetail({ source: "local", proposal: found });
+  }
+
+  async function removePublished(collection: "records" | "proposals", target: HTMLElement) {
+    const task = collection === "proposals";
+    const entry = task ? liveSelectedProposal : selectedRecordDetail;
+    if (!entry) return;
+    const id = "proposal" in entry ? entry.proposal.id : entry.id;
+    if (!await confirmAction(task ? "删除已完成的任务？双方的任务档案都会移除它，已保存的记忆会保留。" :
+      "删除这条想法及其留言和附件？双方都将无法再查看。")) return;
+    prepareSand(target.closest(task ? ".app-modal" : ".record-detail-card"))();
+    if (task) closeProposalDetail();
+    else setSelectedRecordId(null);
+    if (entry.source === "local") {
+      if (task) setSpaceData(current=>({...current, proposals:current.proposals.filter(p=>p.id!==id)}));
+      else {
+        setSpaceData(current=>({...current, records:current.records.filter(r=>r.id!==id),
+          memories:current.memories.map(m=>m.sourceRecordId===id ? {...m,sourceRecordId:undefined} : m)}));
+        setRecordComments(items=>items.filter(item=>item.recordId!=="local:"+id));
+      }
+      return;
+    }
+    if (!v2Space) return;
+    const pending = task ? setPendingProposal : setDeletingRecord;
+    pending(id);
+    try {
+      await deletePublished(v2Space.id,collection,id,v2ActiveSessionToken);
+      if (v2SessionTokenRef.current !== v2ActiveSessionToken) return;
+      setV2Content(current => current && (task
+        ? {...current, proposals: current.proposals.filter(p=>p.id!==id)}
+        : {...current, records: current.records.filter(r=>r.id!==id)}));
+      void refreshV2Content();
+    } catch (error) {
+      if (v2SessionTokenRef.current !== v2ActiveSessionToken) return;
+      setV2ContentError(error instanceof Error ? error.message : "删除失败，已恢复。");
+      if (task) setSelectedProposalDetail(current=>current ?? liveSelectedProposal);
+      else setSelectedRecordId(current=>current ?? selectedRecordDetail?.recordKey ?? null);
+    } finally {
+      pending(undefined);
+    }
   }
 
   function closeProposalDetail() {
@@ -2970,6 +3041,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         return v2Members.find((member) => member.id === id)?.displayName ?? "成员";
       }}
       onClose={closeProposalDetail}
+      onDelete={target=>void removePublished("proposals",target)}
       onChangeStatus={changeSelectedProposalStatus}
       onSaveStages={async (nextStages) => {
         if (liveSelectedProposal.source === "local") {
@@ -3025,6 +3097,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       key={selectedRecordDetail.recordKey}
       unread={unread.get(selectedRecordDetail.id) ?? []}
       onRead={ids => acknowledge(selectedRecordDetail.id, ids)}
+      onDelete={selectedRecordDetail.authorId === (v2ActiveMember?.id ?? activeActor) &&
+        !outbox.rows.some(row=>row.op.type==="record" && row.op.value.id===selectedRecordDetail.id)
+        ? target=>void removePublished("records",target) : undefined}
       record={selectedRecordDetail}
       feed={feed}
       backLabel={viewMode === "records" ? "返回记录" : "返回想法"}
@@ -3204,7 +3279,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 className="back-button"
                 type="button"
                 disabled={spaceComposer.busy}
-                onClick={() => void saveAndCloseDraft(true)}
+                onClick={async () => {
+                  if (attachments.length && !await confirmAction("返回会移除未发布的附件，继续吗？")) return;
+                  setAttachments([]);
+                  void saveAndCloseDraft(true);
+                }}
               >
                 <ArrowLeft size={17} />
                 {viewMode === "records" ? "返回记录" : "返回想法"}
@@ -3241,7 +3320,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             <section className="ideas-feed-view" aria-label="想法">
               <header className="diary-heading">
                 <h1 className="page-heading">想法</h1>
-                <div className="action-row">
                     {(total > 0 || unreadOnly) && <button type="button" className="unread-filter" aria-pressed={unreadOnly}
                       onClick={() => {
                         const scroller = phoneContentRef.current;
@@ -3252,7 +3330,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                       {unreadOnly ? "全部记录" : total + " 条未读留言"}
                     </button>}
 
-                  <button className="primary-button" type="button" onClick={openComposer}><Plus size={16} />写记录</button>
+                <div className="action-row">
+                  <button className="primary-button" type="button" onClick={openComposer}><Plus size={16} />发布想法</button>
                 </div>
               </header>
               <IdeasRail tool={tool} change={setTool} count={v2ActiveMember ? v2CandidateInspirations.length : visibleInspirations.length}>

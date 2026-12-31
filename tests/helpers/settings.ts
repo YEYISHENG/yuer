@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { openPrototypeTab } from "./v3JourneyPrototype";
 
-type SettingsEntry = "管理空间" | "AI 服务" | "账号与设备" | "备份与恢复" | "地图服务" | "使用帮助" | "界面主题";
+type SettingsEntry = "本周摘要" | "管理空间" | "AI 服务" | "账号与设备" | "备份与恢复" | "地图服务" | "使用帮助" | "界面主题";
 
 export async function openSettingsDialog(page: Page, entry: SettingsEntry) {
   await page.getByRole("button", { name: new RegExp(`^${entry}`) }).click();

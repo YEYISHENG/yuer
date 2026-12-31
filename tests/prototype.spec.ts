@@ -2096,6 +2096,7 @@ test("拒绝定位时提示开启权限，不查询其他城市", async ({ page 
 });
 
 test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并保持可读", async ({ page, browser }) => {
+  test.slow();
   const partner = await joinTwoPersonSpace(page, browser, "主题验收");
   try {
     const { spaceId, token } = await page.evaluate(() => JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!));
@@ -2125,6 +2126,7 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
       ] as const) {
         await openAppTab(page, tab);
         if(selector === ".v2-main-proposal-card") await tasks(page);
+        const summary = selector === ".summary-preference-controls" ? await openSettingsDialog(page, "本周摘要") : null;
         const card = page.locator(selector).first();
         await expect(card).toBeVisible();
         const result = await card.evaluate(element => {
@@ -2164,6 +2166,10 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
           return failures;
         });
         expect(result, `${theme} ${tab} 文字对比度`).toEqual([]);
+        if (summary) {
+          await page.keyboard.press("Escape");
+          await expect(summary).toHaveCount(0);
+        }
       }
     }
   } finally { await partner.context().close(); }
@@ -2402,7 +2408,7 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
 
     // 2. 回看节奏分段采用磨砂滑动胶囊
     await openAppTab(page, "设置");
-    await page.getByRole("button",{name:/本周摘要/}).click();
+    await openSettingsDialog(page, "本周摘要");
     const cadenceGroup = page.getByRole("group", { name: "回看节奏" });
     const cadencePill = cadenceGroup.locator(".glass-active-pill");
     await expect(cadencePill).toHaveAttribute("data-ready", "true");
@@ -2413,7 +2419,7 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     expect(xManual).toBeGreaterThan(xWeekly);
     await page.reload();
     await openAppTab(page, "设置");
-    await page.getByRole("button",{name:/本周摘要/}).click();
+    await openSettingsDialog(page, "本周摘要");
     await expect(cadenceGroup.getByRole("button", { name: "手动生成" })).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
     await openAppTab(page, "记录");

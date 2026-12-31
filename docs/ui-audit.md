@@ -54,7 +54,7 @@
 ## 触感与动效验收
 
 - [悬浮转筒](../DESIGN.md#转筒与消散) · [交互验收](../tests/interaction.spec.ts) · [数值与触感边界](../src/ui/interaction.test.ts) · [表单选择与确认](../tests/helpers/uiPickers.ts)
-- [慢网提醒与底栏碰撞](../tests/reminder-response.spec.ts) · [流沙渲染](../src/ui/effects.ts) · [八种触感](../DESIGN.md#触感反馈)
+- [慢网提醒与底栏碰撞](../tests/reminder-response.spec.ts) · [绽放与回弹轨迹](../src/ui/sand.ts) · [流沙渲染](../src/ui/effects.ts) · [八种触感](../DESIGN.md#触感反馈)
 
 ## 本机保存与重连
 

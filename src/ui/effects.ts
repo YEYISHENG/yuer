@@ -1,7 +1,7 @@
-import { fallProgress } from "./sand";
+import { sandDuration, sandImpactMs, sandPosition } from "./sand";
 import { flushSync } from "react-dom";
 import type { UiThemeId } from "../components/ThemeService";
-import { feedback, sandImpactMs, motionAllowed, type Effect, type Scene } from "./feedback";
+import { feedback, motionAllowed, type Effect, type Scene } from "./feedback";
 
 let release: (() => void) | undefined;
 type Paint = (ctx: CanvasRenderingContext2D, t: number, dt: number, quality: number) => void;
@@ -113,7 +113,7 @@ export function prepareSand(
       });
     const dock = local ? undefined : document.querySelector("nav.view-tabs")?.getBoundingClientRect();
     const floor = dock?.top ?? (local ? box.bottom + 16 : innerHeight - 8);
-    const duration = local ? 530 : 1200;
+    const duration = local ? 530 : sandDuration;
     const radius = dock ? Math.min(dock.height, dock.width) / 2 : 0;
     const left = dock?.left ?? 0,
       right = dock?.right ?? innerWidth;
@@ -122,21 +122,30 @@ export function prepareSand(
       return floor + radius - Math.sqrt(Math.max(0, radius * radius - edge * edge));
     };
     const center = Math.min(right - radius, Math.max(left + radius, box.left + box.width / 2));
-    const offsets = Array.from({ length: 33 }, () => Math.random() * 0.09);
+    const reach = Math.min(220, innerWidth * 0.46);
     const grains = Array.from(
       { length: local ? 100 : Math.min(2200, Math.round((box.width * box.height) / 25) + 150) },
-      () => {
+      (_, i) => {
         const depth = Math.random();
-        const y = Math.min(floor - 4, box.top + depth * box.height);
-        const x = box.left + Math.random() * box.width;
-        const target = Math.max(left + 2, Math.min(right - 2, x + (Math.random() - 0.5) * 72));
+        const angle = ((i % 36) + Math.random() * 0.36) * Math.PI / 18;
+        const length = reach * (0.22 + Math.random() * 0.78);
+        const width = local || i % 5 === 0 ? 1 : 0.12;
+        const x = box.left + box.width * (0.5 + (Math.random() - 0.5) * width);
+        const y = Math.min(floor - 4, box.top + box.height * (0.5 + (depth - 0.5) * width));
+        const dx = local ? 0 : Math.cos(angle) * length;
+        const dy = local ? 0 : Math.min(floor - y - 4, (Math.sin(angle) - 0.23) * length);
+        const target = Math.max(left + 2, Math.min(right - 2, x + dx * 0.84 + (Math.random() - 0.5) * 72));
         return {
           x,
           y,
+          dx,
+          dy,
           target,
           impact: local ? 320 : sandImpactMs + (Math.random() - 0.5) * 145,
-          start: (depth + offsets[Math.floor((32 * (x - box.left)) / box.width)]) * duration * 0.28,
-          slide: (target < center ? -1 : 1) * (6 + Math.random() * 32),
+          start: depth * (local ? 148 : 42),
+          slide: target < center
+            ? -Math.min(target - left, 6 + Math.random() * 32)
+            : Math.min(right - target, 6 + Math.random() * 32),
           r: 0.35 + Math.random() * 0.68,
           tint: Math.random() < 0.16 ? accent : "#fffaf1",
           bounce: 0.08 + Math.random() * 0.09
@@ -147,11 +156,12 @@ export function prepareSand(
       "sand",
       duration,
       (ctx, t, _, q) => {
-        if (ghost && t < 0.34) {
-          const edge = offsets.map((delay, i) => `${(100 * i) / 32}% ${100 * Math.max(0, t / 0.28 - delay)}%`);
-          ghost.style.clipPath = `polygon(${edge.join(",")},100% 100%,0 100%)`;
-        } else if (ghost) ghost.style.opacity = "0";
         const ms = t * duration;
+        if (ghost) {
+          const burst = Math.min(1, ms / 120);
+          ghost.style.opacity = String((1 - burst) ** 2);
+          ghost.style.transform = `scale(${1 + burst * 0.08})`;
+        }
         if (dock && ms > sandImpactMs - 80) {
           const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
           glow.addColorStop(0, "#fffaf1");
@@ -171,14 +181,18 @@ export function prepareSand(
         for (let i = 0; i < grains.length * q; i++) {
           const g = grains[i];
           if (ms < g.start) continue;
-          const fall = fallProgress((ms - g.start) / (g.impact - g.start));
-          const after = Math.max(0, ms - g.impact);
-          const roll = Math.min(1, after / 320);
-          const x = Math.max(left, Math.min(right, g.x + (g.target - g.x) * fall + g.slide * roll));
-          const phase = Math.min(1, after / (local ? 110 : 215));
-          const height = Math.min(24, Math.max(0, floor - g.y) * g.bounce ** 2);
-          const y = g.y + (surface(x) - g.y) * fall - height * 4 * phase * (1 - phase);
+          const { x, y, fall, spread } = sandPosition(g, ms, surface, local);
           const r = g.r * (1 - 0.43 * fall);
+          if (!local && spread < 1 && q > 0.65) {
+            const tail = 0.16 * spread * (1 - spread);
+            ctx.globalAlpha = 0.42;
+            ctx.strokeStyle = g.tint;
+            ctx.lineWidth = r;
+            ctx.beginPath();
+            ctx.moveTo(x - g.dx * tail, y - g.dy * tail);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
           ctx.globalAlpha = Math.min(0.96, (1 - t) * 3.4);
           ctx.fillStyle = g.tint;
           ctx.beginPath();

@@ -105,7 +105,7 @@ test("记录摘要保留五类内容，私密记忆按成员隔离", async ({ pa
   await expect(review).not.toContainText("秘密礼物");
 });
 
-test("手账首页显示最新正文和往年同日，搜索与写作留在记录页", async ({ page }) => {
+test("手账首页保留往年同日，正文常驻想法，搜索与写作留在记录页", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.clock.setFixedTime(new Date(2026, 11, 28, 12));
   await page.addInitScript(() => {
@@ -116,7 +116,10 @@ test("手账首页显示最新正文和往年同日，搜索与写作留在记�
     localStorage.setItem("shared-memory-space:v1", JSON.stringify({ records }));
   });
   await page.goto("/");
-  await expect(page.locator(".journal-recent .record-card").first()).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".record-card")).toHaveCount(0);
+  await openPrototypeTab(page, "想法");
+  await expect(page.locator(".record-card").first()).toContainText("今天买了花");
+  await openPrototypeTab(page, "记录");
   await page.getByRole("button", { name: /去年的今天.*一起去看海/ }).click();
   await page.getByRole("button", { name: "返回记录" }).click();
   await page.getByRole("button", { name: "全部记录" }).click();
@@ -131,6 +134,7 @@ test("手账首页显示最新正文和往年同日，搜索与写作留在记�
   await expect(publish).toBeInViewport({ ratio: 1 });
   await publish.click();
   await expect(page.locator('[aria-current="page"]')).toHaveText("记录");
+  await openPrototypeTab(page, "想法");
   await expect(page.locator(".record-card").first()).toContainText("今天有星星");
 });
 
@@ -162,6 +166,7 @@ test("空间读取中断不展示空数据，自动与手动重试成功后清�
     await page.getByRole("button", { name: "写记录" }).click();
     await page.getByLabel("记录内容", { exact: true }).fill("周末看海");
     await page.getByRole("button", { name: "发布共享记录" }).click();
+    await openPrototypeTab(page, "想法");
     await expect(page.locator(".record-card")).toContainText("周末看海");
     await openPrototypeTab(page, "设置");
     let attempts = 0;
@@ -187,7 +192,7 @@ test("空间读取中断不展示空数据，自动与手动重试成功后清�
     broken = true;
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByText(/正在显示上次/)).toBeVisible();
-    await expect(page.locator(".record-card")).toContainText("周末看海");
+    await expect(page.getByLabel("本周共享记录")).toContainText("本周共 1 条");
     broken = false;
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByText(/正在显示上次/)).toHaveCount(0);

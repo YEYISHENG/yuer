@@ -54,3 +54,4 @@
 - 移动浏览器测试确认，服务端写入后丢失回执会触发重放，照片和记录都需要稳定编号。见[重放验收](tests/offline.spec.ts)及[空间隔离测试](server/space/offline.test.ts)。
 - 横向滚动的提案条会保留原偏移量，新增提案时需同步重置滚动起点并对齐吸附内边距，见[新建 DLC 验收](tests/prototype.spec.ts)。
 - [记忆与周摘要的景深](src/ui/primitives.css)作用在页面容器，弹窗本身只提供遮罩。手机与桌面浏览器均测得背景缩放至 95.5%。
+- [灵感定位](src/components/TodayInspirationControls.tsx)与足迹位置共享独立。仅在组件内标记手填城市会在侧栏关闭后失效，刷新后的选择由[定位回归](tests/prototype.spec.ts)验证。

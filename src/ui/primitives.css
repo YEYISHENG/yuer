@@ -509,24 +509,17 @@ h1 {
 }
 
 .collection-more { display: block; margin: var(--space-2) auto; min-height: 44px; grid-column: 1 / -1; }
-.collection-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
-.collection-filter button {
-  color: var(--muted);
-  background: transparent;
-  border: 0;
-  padding: 0 var(--space-2);
-  min-height: 44px;
-  border-radius: var(--radius-pill);
-  font-size: var(--font-label);
-}
-.collection-filter button[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-soft); }
+.collection-filter { display:flex; padding:var(--space-1); gap:var(--space-1); min-width:0; overflow-x:auto; scrollbar-width:none; }
+.collection-filter button { flex:1 0 auto; min-height:var(--control-height); font-size:var(--font-caption); padding:0 var(--space-2); background:transparent; border:none; color:var(--muted); border-radius:var(--radius-pill); }
+.collection-filter button[aria-pressed=true] { color:var(--accent-ink); font-weight:var(--weight-strong); }
 @media (prefers-reduced-motion: no-preference) {
-  .memory-journal, .diary-page {
+  .memory-journal, .diary-page, .ideas-feed-view {
     transform-origin: center top;
     transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body:has(.app-modal-backdrop:not(.closing) .journal-modal) .memory-journal,
+  body:has(.app-modal-backdrop:not(.closing) .task-archive) .ideas-feed-view,
   body:has(.app-modal-backdrop:not(.closing) .weekly-modal) .diary-page {
     transform: scale(0.955) translateY(4px);
     filter: brightness(0.9);

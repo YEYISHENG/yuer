@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ChevronRight, Plus, Swords } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { Collection, FilterRow } from "../../ui/Collection";
 import { OnboardingExample } from "../../components/OnboardingExample";
 import { AppModal } from "../../components/AppModal";
@@ -14,14 +14,12 @@ export type MainProposalDetail =
 
 export function ProposalSection({
   localProposals, v2Proposals, v2Members,
-  showExample, ideasProposalCollapsed, onToggle, onCreate, setSelectedProposalDetail
+  showExample, onCreate, setSelectedProposalDetail
 }: {
   localProposals: GameProposal[];
   v2Proposals: V2GameProposal[];
   v2Members: V2Member[];
   showExample: boolean;
-  ideasProposalCollapsed: boolean;
-  onToggle: () => void;
   onCreate: () => void;
   setSelectedProposalDetail: (detail: MainProposalDetail) => void;
 }) {
@@ -59,32 +57,18 @@ export function ProposalSection({
   const proposalList = proposalCards.filter(item => item.status === proposalMode &&
     (proposalKindFilter === "all" || proposalKindFilter === item.kind));
   return (
-    <section className={`proposal-section ideas-proposal-panel ${ideasProposalCollapsed ? "collapsed" : "expanded"}`} aria-label="游戏化提案">
-      <div className="section-heading section-heading-between sticky-section-heading">
-        <button
-          className="fold-heading-button"
-          type="button"
-          aria-expanded={!ideasProposalCollapsed}
-          onClick={onToggle}
-        >
-          <Swords size={18} />
-          <h2>主线 / 支线 / DLC</h2>
-          {ideasProposalCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
-        </button>
-        {!ideasProposalCollapsed ? (
+    <section className="proposal-section ideas-proposal-panel expanded" aria-label="游戏化提案">
+      <div className="section-heading section-heading-between">
+        <h2 className="section-title">主线 / 支线 / DLC</h2>
           <button
             className="secondary-button compact-action-btn"
             type="button"
             onClick={onCreate}
           >
             <Plus size={15} />
-            创建提案
+            发布任务
           </button>
-        ) : null}
       </div>
-
-      {!ideasProposalCollapsed ? (
-        <>
           {showExample ? <OnboardingExample kind="proposal" /> : (
             <div key={activeProposalCards[0]?.id} className="proposal-strip pending-proposals">
               {activeProposalCards.length ? activeProposalCards.slice(0, 5).map(({ card }) => card("card")) : (
@@ -97,7 +81,7 @@ export function ProposalSection({
           )}
           {activeProposalCards.length > 5 && <button type="button" className="ghost-button collection-more"
             onClick={() => { setProposalMode("active"); setProposalKindFilter("all"); setProposalHistoryOpen(true); }}>
-            全部进行中提案 {activeProposalCards.length} ›
+            全部进行中的任务 {activeProposalCards.length} ›
           </button>}
           {completedProposalCards.length ? (
             <button
@@ -106,7 +90,7 @@ export function ProposalSection({
               onClick={() => { setProposalMode("completed"); setProposalKindFilter("all"); setProposalHistoryOpen(true); }}
             >
               <span className="settings-entry-copy">
-                <strong>已完成提案</strong>
+                <strong>已完成任务</strong>
                 <small>共 {completedProposalCards.length} 条已完成的记录，点击回看</small>
               </span>
               <ChevronRight size={17} aria-hidden="true" />
@@ -114,29 +98,22 @@ export function ProposalSection({
           ) : null}
           {proposalHistoryOpen ? (
             <AppModal
-              label={proposalMode === "completed" ? "已完成提案弹窗" : "进行中提案弹窗"}
-              eyebrow="主线 / 支线 / DLC"
-              title={proposalMode === "completed" ? "已完成提案" : "进行中提案"}
-              className="proposal-modal"
+              label="任务档案"
+              title="任务档案"
+              className="task-archive"
               onClose={() => setProposalHistoryOpen(false)}
             >
-              {(close) => (
+
                 <div className="proposal-history-modal-body">
                   <FilterRow label="提案状态" options={{ active: "进行中", completed: "已完成" }} value={proposalMode} change={setProposalMode} />
                   <FilterRow label="提案类型" options={{ all: "全部", ...proposalLabels }} value={proposalKindFilter} change={setProposalKindFilter} />
                   <div className="proposal-history-list">
                     <Collection items={proposalList} scope={proposalMode + proposalKindFilter}>{({card}) => card("history")}</Collection>
-                    {!proposalList.length && <p>没有匹配的提案</p>}
+                    {!proposalList.length && <p>暂无匹配的任务</p>}
                   </div>
-                  <footer className="modal-footer">
-                    <button type="button" className="ghost-button" onClick={close}>返回</button>
-                  </footer>
                 </div>
-              )}
             </AppModal>
           ) : null}
-        </>
-      ) : null}
     </section>
   );
 }

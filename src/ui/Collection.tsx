@@ -1,4 +1,4 @@
-import {feedback} from "./feedback";
+import { GlassActivePill, useGlidingPill } from "./GlassPillBar";
 import { useState, type ReactNode } from "react";
 
 export function useBatch(total: number, scope = "", initial = 12, step = initial) {
@@ -21,11 +21,19 @@ export function Collection<T>({ items, scope, initial, step, children }: {
   return <>{items.slice(0, limit).map(children)}{more}</>;
 }
 
-export function FilterRow<T extends string>({ label, options, value, change }: {
-  label: string; options: Record<T, string>; value: T; change: (value: T) => void;
+export function FilterRow<T extends string>({ label, options, value, change, disabled }: {
+  disabled?: boolean; label: string; options: Record<T, string>; value: T; change: (value: T) => void;
 }) {
-  return <div role="group" aria-label={label} className="collection-filter">
-    {(Object.keys(options) as T[]).map(key => <button type="button" key={key} aria-pressed={value === key}
-      onClick={() => { if(key!==value)feedback("tick","control");change(key); }}>{options[key]}</button>)}
+  const keys = Object.keys(options) as T[];
+  const pill = useGlidingPill<HTMLDivElement>({
+    activeIndex: keys.indexOf(value), itemCount: keys.length,
+    onSelectIndex: disabled ? undefined : index => change(keys[index])
+  });
+  return <div role="group" aria-label={label} className="collection-filter glass-segment-track glass-pill-bar"
+    ref={pill.containerRef} {...pill.pointerHandlers}>
+    <GlassActivePill pillRef={pill.pillRef} style={pill.pillStyle} ready={pill.isReady}
+      gliding={pill.isGliding} dragging={pill.isDragging} variant="segment" />
+    {keys.map(key => <button type="button" disabled={disabled} key={key} aria-pressed={value === key}
+      onClick={() => change(key)}>{options[key]}</button>)}
   </div>;
 }

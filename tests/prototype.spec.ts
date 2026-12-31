@@ -35,7 +35,12 @@ async function createShortMemory(page: Page, title: string, content: string, sco
 
 async function openIdeaComposer(page: import("@playwright/test").Page) {
   await openAppTab(page, "想法");
-  await page.getByRole("button", { name: "新建想法" }).click();
+  await page.getByRole("button", { name: "写记录" }).click();
+}
+
+async function tasks(page: import("@playwright/test").Page) {
+  const trigger = page.getByRole("group",{name:"想法工具"}).getByRole("button",{name:/主线/});
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
 }
 
 async function createMainProposal(
@@ -44,8 +49,9 @@ async function createMainProposal(
   note = "",
   kind?: "主线" | "支线" | "DLC"
 ) {
-  await page.getByRole("button", { name: "创建提案" }).click();
-  const dialog = page.getByLabel("创建提案弹窗");
+  await tasks(page);
+  await page.getByRole("button", { name: "发布任务" }).click();
+  const dialog = page.getByLabel("发布任务弹窗");
   if (kind) {
     await dialog.getByLabel("提案类型").getByRole("button", { name: kind }).click();
   }
@@ -53,7 +59,7 @@ async function createMainProposal(
   if (note) {
     await dialog.getByLabel("提案说明").fill(note);
   }
-  await dialog.getByRole("button", { name: "创建", exact: true }).click();
+  await dialog.getByRole("button", { name: "发布", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
 
@@ -462,7 +468,7 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   const partner = await joinTwoPersonSpace(page, browser, "共同足迹试用");
   await openAppTab(page, "想法");
   const inspiration = page.getByLabel("今日灵感候选列表");
-  await inspiration.getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   // 保留对无外部服务时已有足迹提案链路的回归覆盖。
   await page.route("**/api/v2/spaces/*/today-inspirations/generate", (route) => route.continue({
     postData: JSON.stringify({ ...route.request().postDataJSON(), providerMode: "localRule" })
@@ -470,6 +476,17 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await inspiration.getByLabel("搜索城市").fill("杭州");
   await inspiration.getByRole("button", { name: "找周末灵感" }).click();
   const candidate = inspiration.locator("article").filter({ hasText: "附近小店" });
+  let restore!: () => void;
+  const waitForFailure = new Promise<void>(resolve => { restore = resolve; });
+  await page.route("**/today-inspirations/*/dismiss", async route => {
+    await waitForFailure;
+    await route.fulfill({status:409,json:{message:"划掉失败"}});
+  }, {times:1});
+  await candidate.getByRole("button", {name:"划掉"}).click();
+  await expectPaintedEffect(page, "sand");
+  await expect(candidate).toHaveCount(0);
+  restore();
+  await expect(candidate).toBeVisible();
   await candidate.getByRole("button", { name: "接下" }).click();
   const acceptDialog = page.getByRole("dialog", { name: /今日灵感确认/ });
   const title = await acceptDialog.getByLabel("今日灵感提案标题").inputValue();
@@ -490,6 +507,7 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
 
   await partner.reload();
   await openAppTab(partner, "想法");
+  await tasks(partner);
   await partner.getByLabel(`提案：${title}`).click();
   await partner.getByLabel("提案详情弹窗").getByRole("button", { name: "完成", exact: true }).click();
   await openAppTab(partner, "足迹");
@@ -561,7 +579,7 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "我们的存档点" })).toHaveCount(0);
   await openAppTab(page, "想法");
-  await expect(page.getByRole("button", { name: "新建想法" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "写记录" })).toBeVisible();
 
   const recordText = "今天 TA 说最近项目评审压力有点大，周末也许可以轻轻问问睡得怎么样。";
   await openAppTab(page, "设置");
@@ -657,8 +675,8 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await expect(ownProposalDialog.getByRole("button", { name: "放弃", exact: true })).toBeEnabled();
   await ownProposalDialog.getByRole("button", { name: "完成", exact: true }).click();
   await expect(ownProposalDialog).toHaveCount(0);
-  await page.getByRole("button", { name: /已完成提案/ }).click();
-  const completedDialog = page.getByRole("dialog", { name: "已完成提案弹窗" });
+  await page.getByRole("button", { name: /已完成任务/ }).click();
+  const completedDialog = page.getByRole("dialog", { name: "任务档案" });
   const completedItem = completedDialog.getByRole("button", { name: /周末散步支线/ });
   await expect(completedItem).toHaveClass(/proposal-history-item/);
   const completedHeight = await completedItem.evaluate((el) => el.getBoundingClientRect().height);
@@ -716,6 +734,7 @@ test("首次使用的示例独立展示，保存并删除真实卡片后也不�
   await page.getByRole("tab", { name: "回顾" }).click();
   await expect(page.getByRole("tabpanel", { name: "足迹回顾" })).toContainText("记下第一次到访");
   await openAppTab(page, "想法");
+  await tasks(page);
   await expect(page.getByLabel("提案示例")).toContainText("雨天火锅");
   await expect(page.getByLabel("共享记录示例")).toContainText("示例");
 });
@@ -1025,8 +1044,9 @@ test("移出清单后地点原位沙化", async ({ page, browser }) => {
 test("珍珠磨砂弹窗没有嵌套白板，关闭按钮保留触控范围", async ({ page }) => {
   await page.goto("/");
   await openAppTab(page, "想法");
-  await page.getByRole("button", { name: "创建提案" }).click();
-  const dialog = page.getByLabel("创建提案弹窗");
+  await tasks(page);
+  await page.getByRole("button", { name: "发布任务" }).click();
+  const dialog = page.getByLabel("发布任务弹窗");
   for (const selector of [".proposal-form", ".modal-footer", ".modal-heading .icon-button"]) {
     await expect(dialog.locator(selector)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   }
@@ -1045,6 +1065,7 @@ test("新建 DLC 排到主线和支线前，并回到横向列表起点", async 
   await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBe(0);
   await page.reload();
   await openAppTab(page, "想法");
+  await tasks(page);
   await expect(strip.locator(".proposal-card").first()).toContainText("最新番外");
   await partner.context().close();
 });
@@ -1057,6 +1078,7 @@ test("放弃提案成功后详情流沙消散并清理粒子", async ({ page, br
 
   await partner.reload();
   await openAppTab(partner, "想法");
+  await tasks(partner);
   const proposal = partner.locator(".proposal-card").filter({ hasText: "不会被挤压的 DLC" });
   const beforeBox = await proposal.boundingBox();
   expect(beforeBox?.width).toBeGreaterThan(120);
@@ -1086,101 +1108,30 @@ test("放弃提案成功后详情流沙消散并清理粒子", async ({ page, br
   await partner.context().close();
 });
 
-test("想法页提案和共享记录支持折叠并保持置顶", async ({ page }) => {
+test("交流页侧栏互斥，完成任务飞入记录，档案筛选不跳动", async ({page})=>{
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
-  await page.evaluate(() => window.localStorage.clear());
-  await page.reload();
-  await page.waitForLoadState("networkidle");
-  await openAppTab(page, "想法");
-
-  const stickyStack = page.locator(".ideas-sticky-stack");
-  const proposalPanel = page.getByLabel("游戏化提案", { exact: true });
-  const inspirationPanel = page.getByLabel("今日灵感候选列表", { exact: true });
-  const recordsPanel = page.getByLabel("最近共享记录", { exact: true });
-  const proposalToggle = page.getByRole("button", { name: /主线 \/ 支线 \/ DLC/ });
-  const inspirationToggle = page.getByRole("button", { name: /今日灵感/ });
-  const recordsToggle = page.getByRole("button", { name: /最近共享记录/ });
-
-  await expect(proposalToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(recordsToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByLabel("共享记录流")).toBeVisible();
-
-  const stickyPosition = await stickyStack.evaluate((element) => getComputedStyle(element).position);
-  expect(stickyPosition).toBe("sticky");
-  const proposalSurface = await proposalPanel.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      background: style.backgroundColor,
-      backdropFilter: style.backdropFilter || style.webkitBackdropFilter
-    };
-  });
-  expect(proposalSurface.background).toContain("rgba");
-  expect(proposalSurface.backdropFilter).toContain("blur");
-
-  // 横向入场时视图仍有偏移，待切页结束后测量面板的实际布局。
-  await page.locator(".view-stage").evaluate(async view => {
-    await Promise.all(view.getAnimations().map(animation => animation.finished));
-  });
-  const overflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-
-  await proposalToggle.click();
-  await expect(proposalToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "创建提案" })).toHaveCount(0);
-  await expect(page.locator(".proposal-strip")).toHaveCount(0);
-
-  await expect(inspirationPanel.getByLabel("搜索城市")).toHaveCount(0);
-  const collapsedGaps = await page.evaluate(() => {
-    const proposal = document.querySelector('[aria-label="游戏化提案"]');
-    const inspiration = document.querySelector('[aria-label="今日灵感候选列表"]');
-    const records = document.querySelector('[aria-label="最近共享记录"]');
-    if (!proposal || !inspiration || !records) return [999, 999];
-    return [
-      Math.round(inspiration.getBoundingClientRect().top - proposal.getBoundingClientRect().bottom),
-      Math.round(records.getBoundingClientRect().top - inspiration.getBoundingClientRect().bottom)
-    ];
-  });
-  expect(collapsedGaps[0]).toBeLessThanOrEqual(12);
-  expect(collapsedGaps[1]).toBeLessThanOrEqual(12);
-
-  await inspirationToggle.click();
-  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(inspirationPanel.getByLabel("搜索城市")).toBeVisible();
-  const expandedOverflow = await page.locator(".phone-content").evaluate((scroller) => scroller.scrollWidth - scroller.clientWidth);
-  expect(expandedOverflow).toBeLessThanOrEqual(1);
-  await inspirationToggle.click();
-  await expect(inspirationToggle).toHaveAttribute("aria-expanded", "false");
-
-  await proposalToggle.click();
-  await expect(page.getByRole("button", { name: "创建提案" })).toBeVisible();
-  await page.getByRole("button", { name: "创建提案" }).click();
-  const createProposalDialog = page.getByLabel("创建提案弹窗");
-  await expect(createProposalDialog).toBeVisible();
-  await expect(createProposalDialog.getByRole("button", { name: "取消" })).toHaveClass(/proposal-cancel-button/);
-  await expect(createProposalDialog.getByRole("button", { name: "创建", exact: true })).toHaveClass(/proposal-create-button/);
-  await expect(createProposalDialog.getByRole("button", { name: "取消" })).not.toHaveCSS("background-color", "rgb(47, 42, 37)");
-  await expect(createProposalDialog.getByRole("button", { name: "创建", exact: true })).not.toHaveCSS("background-color", "rgb(47, 42, 37)");
-  await expect
-    .poll(async () => page.locator(".app-modal-backdrop").evaluate((element) => getComputedStyle(element).placeItems))
-    .toContain("center");
-  await page.locator(".app-modal-backdrop").click({ position: { x: 4, y: 4 } });
-  await expect(page.getByLabel("创建提案弹窗")).toHaveCount(0);
-  await recordsToggle.click();
-  await expect(recordsToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "新建想法" })).toHaveCount(0);
-  await expect(page.getByLabel("共享记录流")).toHaveCount(0);
-  await recordsToggle.click();
-  await expect(page.getByRole("button", { name: "新建想法" })).toBeVisible();
-  await expect(page.getByLabel("共享记录流")).toBeVisible();
-
-  const topBeforeScroll = await stickyStack.evaluate((element) => Math.round(element.getBoundingClientRect().top));
-  await page.locator(".phone-content").evaluate((element) => {
-    element.scrollTop = 300;
-  });
-  const topAfterScroll = await stickyStack.evaluate((element) => Math.round(element.getBoundingClientRect().top));
-  expect(topAfterScroll).toBe(topBeforeScroll);
+  await openAppTab(page,"想法");
+  const rail = page.getByRole("group",{name:"想法工具"});
+  await rail.getByRole("button",{name:/今日灵感/}).click({timeout:3000});
+  await expect(page.getByLabel("搜索城市")).toBeVisible();
+  await createMainProposal(page,"清晨散步","","主线");
+  await expect(page.getByLabel("搜索城市")).not.toBeVisible();
+  await page.locator(".proposal-card").filter({hasText:"清晨散步"}).click();
+  await page.getByRole("button",{name:"完成",exact:true}).click();
+  await expect(page.locator("[data-effect=flight]")).toBeVisible();
+  await expect(page.locator('[data-nav-icon="records"]')).toHaveAttribute("data-animating","true");
+  await expect(page.locator("[data-effect=flight]")).toHaveCount(0);
+  await page.getByRole("button",{name:/已完成任务/}).click();
+  const archive = page.getByRole("dialog",{name:"任务档案"});
+  await expect(archive).toContainText("清晨散步");
+  const height = await archive.evaluate(el=>el.clientHeight);
+  await archive.getByRole("button",{name:"DLC",exact:true}).click();
+  await expect(archive).toContainText("暂无匹配的任务");
+  expect(await archive.evaluate(el=>el.clientHeight)).toBe(height);
+  await page.keyboard.press("Escape");
+  await expect(archive).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(rail.getByRole("button",{expanded:true})).toHaveCount(0);
 });
 
 test("PWA 基础资源可用于移动端添加到桌面", async ({ page }) => {
@@ -1251,28 +1202,31 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   await page.goto("/");
   await openPrototypeTab(page, "想法");
   const panel = todayInspirationPanel(page);
-  await panel.getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   await expectTodayInspirationCandidateCount(page, 0);
   await panel.getByLabel("搜索城市").fill("北京");
   await panel.getByRole("button", { name: "找周末灵感" }).click();
   await expectTodayInspirationCandidateCount(page, 3);
   await expect(panel.getByRole("link", { name: "活动原文" }).first()).toHaveAttribute("href", "https://example.test/exhibit");
-  await expect(page.getByLabel("游戏化提案")).not.toContainText("周末安静书展");
+  await expect(page.getByLabel("游戏化提案")).toHaveCount(0);
   expect(inputs[0].city).toBe("北京");
   await panel.getByRole("button", { name: "少推荐这类" }).first().click();
   await acceptTodayInspirationAsProposal(page, "周末安静书展");
+  await tasks(page);
   await expect(page.getByLabel("游戏化提案")).toContainText("周末安静书展");
+  await page.getByRole("button",{name:"今日灵感"}).click();
   await dismissTodayInspiration(page, "在家复刻喜欢的菜");
   await saveTodayInspirationAsMemory(page, "听一次民俗小讲座");
 
   await openPrototypeTab(page, "想法");
+  await page.getByRole("button",{name:"今日灵感"}).click();
   await panel.getByRole("button", { name: "找周末灵感" }).click();
   await expect(panel).toContainText("去看手作展");
   await expectTodayInspirationCandidateCount(page, 3);
   expect(inputs[1].preference).toContain("书店");
   await page.reload();
   await openPrototypeTab(page, "想法");
-  await panel.getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   await expect(panel).toContainText("去看手作展");
   expect(inputs).toHaveLength(2);
 });
@@ -1281,7 +1235,7 @@ test("周末灵感定位控件在窄屏上是一行", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
   await openPrototypeTab(page, "想法");
-  await todayInspirationPanel(page).getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   const control = page.getByRole("switch", { name: "用我的位置找灵感" });
   await expect(control).toBeVisible();
   await expect(control).toHaveAttribute("aria-checked", "false");
@@ -1334,7 +1288,7 @@ test("V3 周末灵感定位独立于足迹共享", async ({ page, context }) => 
   await page.goto("/");
   await openPrototypeTab(page, "想法");
   const panel = todayInspirationPanel(page);
-  await panel.getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "false");
   expect(calls).toHaveLength(0);
   await panel.getByRole("switch", { name: "用我的位置找灵感" }).click();
@@ -1345,9 +1299,19 @@ test("V3 周末灵感定位独立于足迹共享", async ({ page, context }) => 
   expect(footprintWrites).toBe(0);
   await page.reload();
   await openPrototypeTab(page, "想法");
-  await panel.getByRole("button", { name: /今日灵感/ }).click();
+  await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "true");
   expect(calls).toHaveLength(1);
+  await panel.getByLabel("搜索城市").fill("杭州");
+  await panel.getByRole("button",{name:/再看看|找周末灵感/}).click();
+  await expect.poll(()=>calls.length).toBe(2);
+  expect(calls[1].city).toBe("杭州");
+  expect(calls[1].location).toBeUndefined();
+  await page.reload();
+  await openPrototypeTab(page, "想法");
+  await page.getByRole("button", { name: "今日灵感", exact: true }).click();
+  await expect(panel.getByLabel("搜索城市")).toHaveValue("杭州");
+  await expect(panel.getByRole("switch", { name: "用我的位置找灵感" })).toHaveAttribute("aria-checked", "false");
 });
 
 test("V3 足迹页展示真实地图并保护私密区域共享边界", async ({ page }) => {
@@ -1569,6 +1533,7 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
   for (const [name, selector] of tabs) {
     const item = nav.getByRole("button", { name, exact: true });
     await item.click();
+    if (selector === ".today-inspiration-panel") await page.getByRole("button",{name:"今日灵感"}).click();
     await expect(page.locator(".phone-frame")).toHaveCSS("background-color", paper);
     await expect(page.locator(selector).first()).toBeVisible();
     await expect(nav).toHaveCSS("background-color", glassDock);
@@ -1631,7 +1596,7 @@ test("底部导航各页面保持同一手机视口高度", async ({ page }) => 
   expect(scrollMetrics.overflowY).toMatch(/auto|scroll/);
 });
 
-test("双人空间从新建想法保存私密草稿、发布记录并跨设备留言", async ({ page, browser }) => {
+test("双人空间从写记录保存私密草稿、发布记录并跨设备留言", async ({ page, browser }) => {
   const partner = await joinTwoPersonSpace(page, browser, "想法验收");
   try {
     await openIdeaComposer(page);
@@ -1658,6 +1623,7 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await partner.getByRole("button", { name: "发布留言" }).click();
     await expect(partner.getByLabel("共享记录留言")).toContainText("周六见");
     await openAppTab(page, "记录");
+    await openAppTab(page, "想法");
     const updatedCard = page.locator(".record-card").filter({ hasText: "一起读书吧" });
     await expect(updatedCard.locator(".record-comment-badge")).toHaveText("1");
     await expect(updatedCard.locator(".record-comment-badge")).toHaveClass(/has-comments/);
@@ -1666,6 +1632,7 @@ test("双人空间从新建想法保存私密草稿、发布记录并跨设备�
     await page.reload();
     await openAppTab(page, "记录");
     await expect(page.locator(".nav-unread")).toHaveText("1");
+    await openAppTab(page, "想法");
     await expect(updatedCard.locator(".comment-unread")).toBeVisible();
     await expect(partner.locator(".nav-unread")).toHaveCount(0);
     await expect(page.locator(".diary-cover svg")).toHaveCount(0);
@@ -2091,6 +2058,7 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
         ["设置", ".phone-content"]
       ] as const) {
         await openAppTab(page, tab);
+        if(selector === ".v2-main-proposal-card") await tasks(page);
         const card = page.locator(selector).first();
         await expect(card).toBeVisible();
         const result = await card.evaluate(element => {
@@ -2170,7 +2138,7 @@ test("记录首页按日期回看，完整共享记录分批查看并恢复滚�
   });
   await page.goto("/");
   await openAppTab(page, "记录");
-  await expect(page.getByLabel("最近的日常").locator(".record-card")).toHaveCount(3);
+  await expect(page.locator(".record-card")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "共享记录流" })).toHaveCount(0);
   const week = page.getByRole("region", { name: "本周共享记录" });
   await expect(page.getByRole("region", { name: "本周值得回看" })).toBeVisible();
@@ -2631,12 +2599,12 @@ test("记忆计划可发布为主线副本，支持 AI 拆解预览、安静提�
     await page.getByRole("button", { name: "发布为主线 / 支线 / DLC" }).click();
     await expect(page.locator(".confirm-modal")).toContainText("准备清单");
     await respondConfirm(page, true);
-    const createModal = page.getByRole("dialog", { name: "创建提案弹窗" });
+    const createModal = page.getByRole("dialog", { name: "发布任务弹窗" });
     await expect(createModal).toBeVisible();
     await expect(createModal.getByLabel("提案标题")).toHaveValue("京都秋日赏枫");
     await expect(createModal.getByLabel("共享准备清单")).toHaveValue("个人预算");
     await createModal.getByLabel("共享准备清单").fill("");
-    await createModal.getByRole("button", { name: "创建", exact: true }).click();
+    await createModal.getByRole("button", { name: "发布", exact: true }).click();
     await expect(createModal).toHaveCount(0);
     await expect(page.getByRole("button", { name: "查看已发布副本" })).toBeVisible();
 
@@ -2701,8 +2669,9 @@ test("记忆计划可发布为主线副本，支持 AI 拆解预览、安静提�
     await expect(detail).toHaveCount(0);
 
     await openAppTab(page, "想法");
-    await page.getByRole("button", { name: /已完成提案/ }).click();
-    await page.getByRole("dialog", { name: "已完成提案弹窗" }).getByRole("button", { name: /京都秋日赏枫/ }).click();
+    await tasks(page);
+    await page.getByRole("button", { name: /已完成任务/ }).click();
+    await page.getByRole("dialog", { name: "任务档案" }).getByRole("button", { name: /京都秋日赏枫/ }).click();
     await detail.getByRole("button", { name: "沉淀为共享记忆" }).click();
     await expect(detail.getByRole("button", { name: "已沉淀到共享记忆" })).toBeVisible();
   } finally {
@@ -2734,7 +2703,7 @@ test("时间安排可保存，私密计划自动生成个人候选，接下不�
     await expect(form).toHaveCount(0);
     await openAppTab(page, "想法");
     const panel = page.getByLabel("今日灵感候选列表");
-    await panel.getByRole("button", { name: /今日灵感/ }).click();
+    await page.getByRole("button", { name: "今日灵感", exact:true }).click();
     const card = panel.locator("article").filter({ hasText: "预订蓝莓蛋糕" });
     await card.getByRole("button", { name: "接下" }).click();
     const dialog = page.getByRole("dialog", { name: "安排计划任务" });
@@ -2745,6 +2714,7 @@ test("时间安排可保存，私密计划自动生成个人候选，接下不�
     await expect(page.locator(".home-v2-reminder-item")).toContainText("预订蓝莓蛋糕");
     await partner.reload();
     await openAppTab(partner, "想法");
+    await tasks(partner);
     await expect(partner.getByLabel("游戏化提案")).not.toContainText("蓝莓蛋糕");
   } finally {
     await partner.context().close();

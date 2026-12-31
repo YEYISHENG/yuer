@@ -31,6 +31,7 @@ export type FootprintMapParticipantPosition = {
 
 export type FootprintForegroundLocationResult = {
   mode: FootprintLocationMode;
+  errorCode?: number;
   center?: FootprintMapCenter;
 };
 
@@ -168,7 +169,7 @@ export function requestForegroundFootprintPosition(
   return new Promise((resolve) => {
     geolocation.getCurrentPosition(
       (position) => resolve({ mode: "realtime", center: createFootprintMapCenterFromPosition(position) }),
-      () => resolve({ mode: "permissionUnavailable" }),
+      error => resolve({ mode: "permissionUnavailable", errorCode: error?.code }),
       footprintLocationRequestOptions
     );
   });

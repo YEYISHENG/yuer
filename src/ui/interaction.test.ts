@@ -47,7 +47,8 @@ test("转筒每隔至少 28 毫秒振一次，吸附与普通刻度分开", () =
 });
 
 test("流沙爆开后留白，触底后五次短振逐渐减弱", () => {
-  assert.equal(new Set(Object.values(patterns).map((p) => p.join(","))).size, 8);
+  assert.equal(new Set(Object.values(patterns).map((p) => p.join(","))).size, Object.keys(patterns).length);
+  assert.deepEqual(patterns.clash, [22, 165, 34]);
   assert.ok(patterns.snap.length >= 3 && patterns.confirm.length >= 3);
   assert.deepEqual(patterns.sand, [85, 1215, 45, 46, 30, 68, 20, 95, 13, 120, 8]);
 });

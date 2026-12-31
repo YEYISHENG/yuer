@@ -60,10 +60,12 @@ export function FeedSection({
     else byDate.set(key, [item]);
   }
 
+  if (home) return <section className="feed-section journal-recent" aria-label="记录概览">
+    <JournalCover members={v2Members} media={v2MediaById} items={feedItems} onOpen={onOpenRecord} />
+    {journal.review}
+  </section>;
   return (
-    <section className={home ? "feed-section journal-recent" : "feed-section"} aria-label={home ? "最近的日常" : "共享记录流"}>
-      {home && <JournalCover members={v2Members} media={v2MediaById} items={feedItems} onOpen={onOpenRecord} />}
-      {home && journal.review}
+    <section className="feed-section" aria-label="共享记录流">
       {hideHeading ? null : (
         <div className="section-heading">
           <Archive size={18} />

@@ -1,5 +1,6 @@
 import { sandImpactMs } from "./sand";
 export const patterns = {
+  clash: [22, 165, 34],
   tick: [8],
   selection: [45],
   snap: [20, 55, 55],

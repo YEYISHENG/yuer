@@ -4,6 +4,7 @@ import type { TakePlan } from "../../../shared/planner";
 import { AppModal } from "../../components/AppModal";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
+import { FilterRow } from "../../ui/Collection";
 import { proposalLabels } from "../shared/presentation";
 
 export type AcceptPlan = (id: string, input: TakePlan) => Promise<void>;
@@ -122,19 +123,7 @@ export function PlanCandidate({
                   副本
                   <input value={project} onChange={(e) => setProject(e.target.value)} maxLength={80} />
                 </label>
-                <div>
-                  {(["main", "side", "dlc"] as const).map((k) => (
-                    <button
-                      type="button"
-                      key={k}
-                      className={kind === k ? "primary-button" : "secondary-button"}
-                      aria-pressed={kind === k}
-                      onClick={() => setKind(k)}
-                    >
-                      {proposalLabels[k]}
-                    </button>
-                  ))}
-                </div>
+                <FilterRow label="副本类型" value={kind} options={proposalLabels} change={setKind} />
                 <p>确认后，副本标题和这一步对 TA 可见。原计划的备注和其余清单不会发布。</p>
               </>
             )}

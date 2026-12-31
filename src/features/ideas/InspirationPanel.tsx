@@ -1,15 +1,14 @@
+import { FilterRow } from "../../ui/Collection";
 import { PlanCandidate,type AcceptPlan } from "./PlanCandidate";
 import { type ProposalKind, type TodayInspiration } from "../../domain";
 import { type InspirationGenerationOptions } from "../../../shared/partnerSpaceContracts";
-import { Check, ChevronDown, ChevronUp, ClipboardList, Compass, X } from "lucide-react";
+import { Check, ClipboardList, Compass, X } from "lucide-react";
 import {
   InspirationSourceDetails,
   TodayInspirationControls,
 } from "../../components/TodayInspirationControls";
 import { filterVisibleTags, proposalLabels, type V3ServerInspirationNotice } from "../shared/presentation";
 import {
-  type V2MemoryVisibility,
-  type V2ProposalKind,
   type V3TodayInspiration,
 } from "../../services/partnerSpaceClient";
 import {
@@ -23,8 +22,6 @@ import { SheetCategoryPicker } from "../../components/SheetCategoryPicker";
 export function TodayInspirationPanel({
   inspirations,
   providerStatus,
-  collapsed,
-  onToggleCollapsed,
   onGenerate,
   onAccept,
   onDismiss,
@@ -32,8 +29,6 @@ export function TodayInspirationPanel({
 }: {
   inspirations: TodayInspiration[];
   providerStatus: string;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onAccept: (inspiration: TodayInspiration) => void;
   onDismiss: (inspirationId: string,element:HTMLElement) => void;
@@ -41,26 +36,10 @@ export function TodayInspirationPanel({
 }) {
   return (
     <section
-      className={`ideas-inspiration-panel today-inspiration-panel ${collapsed ? "collapsed" : "expanded"}`}
+      className={`ideas-inspiration-panel today-inspiration-panel expanded`}
       aria-label="今日灵感候选列表"
     >
-      <div className="section-heading section-heading-between sticky-section-heading">
-        <button
-          className="fold-heading-button"
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={onToggleCollapsed}
-        >
-          <Compass size={18} />
-          <h2>今日灵感</h2>
-          {collapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
-        </button>
-        {collapsed && inspirations.length > 0 ? (
-          <span className="ideas-fold-count">{inspirations.length} 条候选</span>
-        ) : null}
-      </div>
-      {!collapsed ? (
-        <>
+      <h2 className="section-title">今日灵感</h2>
           <TodayInspirationControls scope="local" hasCandidates={inspirations.length > 0} onGenerate={onGenerate} />
           {providerStatus ? <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">{providerStatus}</div> : null}
           <div className="today-inspiration-list">
@@ -103,8 +82,6 @@ export function TodayInspirationPanel({
               </div>
             )}
           </div>
-        </>
-      ) : null}
     </section>
   );
 }
@@ -114,8 +91,6 @@ export function ServerInspirationPreview({
   scope,
   isBusy,
   notice,
-  collapsed,
-  onToggleCollapsed,
   onGenerate,
   onTakePlan,
   onRevokeLocation,
@@ -127,8 +102,6 @@ export function ServerInspirationPreview({
   scope: string;
   isBusy: boolean;
   notice: V3ServerInspirationNotice;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
   onTakePlan:AcceptPlan;
   onRevokeLocation: () => Promise<unknown>;
@@ -156,26 +129,10 @@ export function ServerInspirationPreview({
 
   return (
     <section
-      className={`ideas-inspiration-panel server-inspiration-preview ${collapsed ? "collapsed" : "expanded"}`}
+      className={`ideas-inspiration-panel server-inspiration-preview expanded`}
       aria-label="今日灵感候选列表"
     >
-      <div className="section-heading section-heading-between sticky-section-heading">
-        <button
-          className="fold-heading-button"
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={onToggleCollapsed}
-        >
-          <Compass size={18} />
-          <h2>今日灵感</h2>
-          {collapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
-        </button>
-        {collapsed && inspirations.length > 0 ? (
-          <span className="ideas-fold-count">{inspirations.length} 条候选</span>
-        ) : null}
-      </div>
-      {!collapsed ? (
-        <>
+      <h2 className="section-title">今日灵感</h2>
           <TodayInspirationControls
             key={scope} scope={scope} hasCandidates={inspirations.length > 0} isBusy={isBusy}
             onGenerate={onGenerate} onRevokeLocation={onRevokeLocation}
@@ -227,8 +184,6 @@ export function ServerInspirationPreview({
               </article>
             ))}
           </div>
-        </>
-      ) : null}
 
       {activeDialog?.mode === "proposal" && dialogInspiration && dialogDraft ? (
         <AppModal
@@ -240,19 +195,8 @@ export function ServerInspirationPreview({
         >
           {(close) => (
             <div className="proposal-form modal-proposal-form">
-              <div className="kind-selector" role="group" aria-label="今日灵感提案分类">
-                {(["main", "side", "dlc"] as V2ProposalKind[]).map((kind) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    className={dialogDraft.proposalKind === kind ? "active" : ""}
-                    onClick={() => updateDraft(dialogInspiration, (current) => ({ ...current, proposalKind: kind }))}
-                    disabled={isBusy}
-                  >
-                    {proposalLabels[kind as ProposalKind]}
-                  </button>
-                ))}
-              </div>
+              <FilterRow label="今日灵感提案分类" value={dialogDraft.proposalKind} options={proposalLabels} disabled={isBusy}
+                change={proposalKind => updateDraft(dialogInspiration, current => ({...current, proposalKind}))} />
               <input
                 value={dialogDraft.proposalTitle}
                 onChange={(event) => {
@@ -318,19 +262,8 @@ export function ServerInspirationPreview({
                 aria-label="今日灵感记忆内容"
                 disabled={isBusy}
               />
-              <div className="kind-selector compact-kind-selector" aria-label="今日灵感记忆可见性">
-                {(["private", "shared"] as V2MemoryVisibility[]).map((visibility) => (
-                  <button
-                    className={dialogDraft.memoryVisibility === visibility ? "active" : ""}
-                    key={visibility}
-                    type="button"
-                    onClick={() => updateDraft(dialogInspiration, (current) => ({ ...current, memoryVisibility: visibility }))}
-                    disabled={isBusy}
-                  >
-                    {visibility === "private" ? "私密" : "共享"}
-                  </button>
-                ))}
-              </div>
+              <FilterRow label="今日灵感记忆可见性" value={dialogDraft.memoryVisibility} options={{private:"私密", shared:"共享"}} disabled={isBusy}
+                change={memoryVisibility => updateDraft(dialogInspiration, current => ({...current, memoryVisibility}))} />
               <SheetCategoryPicker
                 label="今日灵感记忆归类"
                 value={dialogDraft.memorySheetId}

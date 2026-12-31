@@ -20,39 +20,6 @@
   gap: var(--space-3);
 }
 
-.ideas-sticky-stack {
-  width: 100%;
-  min-width: 0;
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  padding-bottom: 8px;
-  pointer-events: none;
-}
-
-.ideas-sticky-stack.flow-stack {
-  position: static;
-}
-
-.ideas-sticky-stack:not(.flow-stack)::before {
-  content: "";
-  position: absolute;
-  inset: -2px 0 0;
-  z-index: -1;
-  background: var(--glass-track-bg);
-  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent);
-  backdrop-filter: blur(var(--glass-modal-blur));
-  -webkit-backdrop-filter: blur(var(--glass-modal-blur));
-}
-
-.ideas-sticky-stack > * {
-  pointer-events: auto;
-  min-width: 0;
-}
-
 .ideas-feed-view .proposal-section {
   margin-top: 0;
 }

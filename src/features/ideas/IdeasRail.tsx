@@ -1,0 +1,49 @@
+import { Compass, Sword } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { feedback, motionAllowed } from "../../ui/feedback";
+import "./rail.css";
+
+export type IdeasTool = "tasks" | "inspiration" | null;
+
+export function IdeasRail({ tool, change, count, children }: {
+  tool: IdeasTool;
+  change: (next: IdeasTool) => void;
+  count: number;
+  children: ReactNode;
+}) {
+  const touch = useRef<{x:number;y:number} | null>(null);
+  useEffect(() => {
+    if (!tool) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector(".app-modal-backdrop")) change(null);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [tool, change]);
+
+  function toggle(next: NonNullable<IdeasTool>) {
+    const opening = next !== tool;
+    feedback(opening && next === "tasks" ? "clash" : "selection", "control");
+    change(opening ? next : null);
+  }
+  return <div className="ideas-rail" data-motion={motionAllowed()}>
+    {tool && <button className="rail-backdrop" type="button" onClick={()=>change(null)} aria-label="收起侧栏" />}
+    <div className="rail-tools glass-segment-track" role="group" aria-label="想法工具">
+      <button type="button" aria-expanded={tool==="tasks"} title="主线 / 支线 / DLC" onClick={()=>toggle("tasks")}>
+        <Sword /><Sword />
+      </button>
+      <button type="button" aria-label="今日灵感" aria-expanded={tool==="inspiration"} title="今日灵感" onClick={()=>toggle("inspiration")}>
+        <Compass />{count > 0 && <small>{count}</small>}
+      </button>
+    </div>
+    {tool && <div key={tool} className="rail-sheet"
+      onTouchStart={event=>{
+        const point = event.touches[0];
+        touch.current = (event.target as Element).closest(".proposal-strip, input, .glass-pill-bar") ? null : {x:point.clientX,y:point.clientY};
+      }}
+      onTouchEnd={event=>{
+        const point = event.changedTouches[0];
+        if (touch.current && touch.current.x - point.clientX > Math.max(55, Math.abs(touch.current.y - point.clientY)*1.5)) change(null);
+      }}>{children}</div>}
+  </div>;
+}

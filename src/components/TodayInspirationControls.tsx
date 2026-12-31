@@ -32,13 +32,13 @@ export function TodayInspirationControls({
     setIsRunning(true);
     localStorage.setItem(`${key}:day`, new Date().toDateString());
     try {
-      const location = locate ? await captureLocation(apiKey) : undefined;
+      const {location, message} = locate ? await captureLocation(apiKey) : {location:undefined, message:""};
       const searchCity = location?.city || city.trim();
       if (searchCity) {
         setCity(searchCity);
         localStorage.setItem(`${key}:city`, searchCity);
       }
-      setLocationMessage(locate && !location ? "暂时无法识别城市。可以手动填写城市后再搜索。" : "");
+      setLocationMessage(message ? message + (searchCity ? "已按" + searchCity + "搜索。" : "可手动填写城市。") : "");
       const less = localStorage.getItem(`${key}:less`);
       await onGenerate({
         batchMode, city: searchCity || undefined, location,
@@ -76,7 +76,11 @@ export function TodayInspirationControls({
       <div className="inspiration-search-row">
         <input
           aria-label="搜索城市" placeholder="城市（可选）" value={city} maxLength={40} disabled={busy}
-          onChange={(event) => setCity(event.currentTarget.value)}
+          onChange={event => {
+            if (useLocation) void toggleLocation(false);
+            setLocationMessage("");
+            setCity(event.currentTarget.value);
+          }}
         />
         <button
           className="inspiration-location-trigger" type="button" role="switch" aria-checked={useLocation}
@@ -119,20 +123,24 @@ export function InspirationSourceDetails({ inspiration, scope }: {
   );
 }
 
-async function captureLocation(key: string): Promise<InspirationLocation | undefined> {
-  if (!key && !window.BMap) return undefined;
-
+async function captureLocation(key: string): Promise<{location?: InspirationLocation; message?: string}> {
+  if (!key && !window.BMap) return {message:"尚未配置百度地图服务。"};
   let timer: number | undefined;
   try {
-    const result = await requestForegroundFootprintPosition(navigator.geolocation);
-    const { center } = result;
-    if (result.mode !== "realtime" || !center) return undefined;
+    const {center, errorCode} = await requestForegroundFootprintPosition(navigator.geolocation);
+    if (!center) return {message: errorCode === 1 ? "未获定位权限。" :
+      errorCode === 3 ? "获取位置超时。" : "当前设备无法获取位置。"};
     return await Promise.race([
-      loadBaiduMapApi(key ?? "").then((api) => resolveBaiduInspirationLocation(api, center)),
-      new Promise<undefined>((resolve) => { timer = window.setTimeout(resolve, 6_000); })
+      loadBaiduMapApi(key).then(async api => {
+        const location = await resolveBaiduInspirationLocation(api, center);
+        return location ? {location} : {message:"地图未返回城市名称。"};
+      }),
+      new Promise<{message:string}>(resolve => {
+        timer = window.setTimeout(() => resolve({message:"地图解析超时。"}), 6000);
+      })
     ]);
   } catch {
-    return undefined;
+    return {message:"地图服务暂时不可用。"};
   } finally {
     window.clearTimeout(timer);
   }

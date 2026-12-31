@@ -24,10 +24,10 @@ export async function expectTodayInspirationCandidateCount(page: Page, count: nu
 
 export async function acceptTodayInspirationAsProposal(page: Page, title: string) {
   await todayInspirationCard(page, title).getByRole("button", { name: "接下" }).click();
-  const proposalDialog = page.getByLabel("创建提案弹窗");
+  const proposalDialog = page.getByLabel("发布任务弹窗");
   await expect(proposalDialog).toContainText("确认后转为正式提案");
   await expect(proposalDialog.getByLabel("提案标题")).toHaveValue(title);
-  await proposalDialog.getByRole("button", { name: "创建", exact: true }).click();
+  await proposalDialog.getByRole("button", { name: "发布", exact: true }).click();
   await expect(proposalDialog).toHaveCount(0);
   await expect(todayInspirationPanel(page)).not.toContainText(title);
 }

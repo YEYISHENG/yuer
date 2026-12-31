@@ -177,6 +177,25 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await partner.getByRole("dialog", { name: "河边咖啡" }).getByRole("button", { name: "关闭弹窗" }).click();
   await partner.getByRole("tab", { name: "到访记录" }).click();
   const review = partner.getByLabel("全部到访");
+  await partner.setViewportSize({ width: 360, height: 800 });
+  const tabs = review.getByLabel("到访分组");
+  await tabs.scrollIntoViewIfNeeded();
+  const buttons = tabs.getByRole("button");
+  const points = await buttons.evaluateAll(items => items.map(item => {
+    const { x, y, width, height } = item.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  }));
+  expect(new Set(points.map(point => point.y)).size).toBe(1);
+  await partner.mouse.move(points[0].x, points[0].y);
+  await partner.mouse.down();
+  await partner.mouse.move(points[4].x, points[4].y, {steps: 8});
+  await partner.mouse.up();
+  await expect(buttons.nth(4)).toHaveAttribute("aria-pressed", "true");
+  const touch = await partner.context().newCDPSession(partner);
+  await touch.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[points[4]]});
+  await touch.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[points[0]]});
+  await touch.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
+  await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
   await expect(review.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
   await expect(review.getByLabel("到访统计")).toContainText("2 个地点 · 3 次到访 · 平均 4.8 分", { timeout: 2500 });
   await expect(review.getByRole("region", { name: "2026年6月", exact: true })).toHaveCount(1);
@@ -454,8 +473,20 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await candidate.getByRole("button", { name: "接下" }).click();
   const acceptDialog = page.getByRole("dialog", { name: /今日灵感确认/ });
   const title = await acceptDialog.getByLabel("今日灵感提案标题").inputValue();
+  await page.evaluate(() => Object.defineProperty(navigator, "vibrate", { configurable: true,
+    value: () => { document.body.dataset.vibrated = "yes"; return true; } }));
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/today-inspirations/*/accept", async route => {
+    await gate;
+    await route.continue();
+  });
   await acceptDialog.getByRole("button", { name: "确认接下" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-vibrated", "yes", {timeout: 800});
+  await expect(acceptDialog).toHaveCount(0);
   await expect(candidate).toHaveCount(0);
+  release();
+  await expect(page.getByLabel("共同足迹")).toBeVisible();
 
   await partner.reload();
   await openAppTab(partner, "想法");
@@ -576,11 +607,11 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await page.getByRole("button", { name: /知道了/ }).click();
   await expect(sharedNotice).not.toBeVisible();
   await openAppTab(page, "记录");
-  await page.locator(".journal-week summary").click();
-  await expect(page.getByLabel("本周值得回看")).toContainText("项目评审前的压力");
-  await expect(page.getByLabel("本周值得回看")).toContainText(recordText);
+  await page.getByRole("button", {name:"本周摘要"}).click();
+  await expect(page.getByRole("dialog",{name:"本周摘要"})).toContainText("项目评审前的压力");
+  await expect(page.getByRole("dialog",{name:"本周摘要"})).toContainText(recordText);
   await page.getByRole("button", { name: /生成本周摘要/ }).click();
-  await expect(page.getByRole("status")).toContainText("已根据当前记录");
+  await page.keyboard.press("Escape");
   await openAppTab(page, "设置");
 
   await openAppTab(page, "记忆");
@@ -1032,8 +1063,17 @@ test("放弃提案成功后详情流沙消散并清理粒子", async ({ page, br
 
   await proposal.click();
   const detailDialog = partner.getByLabel("提案详情弹窗");
-  await partner.route("**/proposals/*/status",route=>route.fulfill({status:409,json:{message:"暂时无法更新"}}),{times:1});
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await partner.route("**/proposals/*/status",async route=>{
+    await gate;
+    await route.fulfill({status:409,json:{message:"暂时无法更新"}});
+  },{times:1});
   await detailDialog.getByRole("button", { name: "放弃", exact: true }).click();
+  await expectPaintedEffect(partner, "sand");
+  await expect(detailDialog).toHaveCount(0);
+  await expect(proposal).toHaveCount(0);
+  release();
   await expect(detailDialog).toContainText("暂时无法更新");
   await expect(partner.locator('canvas[data-effect="sand"]')).toHaveCount(0);
   await expect(proposal).toBeVisible();
@@ -1930,7 +1970,7 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   await dialog.getByRole("button", { name: "返回" }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("tab", { name: "想去清单" }).click();
-  await expect(page.getByText("梧桐树下小馆")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "梧桐树下小馆" })).toBeVisible();
   await openAppTab(page, "设置");
   const theme = await openSettingsDialog(page, "界面主题");
   await theme.getByRole("option", { name: /鼠尾草茶/ }).click();
@@ -2043,7 +2083,7 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
       for (const [tab, selector] of [
         ["记忆", ".memory-journal .journal-group"],
         ["想法", ".v2-main-proposal-card"],
-        ["记录", ".summary-preference-controls"],
+        ["设置", ".summary-preference-controls"],
         ["记忆", ".phone-content"],
         ["想法", ".phone-content"],
         ["记录", ".phone-content"],
@@ -2051,7 +2091,6 @@ test("全部主题的共享记忆、提案和摘要偏好遵循主题配色并�
         ["设置", ".phone-content"]
       ] as const) {
         await openAppTab(page, tab);
-        if (selector === ".summary-preference-controls") await page.locator(".journal-week summary").click();
         const card = page.locator(selector).first();
         await expect(card).toBeVisible();
         const result = await card.evaluate(element => {
@@ -2132,7 +2171,6 @@ test("记录首页按日期回看，完整共享记录分批查看并恢复滚�
   await page.goto("/");
   await openAppTab(page, "记录");
   await expect(page.getByLabel("最近的日常").locator(".record-card")).toHaveCount(3);
-  await page.locator(".journal-week summary").click();
   await expect(page.getByRole("region", { name: "共享记录流" })).toHaveCount(0);
   const week = page.getByRole("region", { name: "本周共享记录" });
   await expect(page.getByRole("region", { name: "本周值得回看" })).toBeVisible();
@@ -2329,7 +2367,7 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
 
     // 2. 回看节奏分段采用磨砂滑动胶囊
-    await page.locator(".journal-week summary").click();
+    await openAppTab(page, "设置");
     const cadenceGroup = page.getByRole("group", { name: "回看节奏" });
     const cadencePill = cadenceGroup.locator(".glass-active-pill");
     await expect(cadencePill).toHaveAttribute("data-ready", "true");
@@ -2338,6 +2376,10 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     await expect(cadenceGroup.getByRole("button", { name: "手动生成" })).toHaveAttribute("aria-pressed", "true");
     const xManual = await cadencePill.evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--pill-x")));
     expect(xManual).toBeGreaterThan(xWeekly);
+    await page.reload();
+    await openAppTab(page, "设置");
+    await expect(cadenceGroup.getByRole("button", { name: "手动生成" })).toHaveAttribute("aria-pressed", "true");
+    await openAppTab(page, "记录");
 
     // 3. 点击「添一条」弹出瓷白新建提醒窗，使用主题化日期选择器选「明天」并保存
     await reminderCard.getByRole("button", { name: "添一条" }).click();

@@ -303,6 +303,7 @@
 
 .footprint-visit-grouping {
   display: flex;
+  container-type: inline-size;
   gap: var(--space-1);
   padding: var(--space-1);
   background: var(--glass-track-bg);
@@ -313,9 +314,10 @@
 }
 
 .footprint-visit-grouping button {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: var(--control-height);
-  padding: 4px 6px;
+  padding: 4px 0;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -325,9 +327,6 @@
 }
 
 .footprint-visit-grouping button[aria-pressed="true"] {
-  border-color: var(--glass-border);
-  background: var(--glass-segment-pill-bg);
-  box-shadow: var(--glass-segment-pill-shadow);
   color: var(--accent-ink);
   font-weight: var(--weight-strong);
 }
@@ -369,10 +368,9 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 380px) {
-  .footprint-visit-grouping {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@container (max-width: 380px) {
+  .footprint-visit-grouping button > span {
+    display: none;
   }
 }
 

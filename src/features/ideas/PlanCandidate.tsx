@@ -29,6 +29,7 @@ export function PlanCandidate({
   const [kind, setKind] = useState(item.kindHint);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  if (saving) return null;
   return (
     <article>
       <span className="proposal-kind-pill" data-kind={kind}>
@@ -73,7 +74,6 @@ export function PlanCandidate({
           label="安排计划任务"
           eyebrow={`任务时区 · ${plan.zone}`}
           onClose={() => setOpen(false)}
-          closePolicy={saving ? "block" : "allow"}
         >
           <form
             className="plan-editor"
@@ -142,7 +142,7 @@ export function PlanCandidate({
             {error && <p role="alert">{error}</p>}
             <button
               className="primary-button"
-              disabled={saving || !date || !time || !title.trim() || (shared && !project.trim())}
+              disabled={!date || !time || !title.trim() || (shared && !project.trim())}
             >
               {!shared
                 ? "加入个人待办"

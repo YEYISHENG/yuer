@@ -433,34 +433,6 @@
   border-color: var(--line-soft);
 }
 
-.journal-week summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--control-height);
-  cursor: pointer;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--glass-border);
-  background-color: var(--panel-fill, var(--surface));
-  background-image: var(--panel-light, none);
-  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
-  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
-  border-radius: var(--radius-card);
-  font: var(--font-display-weight) var(--font-card-title)/1.5 var(--font-display);
-}
-
-.journal-week summary::-webkit-details-marker { display: none; }
-.journal-week summary::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border: solid var(--muted);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-.journal-week[open] summary::after { transform: rotate(225deg); }
-.journal-week[open] summary { margin-bottom: var(--space-2); }
 
 .record-comment-badge, .view-tabs button { position: relative; }
 .comment-unread {

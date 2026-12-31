@@ -37,9 +37,10 @@ function SettingsRow({ icon: Icon, title, value, preview, onOpen }: {
 }
 
 export function SettingsView({
-  schedule, saveSchedule, spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
+  summaryControls, schedule, saveSchedule, spaceSettings, user, recoveryCode, backup, onRecover, onSignOut, onServiceChange
 }: {
   schedule?: Schedule;
+  summaryControls?: React.ReactNode;
   saveSchedule?: (s: Schedule) => Promise<void>;
   spaceSettings: PartnerSpaceSettingsProps;
   user?: string;
@@ -88,6 +89,7 @@ export function SettingsView({
         <div className="settings-home-group">
           {saveSchedule&&<SettingsRow icon={CalendarDays} title="我的时间安排" value={schedule?.rules.length? schedule.rules.length+" 个时段":"日程与灵感"} onOpen={()=>open("schedule")}/>}
           {saveSchedule&&dialog==="schedule"&&<ScheduleEditor initial={schedule} save={saveSchedule} close={close}/>}
+          {summaryControls && <section aria-label="本周摘要"><h2 className="section-title">本周摘要</h2>{summaryControls}</section>}
           {user && <SettingsRow icon={Sparkles} title="AI 服务" onOpen={() => open("ai")} />}
           <SettingsRow icon={Map} title="地图服务" value={provider === "baidu" ? "百度地图" : "默认底图"} onOpen={() => open("map")} />
           <SettingsRow icon={CircleHelp} title="使用帮助" onOpen={() => open("help")} />

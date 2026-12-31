@@ -45,18 +45,16 @@ function SummaryBlock({ title, children }: { title: string; children: ReactNode[
 }
 
 export function WeeklyReview({
-  records, summary, members, preference, isGenerating, preferenceDisabled, onUpdatePreference, onGenerate, notice
+  records, summary, members, isGenerating, onGenerate, error
 }: {
   records: readonly { createdAt: string }[];
   summary: WeeklySummary | V2WeeklySummary | null;
   members?: V2Member[];
-  preference: V2SummaryPreference | null;
   isGenerating: boolean;
-  preferenceDisabled: boolean;
-  onUpdatePreference: (options: { cadence?: V2SummaryCadence; paused?: boolean }) => void;
   onGenerate: () => void;
-  notice: string;
+  error: string | null;
 }) {
+  const [open, setOpen] = useState(false);
   const memberName = (id: string) => members?.find(member => member.id === id)?.displayName ?? "成员";
   const hasActivity = summary && (summary.records.length || summary.memories.length || summary.changedProposals.length);
 
@@ -64,16 +62,11 @@ export function WeeklyReview({
     <section className="summary-card" aria-label="本周值得回看">
       <div className="summary-title-row">
         <h2 className="section-title">共同记录</h2>
-        <button className="ghost-button" type="button" onClick={onGenerate} disabled={isGenerating}>
-          {isGenerating ? "生成中…" : "生成本周摘要"}
-        </button>
+        <button className="ghost-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">本周摘要</button>
       </div>
       <RecordWeekChart records={records} />
-      {notice && <p className="summary-notice" role="status">{notice}</p>}
-      {members && (
-        <SummaryPreferenceControls preference={preference} disabled={isGenerating || preferenceDisabled}
-          onUpdate={onUpdatePreference} />
-      )}
+      {open && <AppModal className="weekly-modal" label="本周摘要" title="本周摘要" onClose={() => setOpen(false)}>
+      {error && <p role="alert" className="v2-error">{error}</p>}
       {!summary ? (
         <p className="summary-empty">{isGenerating ? "正在整理近七天的动态…" : "生成摘要后，可回看近七天的共同动态。"}</p>
       ) : (
@@ -126,6 +119,12 @@ export function WeeklyReview({
           ) : null}
         </div>
       )}
+      <footer className="modal-footer">
+        <button className="primary-button" type="button" onClick={onGenerate} disabled={isGenerating}>
+          {isGenerating ? "生成中…" : "生成本周摘要"}
+        </button>
+      </footer>
+      </AppModal>}
     </section>
   );
 }
@@ -396,7 +395,7 @@ const PREFERENCE_OPTIONS = [
   { key: "paused", label: "先暂停", payload: { paused: true } },
 ] as const;
 
-function SummaryPreferenceControls({
+export function SummaryPreferenceControls({
   preference,
   disabled,
   onUpdate

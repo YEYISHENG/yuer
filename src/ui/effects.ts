@@ -1,6 +1,6 @@
 import { flushSync } from "react-dom";
 import type { UiThemeId } from "../components/ThemeService";
-import { feedback, motionAllowed, type Effect, type Scene } from "./feedback";
+import { feedback, sandImpactMs, motionAllowed, type Effect, type Scene } from "./feedback";
 
 let release: (() => void) | undefined;
 type Paint = (ctx: CanvasRenderingContext2D, t: number, dt: number, quality: number) => void;
@@ -48,9 +48,10 @@ function animate(name: string, duration: number, paint: Paint, ghost?: HTMLEleme
     frame = requestAnimationFrame(draw);
   };
   draw(start);
+  return finish;
 }
 
-// 先记住交互目标，调用方在写入成功后才释放粒子。
+// 在移除前记录位置。返回的清理函数只取消这一轮动画。
 export function prepareSand(
   element: Element | null,
   effect: Effect = "sand",
@@ -93,8 +94,8 @@ export function prepareSand(
     });
   }
   return () => {
-    feedback(effect, scene);
-    if (!box || !box.width || !motionAllowed()) return;
+    const stopFeedback = feedback.start(effect, scene);
+    if (!box || !box.width || !motionAllowed()) return stopFeedback;
     if (following.length)
       requestAnimationFrame(() => {
         for (const [sibling, top] of following) {
@@ -109,58 +110,89 @@ export function prepareSand(
             });
         }
       });
-    const floor = Math.min(innerHeight - 8, box.bottom + Math.min(46, box.height * 0.38));
-    const duration = local ? 530 : 870;
+    const dock = local ? undefined : document.querySelector("nav.view-tabs")?.getBoundingClientRect();
+    const floor = dock?.top ?? (local ? box.bottom + 16 : innerHeight - 8);
+    const duration = local ? 530 : 1200;
+    const radius = dock ? Math.min(dock.height, dock.width) / 2 : 0;
+    const left = dock?.left ?? 0,
+      right = dock?.right ?? innerWidth;
+    const surface = (x: number) => {
+      const edge = Math.max(0, left + radius - x, x - right + radius);
+      return floor + radius - Math.sqrt(Math.max(0, radius * radius - edge * edge));
+    };
+    const center = Math.min(right - radius, Math.max(left + radius, box.left + box.width / 2));
     const grains = Array.from(
       { length: local ? 58 : Math.min(1050, Math.round((box.width * box.height) / 62) + 150) },
       () => {
         const depth = Math.random();
-        const y = box.top + depth * box.height;
+        const y = Math.min(floor - 4, box.top + depth * box.height);
+        const x = box.left + Math.random() * box.width;
+        const target = Math.max(left + 2, Math.min(right - 2, x + (Math.random() - 0.5) * 72));
         return {
-          x: box.left + Math.random() * box.width,
+          x,
           y,
-          origin: y,
-          start: depth * 0.38 + Math.random() * 0.05,
-          vx: (Math.random() - 0.5) * 135,
-          vy: Math.random() * 65,
+          target,
+          impact: local ? 320 : sandImpactMs + (Math.random() - 0.5) * 145,
+          start: depth * duration * 0.3 + Math.random() * 36,
+          slide: (target < center ? -1 : 1) * (6 + Math.random() * 32),
           r: 1.1 + Math.random() * 2.6,
           tint: Math.random() < 0.16 ? accent : "#fffaf1",
           bounce: 0.19 + Math.random() * 0.17
         };
       }
     );
-    animate(
+    const stopAnimation = animate(
       "sand",
       duration,
-      (ctx, t, dt, q) => {
+      (ctx, t, _, q) => {
         if (ghost) ghost.style.clipPath = `inset(${Math.min(100, t * 250)}% 0 0 round 14px)`;
+        const ms = t * duration;
+        if (dock && ms > sandImpactMs - 80) {
+          const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          glow.addColorStop(0, "#fffaf1");
+          glow.addColorStop(0.45, accent);
+          glow.addColorStop(1, "transparent");
+          ctx.save();
+          ctx.globalAlpha = 0.48 * Math.sin((Math.PI * (ms - sandImpactMs + 80)) / (duration - sandImpactMs + 80));
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.roundRect(left, floor, dock.width, dock.height, radius);
+          ctx.clip();
+          ctx.translate(center, floor);
+          ctx.scale(105, 16);
+          ctx.fillRect(-1, 0, 2, 1);
+          ctx.restore();
+        }
         for (let i = 0; i < grains.length * q; i++) {
           const g = grains[i];
-          if (t < g.start) continue;
-          g.vy += Math.max(1850, box.height * 8) * dt;
-          g.y += g.vy * dt;
-          g.x += g.vx * dt;
-          g.vx *= Math.exp(-1.7 * dt);
-          if (g.y >= floor) {
-            g.y = floor;
-            g.vy = -Math.abs(g.vy) * g.bounce;
-            g.vx *= 0.78;
-          }
-          const r = g.r * Math.max(0.22, 1 - (0.82 * (g.y - g.origin)) / Math.max(1, floor - g.origin));
+          if (ms < g.start) continue;
+          // 用经过时间直接求抛物线，掉帧时仍能按时撞到胶囊上沿。
+          const fall = Math.min(1, (ms - g.start) / (g.impact - g.start));
+          const after = Math.max(0, ms - g.impact);
+          const roll = Math.min(1, after / 320);
+          const x = Math.max(left, Math.min(right, g.x + (g.target - g.x) * fall + g.slide * roll));
+          const phase = Math.min(1, after / (local ? 110 : 215));
+          const height = Math.min(24, Math.max(0, floor - g.y) * g.bounce ** 2);
+          const y = g.y + (surface(x) - g.y) * fall ** 2 - height * 4 * phase * (1 - phase);
+          const r = g.r * (1 - 0.76 * fall ** 2);
           ctx.globalAlpha = Math.min(0.96, (1 - t) * 3.4);
           ctx.fillStyle = g.tint;
           ctx.beginPath();
-          ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
           if (r < g.r * 0.6 && q > 0.65) {
-            ctx.fillRect(g.x + g.vx * 0.13, g.y - r * 2, r, r);
-            ctx.fillRect(g.x - g.vx * 0.18, g.y - r * 4, r * 0.8, r * 0.8);
+            ctx.fillRect(x + g.slide * 0.13, y - r * 2, r, r);
+            ctx.fillRect(x - g.slide * 0.18, y - r * 4, r * 0.8, r * 0.8);
           }
         }
         ctx.globalAlpha = 1;
       },
       ghost
     );
+    return () => {
+      stopAnimation?.();
+      stopFeedback?.();
+    };
   };
 }
 

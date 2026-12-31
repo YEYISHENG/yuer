@@ -17,10 +17,11 @@ test("触感偏好仅本机生效，关闭和主题切换保持安静", async ({
   await openPrototypeTab(page, "设置");
   await page.getByRole("button", { name: /触感反馈/ }).click({ timeout: 3000 });
   const panel = page.getByRole("dialog", { name: "触感反馈" });
+  await expect(panel.getByRole("button", { name: "流沙", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "明显" }).click();
   await page.waitForTimeout(100);
   await panel.getByRole("button", { name: "成就", exact: true }).click();
-  expect(await page.evaluate(() => (window as any).pulses.at(-1))).toEqual([45, 55, 68, 65, 90]);
+  expect(await page.evaluate(() => (window as any).pulses.at(-1))).toEqual([30, 65, 75, 85, 30, 110, 180]);
   await panel.getByRole("switch", { name: "开启触感反馈" }).click();
   await page.reload();
   await openPrototypeTab(page, "设置");
@@ -82,9 +83,11 @@ test("五种融景切换无触感，减少动效跳过粒子", async ({ page }) 
     await page.evaluate(() => {
       (window as any).pulses = [];
     });
-    await page.getByRole("option", { name: new RegExp(name) }).click();
+    await Promise.all([
+      expectPaintedEffect(page, id),
+      page.getByRole("option", { name: new RegExp(name) }).click()
+    ]);
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme ?? "warm")).toBe(id);
-    await expectPaintedEffect(page, id);
     await expect(page.locator("canvas[data-effect]")).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).pulses)).toEqual([]);
   }

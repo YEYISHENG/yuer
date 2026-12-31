@@ -49,3 +49,5 @@
 - 首次下载中的条目不会出现在 LRU 的 keys() 中。撤销可见性须同时处理未完成下载，见[缓存回归](src/services/resourceUsage.test.ts)。测试中开发服务器热更新会影响请求计数，按[隔离样本](docs/resource-audit.md)复测。
 
 - 真机反馈表明安卓 Chrome 可能仅在手机振动模式下产生可感知的网页触感。接口接受请求与马达体感须分开验收。默认暖米陶土以缺省主题属性表示，见[主题入口](src/components/ThemeService.tsx)。
+- 评估提醒延迟需分开测量点击至界面变化与写入响应。浏览器并行编译时首帧也可能超过 200ms，单次自动化点击耗时不能代表手机表现。见[慢网验收](tests/reminder-response.spec.ts)。
+- [记忆入口](src/features/memories/MemorySection.tsx)根据空间状态切换布局。验收正式版记忆页时使用隔离的双人测试空间并对齐主题，未入空间的本机示例页不能作为对照。

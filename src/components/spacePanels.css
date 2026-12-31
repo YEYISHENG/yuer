@@ -829,10 +829,11 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--muted);
   font-size: var(--font-label);
   font-weight: var(--weight-strong);
@@ -845,8 +846,9 @@
 }
 
 .kind-selector button.active {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+  border-color: var(--glass-border);
+  background: var(--glass-segment-pill-bg);
+  box-shadow: var(--glass-segment-pill-shadow);
   color: var(--accent-ink);
 }
 

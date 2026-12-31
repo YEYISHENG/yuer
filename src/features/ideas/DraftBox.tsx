@@ -39,7 +39,7 @@ export function DraftBox({
   onEditV2DraftContentChange?: (content: string) => void;
   onCancelEditV2Draft?: () => void;
   onSaveV2DraftEdit?: (draft: V2Draft) => void;
-  onDiscardV2Draft?: (draft: V2Draft) => void;
+  onDiscardV2Draft?: (draft: V2Draft, row: Element | null) => void;
   onPreviewV2Draft?: (draft: V2Draft) => void;
   onPublishV2Draft?: (draft: V2Draft) => void;
 }) {
@@ -69,7 +69,10 @@ export function DraftBox({
               <button type="button" onClick={() => onOpenDraft(draft)}>
                 继续
               </button>
-              <button type="button" onClick={() => onDiscardDraft(draft.id)}>
+              <button type="button" onClick={e => {
+                prepareSand(e.currentTarget.closest("article"), "sand", "danger")();
+                onDiscardDraft(draft.id);
+              }}>
                 丢弃
               </button>
             </div>
@@ -117,7 +120,7 @@ export function DraftBox({
                 <button type="button" onClick={() => onPreviewV2Draft?.(draft)} disabled={isV2Busy || !onPreviewV2Draft}>
                   发布预览
                 </button>
-                <button type="button" onClick={() => onDiscardV2Draft?.(draft)} disabled={isV2Busy || !onDiscardV2Draft}>
+                <button type="button" onClick={e => onDiscardV2Draft?.(draft, e.currentTarget.closest("article"))} disabled={isV2Busy || !onDiscardV2Draft}>
                   丢弃
                 </button>
               </div>
@@ -128,3 +131,4 @@ export function DraftBox({
     </section>
   );
 }
+import { prepareSand } from "../../ui/effects";

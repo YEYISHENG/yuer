@@ -1,3 +1,4 @@
+import { prepareSand } from "../ui/effects";
 import {feedback} from "../ui/feedback";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -141,7 +142,11 @@ export function AppModal({
         {confirming && (
           <ConfirmModal title="放弃这次编辑？" description="还没有保存，放弃后将失去本次修改。"
             confirmLabel="放弃修改" cancelLabel="继续编辑" danger onClose={() => setConfirming(false)}
-            onConfirm={() => { setConfirming(false); setIsClosing(true); }} />
+            onConfirm={() => {
+              prepareSand(panel.current, "sand", "danger")();
+              setConfirming(false);
+              setIsClosing(true);
+            }} />
         )}
       </section>
     </div>

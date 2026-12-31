@@ -285,7 +285,11 @@ export function FootprintAreaEditorDialog({
                   }} />
                 </label>
                 {hasExistingCover || file ? (
-                  <button className="ghost-button" type="button" disabled={isSaving} onClick={() => { setFile(null); setRemoveCover(true); }}>
+                  <button className="ghost-button" type="button" disabled={isSaving} onClick={e => {
+                    prepareSand(e.currentTarget, "sand", "danger")();
+                    setFile(null);
+                    setRemoveCover(true);
+                  }}>
                     移除封面
                   </button>
                 ) : null}
@@ -317,3 +321,4 @@ export function FootprintAreaEditorDialog({
     </FootprintDialogShell>
   );
 }
+import { prepareSand } from "../../ui/effects";

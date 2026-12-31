@@ -1,5 +1,5 @@
 import { sandMask } from "./sandMask";
-import { sandDuration, sandImpactMs, sandPosition } from "./sand";
+import { impactLight, sandDuration, sandImpactMs, sandPosition } from "./sand";
 import { flushSync } from "react-dom";
 import type { UiThemeId } from "../components/ThemeService";
 import { feedback, motionAllowed, type Effect, type Scene } from "./feedback";
@@ -81,7 +81,7 @@ export function prepareSand(
     ghost.removeAttribute("aria-label");
     ghost.removeAttribute("id");
     ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-    ghost.querySelectorAll('img,video,audio,iframe,[role="alert"]').forEach((n) => n.remove());
+    ghost.querySelectorAll('img,video,audio,iframe,input,textarea,[role="alert"]').forEach((n) => n.remove());
     Object.assign(ghost.style, {
       position: "fixed",
       left: box.left + "px",
@@ -114,6 +114,7 @@ export function prepareSand(
         }
       });
     const dock = local ? undefined : document.querySelector("nav.view-tabs")?.getBoundingClientRect();
+    const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
     const floor = dock?.top ?? (local ? box.bottom + 16 : innerHeight - 8);
     const duration = local ? 530 : sandDuration;
     const radius = dock ? Math.min(dock.height, dock.width) / 2 : 0;
@@ -159,24 +160,10 @@ export function prepareSand(
         if (ghost) {
           ghost.style.opacity = String(Math.max(0, 1 - ms / 400));
         }
-        if (dock && ms > sandImpactMs) {
-          const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-          glow.addColorStop(0, "#fffaf1");
-          glow.addColorStop(0.45, accent);
-          glow.addColorStop(1, "transparent");
-          ctx.save();
-          ctx.globalAlpha = 0.48 * Math.sin((Math.PI * (ms - sandImpactMs)) / (duration - sandImpactMs));
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.roundRect(left, floor, dock.width, dock.height, radius);
-          ctx.clip();
-          ctx.translate(center, floor);
-          ctx.scale(105, 16);
-          ctx.fillRect(-1, 0, 2, 1);
-          ctx.restore();
-        }
         for (let i = 0; i < grains.length * q; i++) {
           const g = grains[Math.floor(i / q)];
+          if (dock && ms >= g.impact && ms < g.impact + 200)
+            impactLight(ctx, g.target, surface(g.target), ms - g.impact, dark ? g.tint : "#fffefa");
           if (ms < g.start && !g.source) continue;
           const { x, y, fall } = sandPosition(g, ms, surface, local);
           const r = g.r * (1 - 0.38 * fall);

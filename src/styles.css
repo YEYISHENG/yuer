@@ -164,7 +164,8 @@ input {
   width: 100%;
   border: 1px solid var(--glass-control-border);
   border-radius: var(--radius-control);
-  background: var(--field-fill);
+  background: var(--pearl-film), var(--glass-control-bg);
+  box-shadow: var(--pearl-edge);
   color: var(--ink);
   font-size: var(--font-control);
   transition: border-color var(--motion-press) ease, box-shadow var(--motion-press) ease, background-color var(--motion-press) ease;

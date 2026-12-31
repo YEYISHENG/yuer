@@ -367,9 +367,10 @@ export function ProposalDetailModal({
                           type="button"
                           className="icon-button"
                           aria-label="移除预览阶段"
-                          onClick={() =>
-                            setPreviewStages((current) => current?.filter((item) => item.key !== stage.key) ?? null)
-                          }
+                          onClick={e => {
+                            prepareSand(e.currentTarget.parentElement?.parentElement ?? null, "sand", "danger")();
+                            setPreviewStages((current) => current?.filter((item) => item.key !== stage.key) ?? null);
+                          }}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -398,7 +399,8 @@ export function ProposalDetailModal({
                               type="button"
                               className="icon-button"
                               aria-label="移除预览步骤"
-                              onClick={() =>
+                              onClick={e => {
+                                prepareSand(e.currentTarget.parentElement, "sand", "danger")();
                                 setPreviewStages((current) =>
                                   current?.map((item) =>
                                     item.key !== stage.key
@@ -406,7 +408,7 @@ export function ProposalDetailModal({
                                       : { ...item, steps: item.steps.filter((s) => s.key !== step.key) }
                                   ) ?? null
                                 )
-                              }
+                              }}
                             >
                               <X size={13} />
                             </button>

@@ -57,6 +57,10 @@
 - 用[原位瓦解测试](../tests/reminder-response.spec.ts)检查文字和留白，用[轨迹测试](../src/ui/interaction.test.ts)核对下落加速、回弹和空中振动留白。真机另验回弹手感。
 - [慢网提醒与底栏碰撞](../tests/reminder-response.spec.ts) · [绽放与回弹轨迹](../src/ui/sand.ts) · [流沙渲染](../src/ui/effects.ts) · [八种触感](../DESIGN.md#触感反馈)
 
+## 珍珠磨砂与移除反馈
+
+- [弹窗材质、提案首位和清单移除](../tests/prototype.spec.ts)与[底栏微光像素检查](../tests/reminder-response.spec.ts)使用隔离测试数据。横向滑到末尾后新建 DLC，再刷新检查首位。
+
 ## 本机保存与重连
 
 - 通过[浏览器验收](../tests/offline.spec.ts)检查离线保存、刷新恢复和回执丢失，通过[双人到访](../tests/prototype.spec.ts)检查冲突后查看、下载和放弃修改，通过[慢网提醒](../tests/reminder-response.spec.ts)检查失败恢复和流沙落点。

@@ -217,13 +217,16 @@ export function useOutbox(
           </button>
           <button
             className="ghost-button"
-            onClick={async () => {
-              if (await confirmAction({ message: "放弃这条未同步的修改和它的后续编辑？", danger: true }))
+            onClick={async e => {
+              const finish = prepareSand(e.currentTarget.closest(".app-modal"), "sand", "danger");
+              if (await confirmAction({ message: "放弃这条未同步的修改和它的后续编辑？", danger: true })) {
                 await jobs
                   .where("scope")
                   .equals(scope)
                   .and((j) => resource(j.op) === resource(issue.op) && j.seq! >= issue.seq!)
                   .delete();
+                finish();
+              }
             }}
           >
             放弃本地修改
@@ -238,3 +241,4 @@ export function useOutbox(
   ) : null;
   return { visible, enqueue, rows, status, forget, busy: !!head };
 }
+import { prepareSand } from "../ui/effects";

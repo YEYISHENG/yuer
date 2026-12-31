@@ -8,11 +8,12 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--control-height);
   padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--pearl-film), var(--pearl-wash);
+  box-shadow: var(--pearl-edge);
   color: var(--ink);
   font-size: var(--font-label);
   font-weight: var(--weight-strong);
@@ -20,8 +21,7 @@
 }
 
 .footprint-visit-group-toggle[aria-expanded="true"] {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+  background-color: var(--glass-track-bg);
   color: var(--accent-ink);
 }
 

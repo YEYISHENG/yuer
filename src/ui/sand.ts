@@ -1,6 +1,16 @@
 export const sandImpactMs = 1300;
 export const sandDuration = 2000;
 
+export function impactLight(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, tint: string) {
+  if (age < 0 || age >= 200) return;
+  const intensity = (1 - age / 200) ** 2;
+  ctx.fillStyle = tint;
+  ctx.globalAlpha = 0.035 * intensity;
+  ctx.fillRect(x - 2, y - 1, 4, 2);
+  ctx.globalAlpha = 0.14 * intensity;
+  ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+}
+
 type Grain = {
   x: number;
   y: number;

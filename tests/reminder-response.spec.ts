@@ -2,6 +2,31 @@ import { test, expect } from "@playwright/test";
 import { createTwoPersonSpace } from "./helpers/settings";
 import { openPrototypeTab } from "./helpers/v3JourneyPrototype";
 
+test("文字沙化从两侧笔画原位开始，空白处没有中心爆点", async ({ page }) => {
+  await page.goto("/");
+  const counts = await page.evaluate(async () => {
+    const path = "/src/ui/effects.ts";
+    const { prepareSand } = await import(path);
+    const row = document.createElement("article");
+    row.style.cssText = "position:fixed;left:20px;top:100px;width:340px;height:60px;display:flex;align-items:center;justify-content:space-between;font-size:20px";
+    row.innerHTML = "<span>散步</span><span>收起</span>";
+    document.body.append(row);
+    const cancel = prepareSand(row)();
+    row.remove();
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-effect="sand"]')!;
+    const scale = canvas.width / innerWidth;
+    const samples = [20, 160, 310].map(x => {
+      const data = canvas.getContext("2d")!.getImageData(x * scale, 112 * scale, 50 * scale, 36 * scale).data;
+      return data.filter((v, i) => i % 4 === 3 && v > 0).length;
+    });
+    cancel();
+    return samples;
+  });
+  expect(counts[0]).toBeGreaterThan(40);
+  expect(counts[1]).toBe(0);
+  expect(counts[2]).toBeGreaterThan(40);
+});
+
 test("慢网提醒先呈现，失败可恢复，收起时白沙落到底栏", async ({ page }) => {
   await page.goto("/");
   await openPrototypeTab(page, "设置");

@@ -228,6 +228,7 @@ export function registerV3JourneyRoutes(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.status(201).json({
         footprintArea: partnerSpaceStore.createFootprintArea({
+          clientId: parsed.data.clientId,
           spaceId: request.params.spaceId,
           memberId,
           visibility: parsed.data.visibility,

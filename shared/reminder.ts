@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const createReminderSchema = z
   .object({
+    clientId: z.uuid().optional(),
     title: z.string().trim().min(1, "请输入提醒标题。"),
     note: z.string().trim().max(300, "提醒说明先控制在 300 个字符以内。").optional(),
     remindAt: z.string().trim().min(1, "请选择提醒时间。"),

@@ -57,6 +57,7 @@ export const saveFootprintFavoriteSchema = z.object({
 });
 
 export const createFootprintAreaSchema = z.object({
+  clientId: z.uuid().optional(),
   visibility: z.enum(v2MemoryVisibilityValues).default("private"),
   name: z.string().trim().min(1, "请输入区域名称。").max(80, "区域名称先控制在 80 个字符以内。"),
   address: z.string().trim().max(500).optional(),
@@ -110,6 +111,7 @@ export const createFootprintVisitSchema = footprintVisitWriteSchema.extend({
   destination: z.union([
     z.object({ areaId: z.string().trim().min(1) }),
     z.object({
+      clientId: z.uuid().optional(),
       place: createFootprintAreaSchema.pick({ name: true, address: true, city: true, category: true, center: true })
         .extend({ placeId: z.string().trim().min(1).max(160) })
     })

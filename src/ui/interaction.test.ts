@@ -30,10 +30,11 @@ test("按设备和场景关闭触感，限频刻度，强度只缩放振动不�
   });
   play("tick", "control", defaults, 100);
   play("tick", "control", defaults, 108);
+  play("tick", "control", defaults, 128);
   play("snap", "navigation", { ...defaults, navigation: false }, 200);
   play("achievement", "task", { ...defaults, enabled: false }, 300);
   play("success", "task", { ...defaults, strength: 1.5 }, 400);
-  assert.deepEqual(calls, [[15], [27, 60, 27, 85, 120]]);
+  assert.deepEqual(calls, [[8], [8], [27, 60, 27, 85, 120]]);
 });
 
 test("八种触感节奏可区分，流沙首次触底在 760 毫秒", () => {
@@ -67,4 +68,13 @@ test("流沙三档强度保持落点，撤销不会中断后续触感", () => {
   play("selection", "control", defaults, 2100);
   stop?.();
   assert.deepEqual(sent.at(-1), patterns.selection);
+});
+
+import { fallProgress } from "./sand";
+test("细沙起步最快，逐渐减速，到达底栏后停止下落", () => {
+  const points = [0, 0.25, 0.5, 0.75, 1, 1.2].map(fallProgress);
+  assert.equal(points[0], 0);
+  assert.ok(points[1] > 0.5);
+  assert.ok(points[2] - points[1] > points[3] - points[2]);
+  assert.deepEqual(points.slice(-2), [1, 1]);
 });

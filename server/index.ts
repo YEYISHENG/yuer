@@ -459,6 +459,7 @@ export function createApp(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.status(201).json({
         reminder: partnerSpaceStore.createReminder({
+          clientId: parsed.data.clientId,
           spaceId: request.params.spaceId,
           memberId,
           title: parsed.data.title,
@@ -557,8 +558,10 @@ export function createApp(
         return;
       }
 
-      const mediaAssetId = crypto.randomUUID();
-      const storedFilename = `${mediaAssetId}${safeFileExtension(parsed.data.filename, parsed.data.mimeType)}`;
+      const mediaAssetId = parsed.data.clientId ?? crypto.randomUUID();
+      const previous = partnerSpaceStore.uploadedMedia(request.params.spaceId, memberId, mediaAssetId);
+      if (previous) return response.status(201).json({ mediaAsset: previous });
+      const storedFilename = `${crypto.randomUUID()}${safeFileExtension(parsed.data.filename, parsed.data.mimeType)}`;
       const preview = parsed.data.previewBase64 ? decodeBase64File(parsed.data.previewBase64) : null;
       if (preview && (parsed.data.kind !== "image" || preview.length > previewMaxBytes ||
         preview.toString("ascii", 0, 4) !== "RIFF" || preview.toString("ascii", 8, 12) !== "WEBP")) {
@@ -645,6 +648,7 @@ export function createApp(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.status(201).json({
         draft: partnerSpaceStore.createDraft({
+          clientId: parsed.data.clientId,
           spaceId: request.params.spaceId,
           memberId,
           content: parsed.data.content,
@@ -871,6 +875,7 @@ export function createApp(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.status(201).json(
         partnerSpaceStore.publishDraft({
+          clientId: parsed.data.clientId,
           spaceId: request.params.spaceId,
           memberId,
           draftId: parsed.data.draftId,
@@ -1140,6 +1145,7 @@ export function createApp(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.status(201).json({
         proposal: partnerSpaceStore.createProposal({
+          clientId: parsed.data.clientId,
           spaceId: request.params.spaceId,
           memberId,
           kind: parsed.data.kind,
@@ -1168,6 +1174,7 @@ export function createApp(
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
       response.json({
         proposal: partnerSpaceStore.updateProposalStages({
+          expectedStages: parsed.data.expectedStages,
           spaceId: request.params.spaceId,
           memberId,
           proposalId: request.params.proposalId,

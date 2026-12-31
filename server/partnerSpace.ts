@@ -481,6 +481,16 @@ export class InMemoryPartnerSpaceStore {
     };
   }
 
+  uploadedMedia(spaceId: string, memberId: string, id: string) {
+    this.requireMember(spaceId, memberId);
+    const asset = this.mediaAssets.get(id);
+    if (!asset) return;
+    if (asset.spaceId !== spaceId || asset.ownerId !== memberId || asset.storage !== "local") {
+      throw new PartnerSpaceError("INVALID_OPERATION", "此素材编号已被使用。");
+    }
+    return { ...asset };
+  }
+
   createMediaAsset(options: {
     hasPreview?: boolean;
     id?: string;
@@ -543,12 +553,19 @@ export class InMemoryPartnerSpaceStore {
     return { ...mediaAsset };
   }
 
-  createDraft(options: { spaceId: string; memberId: string; content: string; mediaAssetIds: string[] }): V2Draft {
+  createDraft(options: { clientId?: string; spaceId: string; memberId: string; content: string; mediaAssetIds: string[] }): V2Draft {
     this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.drafts.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.authorId !== options.memberId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      }
+      return cloneDraft(existing);
+    }
     const mediaAssets = this.requireOwnAttachableMedia(options.spaceId, options.memberId, options.mediaAssetIds);
     const now = new Date().toISOString();
     const draft: V2Draft = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       authorId: options.memberId,
       content: options.content,
@@ -597,7 +614,7 @@ export class InMemoryPartnerSpaceStore {
     this.afterMutation();
   }
 
-  createMemoryCard(options: {
+  createMemoryCard(options: { clientId?: string;
     spaceId: string;
     memberId: string;
     visibility: V2MemoryVisibility;
@@ -611,6 +628,13 @@ export class InMemoryPartnerSpaceStore {
     mediaAssetIds: string[];
   }): V2MemoryCard {
     this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.memories.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.ownerId !== options.memberId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      }
+      return cloneMemory(existing);
+    }
     if (options.sourceDraftId) {
       const sourceDraft = this.requireDraft(options.sourceDraftId);
       if (sourceDraft.spaceId !== options.spaceId || sourceDraft.authorId !== options.memberId) {
@@ -622,7 +646,7 @@ export class InMemoryPartnerSpaceStore {
     const journal = this.checkMemoryJournal(options, options.mediaAssetIds);
     const now = new Date().toISOString();
     const memory: V2MemoryCard = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       ownerId: options.memberId,
       visibility: options.visibility,
@@ -654,6 +678,7 @@ export class InMemoryPartnerSpaceStore {
   }
 
   updateMemoryCard(options: {
+    expectedUpdatedAt?: string;
     spaceId: string;
     memberId: string;
     memoryId: string;
@@ -673,6 +698,9 @@ export class InMemoryPartnerSpaceStore {
       throw new PartnerSpaceError("MEMORY_NOT_FOUND", "只能编辑自己的私密卡片。");
     }
 
+    if (options.expectedUpdatedAt && memory.updatedAt !== options.expectedUpdatedAt) {
+      throw new PartnerSpaceError("INVALID_OPERATION", "记忆已被更新，请对照本地修改和最新版本。");
+    }
     const nextVisibility = options.visibility ?? memory.visibility;
     const visibilityChanged = nextVisibility !== memory.visibility;
     if (visibilityChanged && (memory.ownerId !== options.memberId || memory.deleteRequestedBy)) {
@@ -829,11 +857,17 @@ export class InMemoryPartnerSpaceStore {
     return cloneRecord(updated);
   }
 
-  publishDraft(options: { spaceId: string; memberId: string; draftId: string; memoryCardIds: string[] }): {
+  publishDraft(options: { clientId?: string; spaceId: string; memberId: string; draftId: string; memoryCardIds: string[] }): {
     record: V2SharedRecord;
     memories: V2MemoryCard[];
   } {
     this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.records.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.authorId !== options.memberId || existing.sourceDraftId !== options.draftId)
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      return { record: cloneRecord(existing), memories: [] };
+    }
     const draft = this.requireDraft(options.draftId);
     if (draft.spaceId !== options.spaceId || draft.authorId !== options.memberId) {
       throw new PartnerSpaceError("DRAFT_NOT_FOUND", "只能发布自己的私密草稿。");
@@ -849,7 +883,7 @@ export class InMemoryPartnerSpaceStore {
 
     const now = new Date().toISOString();
     const record: V2SharedRecord = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       authorId: options.memberId,
       sourceDraftId: draft.id,
@@ -1138,7 +1172,7 @@ export class InMemoryPartnerSpaceStore {
     };
   }
 
-  createProposal(options: {
+  createProposal(options: { clientId?: string;
     spaceId: string;
     memberId: string;
     kind: V2ProposalKind;
@@ -1148,6 +1182,13 @@ export class InMemoryPartnerSpaceStore {
     stages?: ProposalStageDraft[];
   }): V2GameProposal {
     this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.proposals.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.createdBy !== options.memberId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      }
+      return cloneProposal(existing);
+    }
     if (options.sourceMemoryId) {
       const memory = this.requireMemory(options.sourceMemoryId);
       this.requireMemoryVisibleToMember(memory, options.spaceId, options.memberId);
@@ -1157,7 +1198,7 @@ export class InMemoryPartnerSpaceStore {
       ? normalizeProposalStagesInput(options.stages, undefined, options.memberId, now)
       : undefined;
     const proposal: V2GameProposal = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       kind: options.kind,
       status: "active",
@@ -1184,6 +1225,7 @@ export class InMemoryPartnerSpaceStore {
   }
 
   updateProposalStages(options: {
+    expectedStages?: ProposalStageDraft[];
     spaceId: string;
     memberId: string;
     proposalId: string;
@@ -1196,6 +1238,13 @@ export class InMemoryPartnerSpaceStore {
     }
     if (proposal.status !== "active") {
       throw new PartnerSpaceError("INVALID_OPERATION", "这条提案已结束，不能再修改阶段步骤。");
+    }
+    if (options.expectedStages) {
+      const version = (stages: ProposalStageDraft[]) => JSON.stringify(stages.map(stage =>
+        [stage.id, stage.title, stage.steps.map(step => [step.id, step.title, !!step.done])]));
+      if (version(options.expectedStages) !== version(proposal.stages ?? [])) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "副本已被更新，请对照最新阶段。");
+      }
     }
     const now = new Date().toISOString();
     const normalized = normalizeProposalStagesInput(options.stages, proposal.stages, options.memberId, now);
@@ -1713,7 +1762,7 @@ export class InMemoryPartnerSpaceStore {
     }
   }
 
-  createFootprintArea(options: {
+  createFootprintArea(options: { clientId?: string;
     spaceId: string;
     memberId: string;
     visibility: V3FootprintAreaVisibility;
@@ -1736,6 +1785,14 @@ export class InMemoryPartnerSpaceStore {
     relatedProposalId?: string;
     confirmShared?: boolean;
   }): V3FootprintArea {
+    this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.footprintAreas.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.creatorId !== options.memberId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      }
+      return cloneFootprintArea(existing);
+    }
     const area = this.addFootprintArea(options);
     this.afterMutation();
     return cloneFootprintArea(area);
@@ -1770,7 +1827,7 @@ export class InMemoryPartnerSpaceStore {
 
     const now = new Date().toISOString();
     const area: V3FootprintArea = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       creatorId: options.memberId,
       visibility: options.visibility,
@@ -2041,7 +2098,10 @@ export class InMemoryPartnerSpaceStore {
         item.spaceId === spaceId && item.visibility === "shared" && item.placeId === place.placeId
       );
       addedArea = !saved;
-      area = saved ?? this.addFootprintArea({ ...place, spaceId, memberId, visibility: "shared", source: "manual", radiusMeters: 120, confirmShared: true });
+      if (!saved && destination.clientId && this.footprintAreas.has(destination.clientId)) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此地点编号已被使用。");
+      }
+      area = saved ?? this.addFootprintArea({ ...place, clientId: destination.clientId, spaceId, memberId, visibility: "shared", source: "manual", radiusMeters: 120, confirmShared: true });
     }
 
     const previousAreaState = { source: area.source, updatedAt: area.updatedAt };
@@ -2331,7 +2391,7 @@ export class InMemoryPartnerSpaceStore {
     return cloneSummaryPreference(preference);
   }
 
-  createReminder(options: {
+  createReminder(options: { clientId?: string;
     spaceId: string;
     memberId: string;
     title: string;
@@ -2342,6 +2402,13 @@ export class InMemoryPartnerSpaceStore {
     sourceStepId?: string;
   }): V2ExplicitReminder {
     this.requireMember(options.spaceId, options.memberId);
+    const existing = options.clientId && this.reminders.get(options.clientId);
+    if (existing) {
+      if (existing.spaceId !== options.spaceId || existing.ownerId !== options.memberId) {
+        throw new PartnerSpaceError("INVALID_OPERATION", "此编号已被使用。");
+      }
+      return cloneReminder(existing);
+    }
     if (options.sourceMemoryId) {
       const memory = this.requireMemory(options.sourceMemoryId);
       this.requireMemoryVisibleToMember(memory, options.spaceId, options.memberId);
@@ -2363,7 +2430,7 @@ export class InMemoryPartnerSpaceStore {
 
     const now = new Date().toISOString();
     const reminder: V2ExplicitReminder = {
-      id: crypto.randomUUID(),
+      id: options.clientId ?? crypto.randomUUID(),
       spaceId: options.spaceId,
       ownerId: options.memberId,
       title: options.title,

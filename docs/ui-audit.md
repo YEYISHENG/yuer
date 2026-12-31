@@ -55,3 +55,8 @@
 
 - [悬浮转筒](../DESIGN.md#转筒与消散) · [交互验收](../tests/interaction.spec.ts) · [数值与触感边界](../src/ui/interaction.test.ts) · [表单选择与确认](../tests/helpers/uiPickers.ts)
 - [慢网提醒与底栏碰撞](../tests/reminder-response.spec.ts) · [流沙渲染](../src/ui/effects.ts) · [八种触感](../DESIGN.md#触感反馈)
+
+## 本机保存与重连
+
+- 通过[浏览器验收](../tests/offline.spec.ts)检查离线保存、刷新恢复和回执丢失，通过[双人到访](../tests/prototype.spec.ts)检查冲突后查看、下载和放弃修改，通过[慢网提醒](../tests/reminder-response.spec.ts)检查失败恢复和流沙落点。
+- 首次登录需联网。页面关闭期间暂停提交，同账号重新打开后恢复。清除站点数据会清除未同步修改。实时位置不在离线快照中，已上传的照片不保证离线可读。

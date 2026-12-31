@@ -133,7 +133,7 @@ test("触屏滚动月份经过刻度才有反馈，轻点中心确认", async ({
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
   await expect(month).toHaveAttribute("aria-valuenow", "1");
-  await expect.poll(() => page.evaluate(() => (window as any).pulses)).toContain(15);
+  await expect.poll(() => page.evaluate(() => (window as any).pulses)).toContain(8);
   await page.touchscreen.tap(x, y);
   await expect(month).toHaveCount(0);
 });

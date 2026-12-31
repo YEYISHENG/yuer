@@ -392,6 +392,7 @@ export async function updateV2SummaryPreference(
 export async function createV2Reminder(
   spaceId: string,
   options: {
+    clientId?: string;
     title: string;
     note?: string;
     remindAt: string;
@@ -448,10 +449,10 @@ export async function createV2MediaAsset(
   return response.mediaAsset;
 }
 
-export async function uploadSpacePhoto(spaceId: string, photo: File, token: string | undefined, title = photo.name) {
+export async function uploadSpacePhoto(spaceId: string, photo: File, token: string | undefined, title = photo.name, clientId?: string) {
   const preview = await photoPreview(photo);
   return uploadV2MediaAsset(spaceId, {
-    kind: "image", filename: photo.name, mimeType: photo.type, title,
+    kind: "image", filename: photo.name, mimeType: photo.type, title, clientId,
     dataBase64: await readFileAsBase64(photo),
     previewBase64: preview && (await readFileAsBase64(preview)).split(",")[1]
   }, token);
@@ -460,6 +461,7 @@ export async function uploadSpacePhoto(spaceId: string, photo: File, token: stri
 export async function uploadV2MediaAsset(
   spaceId: string,
   options: {
+    clientId?: string;
     kind: Exclude<V2MediaKind, "link">;
     filename: string;
     mimeType: string;
@@ -492,12 +494,13 @@ export async function createV2Draft(
   spaceId: string,
   content: string,
   mediaAssetIds: string[] = [],
-  sessionToken?: string
+  sessionToken?: string,
+  clientId?: string
 ): Promise<V2Draft> {
   const response = await requestJson<CreateDraftResponse>(`/api/v2/spaces/${spaceId}/drafts`, {
     method: "POST",
     headers: authHeaders(sessionToken),
-    body: JSON.stringify({ content, mediaAssetIds })
+    body: JSON.stringify({ content, mediaAssetIds, clientId })
   });
   return response.draft;
 }
@@ -544,6 +547,7 @@ export async function getMemoryWorkPoster(spaceId: string, token: string, url: s
 export async function createV2MemoryCard(
   spaceId: string,
   options: {
+    clientId?: string;
     visibility: V2MemoryVisibility;
     title: string;
     content: string;
@@ -568,6 +572,7 @@ export async function updateV2MemoryCard(
   spaceId: string,
   memoryId: string,
   options: {
+    expectedUpdatedAt?: string;
     title?: string;
     content?: string;
     tags?: string[];
@@ -638,12 +643,13 @@ export async function publishV2Draft(
   spaceId: string,
   draftId: string,
   memoryCardIds: string[] = [],
-  sessionToken?: string
+  sessionToken?: string,
+  clientId?: string
 ): Promise<PublishDraftResponse> {
   return requestJson<PublishDraftResponse>(`/api/v2/spaces/${spaceId}/records`, {
     method: "POST",
     headers: authHeaders(sessionToken),
-    body: JSON.stringify({ draftId, memoryCardIds })
+    body: JSON.stringify({ draftId, memoryCardIds, clientId })
   });
 }
 
@@ -937,6 +943,7 @@ export async function updateV3FootprintAreaCover(
 export async function createV3FootprintArea(
   spaceId: string,
   options: {
+    clientId?: string;
     visibility: V3FootprintAreaVisibility;
     name: string;
     placeId?: string;
@@ -962,6 +969,7 @@ export async function createV3FootprintArea(
     method: "POST",
     headers: authHeaders(sessionToken),
     body: JSON.stringify({
+      clientId: options.clientId,
       visibility: options.visibility,
       name: options.name,
       placeId: options.placeId,
@@ -1183,6 +1191,7 @@ export type ProposalBreakdownStage = {
 export async function createV2Proposal(
   spaceId: string,
   options: {
+    clientId?: string;
     kind: V2ProposalKind;
     title: string;
     note?: string;
@@ -1203,14 +1212,15 @@ export async function updateV2ProposalStages(
   spaceId: string,
   proposalId: string,
   stages: ProposalStageDraft[],
-  sessionToken?: string
+  sessionToken?: string,
+  expectedStages?: ProposalStageDraft[]
 ): Promise<V2GameProposal> {
   const response = await requestJson<UpdateProposalStatusResponse>(
     `/api/v2/spaces/${spaceId}/proposals/${proposalId}/stages`,
     {
       method: "PATCH",
       headers: authHeaders(sessionToken),
-      body: JSON.stringify({ stages })
+      body: JSON.stringify({ stages, expectedStages })
     }
   );
   return response.proposal;
@@ -1257,7 +1267,7 @@ function authHeaders(sessionToken?: string): Record<string, string> {
     : {};
 }
 
-class ApiResponseError extends Error {
+export class ApiResponseError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
   }

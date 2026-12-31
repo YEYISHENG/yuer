@@ -1,10 +1,19 @@
 const scope = new URL(self.registration.scope);
 const CACHE_PREFIX = `shared-memory-space-${encodeURIComponent(scope.pathname)}-`;
-const CACHE_NAME = CACHE_PREFIX + "v2";
+const CACHE_NAME = CACHE_PREFIX + "v3";
 const CORE_ASSETS = ["./", "./manifest.webmanifest", "./app-icon.svg"].map((path) => new URL(path, scope).href);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(CORE_ASSETS);
+    // 首次访问时入口脚本已先于服务工作线程加载，要一并缓存才能离线刷新。
+    const html = await (await cache.match(CORE_ASSETS[0])).text();
+    const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:css|js))"/g)]
+      .map(([, path]) => new URL(path, scope))
+      .filter(url => url.origin === scope.origin && url.pathname.startsWith(scope.pathname + "assets/"));
+    await cache.addAll(assets.map(url => url.href));
+  })());
   self.skipWaiting();
 });
 

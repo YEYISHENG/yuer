@@ -168,7 +168,7 @@ export function Wheel({
         setOffset(raw.current);
         if (t === 1) {
           frame.current = 0;
-          if (snap) feedback("snap", "control");
+          if (snap) feedback("tick", "control");
           return;
         }
       }

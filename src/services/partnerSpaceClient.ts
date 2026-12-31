@@ -286,6 +286,12 @@ export async function createPartnerSpace(options: {
   });
 }
 
+export function deletePublished(spaceId: string, collection: "records" | "proposals", id: string, token?: string) {
+  return requestJson<void>(`/api/v2/spaces/${spaceId}/${collection}/${encodeURIComponent(id)}`, {
+    method: "DELETE", headers: authHeaders(token)
+  });
+}
+
 export async function createV2Account(displayName: string): Promise<AccountSessionResponse> {
   return requestJson<AccountSessionResponse>("/api/v2/accounts", {
     method: "POST",

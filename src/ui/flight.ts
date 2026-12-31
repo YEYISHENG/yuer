@@ -53,7 +53,7 @@ export function flyToRecords(panel: HTMLElement | null, receive: () => void) {
     sheet.style.borderRadius = (1-shrink)*24+"px";
     faces.forEach((face,i)=>{face.style.opacity=String(.82+.18*fold);face.style.transform="perspective(480px) rotateX("+((i<2?1:-1)*Math.sin(fold*Math.PI)*32)+"deg)"});
     if(t<1) frame=requestAnimationFrame(draw);
-    else { sheet.remove(); receive(); feedback("tick","task"); }
+    else { sheet.remove(); receive(); feedback("confirm","task"); }
   }
   draw(start);
   return () => { cancelAnimationFrame(frame); sheet.remove(); };

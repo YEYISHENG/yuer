@@ -7,7 +7,7 @@ async function upload(job: Job, token: string) {
     assets: V2MediaAsset[] = [];
   const space = job.op.value.spaceId;
   const localIds =
-    job.op.type === "memory" || job.op.type === "visit" ? job.op.value.mediaAssetIds.slice(-files.length) : [];
+    job.op.type === "record" || job.op.type === "memory" || job.op.type === "visit" ? job.op.value.mediaAssetIds.slice(-files.length) : [];
   const checkpoint = async (i: number, asset: V2MediaAsset) => {
     assets[i] = asset;
     await jobs.update(job.seq!, (row) => {
@@ -20,7 +20,12 @@ async function upload(job: Job, token: string) {
         const index = i + offset,
           saved = job.uploaded?.[index];
         if (saved) assets[index] = saved;
-        else await checkpoint(index, await api.uploadSpacePhoto(space, file, token, file.name, localIds[index]));
+        else if (job.op.type === "record" && !file.type.startsWith("image/")) {
+          await checkpoint(index, await api.uploadV2MediaAsset(space, {
+            kind: file.type.startsWith("audio/") ? "audio" : "video", clientId: localIds[index],
+            filename: file.name, mimeType: file.type, dataBase64: await api.readFileAsBase64(file)
+          }, token));
+        } else await checkpoint(index, await api.uploadSpacePhoto(space, file, token, file.name, localIds[index]));
       })
     );
     for (const result of results) if (result.status === "rejected") throw result.reason;
@@ -108,7 +113,7 @@ export async function deliver(job: Job, token: string) {
       case "record": {
         const draftId = op.value.sourceDraftId!;
         if (!job.draftSaved) {
-          await api.createV2Draft(s, op.value.content, [], token, draftId);
+          await api.createV2Draft(s, op.value.content, ids(op.value.mediaAssetIds), token, draftId);
           await jobs.update(job.seq!, { draftSaved: true });
         }
         return { ...op, value: (await api.publishV2Draft(s, draftId, [], token, id)).record };

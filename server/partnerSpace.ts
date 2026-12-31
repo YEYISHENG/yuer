@@ -1255,6 +1255,39 @@ export class InMemoryPartnerSpaceStore {
     return cloneProposal(proposal);
   }
 
+  deleteCompletedProposal(spaceId: string, memberId: string, id: string) {
+    this.requireMember(spaceId, memberId);
+    const task = this.requireProposal(id);
+    if (task.spaceId !== spaceId) throw new PartnerSpaceError("PROPOSAL_NOT_FOUND", "任务不存在。");
+    if (task.status !== "completed") throw new PartnerSpaceError("INVALID_OPERATION", "只能删除已完成任务。");
+    const rollback: (() => void)[] = [];
+    this.proposals.delete(id);
+    for (const area of this.footprintAreas.values()) {
+      if (area.relatedProposalId !== id) continue;
+      rollback.push(() => { area.relatedProposalId = id; });
+      delete area.relatedProposalId;
+    }
+    for (const reminder of this.reminders.values()) {
+      if (reminder.sourceProposalId !== id) continue;
+      const before = { ...reminder };
+      rollback.push(() => this.reminders.set(before.id, before));
+      delete reminder.sourceProposalId;
+      delete reminder.sourceStepId;
+    }
+    for (const item of this.todayInspirations.values()) {
+      if (item.linkedProposalId !== id && item.plan?.proposalId !== id) continue;
+      rollback.push(() => this.todayInspirations.set(item.id, item));
+      this.todayInspirations.delete(item.id);
+    }
+    try {
+      this.afterMutation();
+    } catch (error) {
+      this.proposals.set(id, task);
+      rollback.forEach(restore => restore());
+      throw error;
+    }
+  }
+
   updateProposalStatus(options: {
     spaceId: string;
     memberId: string;
@@ -2156,7 +2189,7 @@ export class InMemoryPartnerSpaceStore {
     const retained = new Set(before.mediaAssetIds);
     const added = this.requireOwnVisitPhotos(spaceId, memberId, ids.filter((id) => !retained.has(id)));
     const upcoming = new Set(ids);
-    const removedPhotos = this.footprintVisitPhotos(before).filter((photo) => !upcoming.has(photo.id));
+    const removedPhotos = this.recordAttachments(before).filter((photo) => !upcoming.has(photo.id));
     if (removedPhotos.some(photo => photo.ownerId !== memberId)) {
       throw new PartnerSpaceError("FORBIDDEN", "只能移除自己上传的到访照片。");
     }
@@ -2186,13 +2219,15 @@ export class InMemoryPartnerSpaceStore {
     return { record: cloneRecord(record), removedPhotos };
   }
 
-  deleteFootprintVisit(options: { spaceId: string; memberId: string; recordId: string }): V2MediaAsset[] {
+  deleteRecord(options: { visitOnly?: boolean; spaceId: string; memberId: string; recordId: string }): V2MediaAsset[] {
     const { spaceId, memberId, recordId } = options;
-    const record = this.requireFootprintVisit(spaceId, memberId, recordId);
+    this.requireMember(spaceId, memberId);
+    const record = options.visitOnly ? this.requireFootprintVisit(spaceId, memberId, recordId) : this.records.get(recordId);
+    if (!record || record.spaceId !== spaceId) throw new PartnerSpaceError("FORBIDDEN", "无法访问这条记录。");
     if (record.authorId !== memberId) {
-      throw new PartnerSpaceError("FORBIDDEN", "只有记录人可以删除这次到访。");
+      throw new PartnerSpaceError("FORBIDDEN", "只有作者可以删除这条记录。");
     }
-    const photos = this.footprintVisitPhotos(record);
+    const photos = this.recordAttachments(record);
     const linkedMemories = Array.from(this.memories.values()).filter((memory) =>
       memory.spaceId === spaceId && memory.sourceRecordId === recordId
     );
@@ -3038,7 +3073,7 @@ export class InMemoryPartnerSpaceStore {
     return photos;
   }
 
-  private footprintVisitPhotos(record: V2SharedRecord): V2MediaAsset[] {
+  private recordAttachments(record: V2SharedRecord): V2MediaAsset[] {
     return record.mediaAssetIds.flatMap((id) => {
       const asset = this.mediaAssets.get(id);
       return asset?.spaceId === record.spaceId && asset.parentType === "record" && asset.parentId === record.id ? [asset] : [];

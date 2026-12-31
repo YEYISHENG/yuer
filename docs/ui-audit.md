@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 1 [设置](../src/features/settings/SettingsView.tsx) | 分组标题 21px，贴近上一组分隔线。创建与加入两个按钮紧邻。新分组、尾部值和操作组类名缺少配套[样式](../src/components/settings.css)。 | 先统一分组、行尾值、箭头和按钮间距。检查未加入、等待加入、两人到齐三态及长空间名。 |
 | 2 [记录](../src/features/records/WeeklyReview.tsx) | 320、393 宽时标题为 26px，其余四页为 28px。记录使用普通 h1，命中[窄屏规则](../src/styles.css)，想法、记忆、设置使用共享标题类，足迹有[独立标题样式](../src/components/footprint/footprintMap.css)。空周仍列出五组提示。 | 统一页头，窄屏操作换行。空周合并重复提示，保留生成摘要和写记录入口。五组内容与周界见[记录页专项](../tests/weekly-review.spec.ts)，提醒弹窗见[跨页回归](../tests/prototype.spec.ts)。 |
-| 3 [想法](../src/features/ideas/IdeasRail.tsx) | 共享正文常驻，侧栏与正文共用窄屏空间。 | 验证展开互斥、任务档案切换高度、折纸收信、灵感慢网恢复与手填城市优先，见[交互回归](../tests/prototype.spec.ts)。 |
+| 3 [想法](../src/features/ideas/IdeasRail.tsx) | 共享正文常驻，侧栏与正文共用窄屏空间。 | 验证[纯附件发布与作者删除](../tests/prototype.spec.ts)、[完成任务双方删除](../server/partnerSpace.test.ts)、展开互斥、任务档案切换高度、折纸收信、灵感慢网恢复与手填城市优先，见[交互回归](../tests/prototype.spec.ts)。 |
 | 4 [记忆](../src/features/memories/MemoryJournal.tsx) | 初始页私密与共享各有空提示，下方又出现搜索无结果提示。整理与新建按钮均高 36px。 | 区分初次使用和筛选无结果。保留可见范围及计数，验证长书名、清除筛选、私密与共享切换。 |
 | 5 [足迹](../src/features/footprints/FootprintView.tsx) | 搜索按钮高 38px，定位、地图风格、全屏按钮高 40px。地图和统计图同时需要紧凑布局。 | 扩大独立点击区域，检查相邻按钮与地图拖动的边界。验证全屏返回、长地点名、空月、跨月对齐和底栏遮挡。 |
 
@@ -59,7 +59,7 @@
 
 ## 珍珠磨砂与移除反馈
 
-- [弹窗材质、提案首位和清单移除](../tests/prototype.spec.ts)与[底栏微光像素检查](../tests/reminder-response.spec.ts)使用隔离测试数据。横向滑到末尾后新建 DLC，再刷新检查首位。
+- [弹窗材质、提案首位和清单移除](../tests/prototype.spec.ts)与[底栏微光像素检查](../tests/reminder-response.spec.ts)使用隔离测试数据。新建 DLC 后刷新检查首位，验证任务卡纵向排列、标题与图标对齐。
 
 ## 本机保存与重连
 

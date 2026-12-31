@@ -69,7 +69,7 @@ export function useOutbox(
       next: (items) => {
         const keep = new Set<string>();
         for (const { files, op } of items) {
-          if (!files?.length || !(op.type === "memory" || op.type === "visit")) continue;
+          if (!files?.length || !(op.type === "memory" || op.type === "visit" || op.type === "record")) continue;
           const ids = op.value.mediaAssetIds.slice(-files.length);
           files.forEach((file, i) => {
             keep.add(ids[i]);
@@ -137,7 +137,7 @@ export function useOutbox(
       if (row.error) blocked.add(resource(op));
       if (blocked.has(resource(op))) return content;
       const assets: V2MediaAsset[] = [];
-      if (files?.length && (op.type === "visit" || op.type === "memory")) {
+      if (files?.length && (op.type === "visit" || op.type === "memory" || op.type === "record")) {
         const ids = op.value.mediaAssetIds.slice(-files.length);
         files.forEach((file, i) =>
           assets.push({
@@ -147,7 +147,7 @@ export function useOutbox(
             ownerId: member.id,
             spaceId: space.id,
             visibility: "private",
-            kind: "image",
+            kind: file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "image",
             filename: file.name,
             createdAt: op.value.createdAt
           })

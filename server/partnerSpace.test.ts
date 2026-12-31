@@ -1663,6 +1663,26 @@ describe("partner space v2 api", () => {
     }
   });
 
+  it("想法只允许作者删除，完成任务允许双方删除", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const base = `/api/v2/spaces/${spaceId}`;
+    const del = async (path: string, member: string) =>
+      (await fetch(new URL(base + path, baseUrl), { method: "DELETE", headers: memberSession(member) })).status;
+    const draft = await post<{draft:{id:string}}>(base+"/drafts",{content:"午后"},ownerId);
+    const record = await post<{record:{id:string}}>(base+"/records",{draftId:draft.body.draft.id},ownerId);
+    const path = "/records/"+record.body.record.id;
+    assert.equal(await del(path,partnerId),403);
+    assert.equal(await del(path,ownerId),204);
+    const task = await post<{proposal:{id:string}}>(base+"/proposals",{kind:"main",title:"散步"},ownerId);
+    const route = "/proposals/"+task.body.proposal.id;
+    assert.equal(await del(route,partnerId),409);
+    await post(base+route+"/status",{status:"completed"},ownerId);
+    assert.equal(await del(route,partnerId),204);
+    const view = await request<{content:{records:unknown[];proposals:unknown[]}}>(base+"/content",{headers:memberSession(ownerId)});
+    assert.deepEqual(view.body.content.records,[]);
+    assert.deepEqual(view.body.content.proposals,[]);
+  });
+
   it("正式提案创建后进行中，双方都可以完成或放弃", async () => {
     const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
     const proposals = `/api/v2/spaces/${spaceId}/proposals`;

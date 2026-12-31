@@ -111,7 +111,7 @@ export function FeedSection({
                   </span>
                   {date && <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })}</time>}
                 </div>
-                <p>{record.content}</p>
+                <p>{record.content || record.mediaAssets.map(asset=>mediaKindLabels[asset.kind]).join(" · ")}</p>
                 <div className="record-footer">
                   {record.memoryCount > 0 ? (
                     <div className="memory-links">
@@ -132,7 +132,7 @@ export function FeedSection({
             ))}
         </section>
       ); }) : (
-        loading ? <p>读取中…</p> : unreadOnly ? <p className="feed-empty">新留言都看过了。</p> : home || showExample ? null : query ? <p className="feed-empty">没有找到匹配的记录。</p> : <p className="feed-empty">还没有共享记录。可以先写一条私密草稿，再决定什么时候发布。</p>
+        loading ? <p>读取中…</p> : unreadOnly ? <p className="feed-empty">新留言都看过了。</p> : home || showExample ? null : query ? <p className="feed-empty">没有找到匹配的记录。</p> : <p className="feed-empty">还没有共享记录。</p>
       )}
       {page && visible.length > page.limit && (
         <button className="ghost-button full-width-button" type="button" onClick={page.onMore}>查看更多记录</button>
@@ -149,6 +149,7 @@ export function RecordDetailView({
   activeCommenterLabel,
   onCommentDraftChange,
   onSubmitComment,
+  onDelete,
   onBack,
   backLabel = "返回想法"
 }: {
@@ -159,6 +160,7 @@ export function RecordDetailView({
   activeCommenterLabel: string;
   onCommentDraftChange: (value: string) => void;
   onSubmitComment: () => void;
+  onDelete?: (element: HTMLElement) => void;
   onBack: () => void;
   backLabel?: string;
 }) {
@@ -188,6 +190,7 @@ export function RecordDetailView({
           {record.visit ? <time dateTime={record.visit.visitedOn}>到访 {record.visit.visitedOn}</time> :
             <time>{new Date(record.createdAt).toLocaleString("zh-CN", { hour12: false })}</time>}
         </div>
+        {onDelete && <button type="button" className="danger-button" onClick={e=>onDelete(e.currentTarget)}>删除想法</button>}
         <p className="record-detail-content">{record.content}</p>
 
         {record.visit && record.localPhotoIds?.length ? (

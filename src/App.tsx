@@ -3,7 +3,7 @@ import { IdeasRail, type IdeasTool } from "./features/ideas/IdeasRail";
 import { FilterRow } from "./ui/Collection";
 import {feedback} from "./ui/feedback";
 import {prepareSand} from "./ui/effects";
-import { OptionPicker } from "./components/OptionPicker";
+import { ArchiveWheels } from "./features/records/ArchiveWheels";
 import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
 import { recordPageSize } from "../shared/recordBrowsing";
@@ -3127,7 +3127,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     />
   ) : null;
   const archive = useRecordArchive(activeSpaceId, v2ActiveSessionToken, v2Content?.records, archiveMonth ? null : archiveQuery);
-  const months = [...new Set(diaryRecords.map(record => localDateKey(new Date(record.createdAt)).slice(0, 7)))].sort().reverse();
   const diaryProps = {
     unread,
     feed,
@@ -3221,8 +3220,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <div className="archive-tools">
                 <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
                   onChange={event => { setVisibleRecordCount(recordPageSize); setArchiveQuery(event.target.value); }} />
-                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : months.length > 1 && <OptionPicker compact title="按月份查找" value={archiveMonth}
-                  options={[{value:"",label:"所有月份"}, ...months.map(value => ({value,label:value}))]}
+                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : <ArchiveWheels records={diaryRecords} value={archiveMonth}
                   onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
               </div>
             )}

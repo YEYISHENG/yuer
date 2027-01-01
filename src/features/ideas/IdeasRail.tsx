@@ -1,9 +1,7 @@
 import { Compass, Sword } from "lucide-react";
 import { RollingCount } from "../../ui/RollingCount";
 import {
-  useState,
   useEffect,
-  useLayoutEffect,
   useRef,
   type ReactNode,
 } from "react";
@@ -25,40 +23,6 @@ export function IdeasRail({
   tasks: number;
   children: ReactNode;
 }) {
-  const [date, setDate] = useState("");
-  const rail = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = rail.current!;
-    const header = node.previousElementSibling!;
-    const feed = node.nextElementSibling as HTMLElement;
-    const scroll = node.closest(".phone-content")!;
-    const update = () => {
-      const days = feed.querySelectorAll("h3 > time[datetime]");
-      const edge = node.getBoundingClientRect().bottom;
-      const covered = Math.max(0, edge - feed.getBoundingClientRect().top);
-      feed.style.setProperty("--covered", covered + "px");
-      let current = days[0];
-      for (const day of days) {
-        if (day.getBoundingClientRect().top > edge) break;
-        current = day;
-      }
-      setDate(current?.textContent ?? "");
-    };
-    const observer = new ResizeObserver(() => {
-      update();
-      node.parentElement!.style.setProperty(
-        "--heading-height",
-        header.getBoundingClientRect().height + "px",
-      );
-    });
-    observer.observe(header);
-    observer.observe(feed);
-    scroll.addEventListener("scroll", update);
-    return () => {
-      scroll.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, []);
   const touch = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!tool) return;
@@ -79,13 +43,7 @@ export function IdeasRail({
     change(opening ? next : null);
   }
   return (
-    <div ref={rail} className="ideas-rail" data-motion={motionAllowed()}>
-      {!tool && (
-        <div className="rail-date">
-          <time>{date || "今天"}</time>
-          <small>共同记录</small>
-        </div>
-      )}
+    <div className="ideas-rail" data-motion={motionAllowed()}>
       {tool && (
         <button
           className="rail-backdrop"

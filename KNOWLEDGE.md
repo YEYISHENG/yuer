@@ -60,3 +60,5 @@
 - 主目录的本机 AI 配置会影响[未配置 AI 的服务端用例](server/partnerSpace.test.ts)。Linux 下使用 `DOTENV_CONFIG_PATH=/dev/null AI_API_KEY="" npm run test:server` 隔离环境，避免测试调用真实 AI。
 
 - [安静提醒](shared/reminder.ts)关联的步骤可能由两人共用。仅移除提醒和完成步骤必须分别校验[本机投影](src/services/outboxProjection.ts)与[空间写入](server/partnerSpace.ts)。[回归入口](docs/ui-audit.md#连续阅读和手势验收)。
+
+- 验证吸顶工具的阅读位置时，定位器点击会自动滚动到留白区。用[移动端坐标触摸](tests/ideas-interaction.spec.ts)测量开关面板前后的滚动量。

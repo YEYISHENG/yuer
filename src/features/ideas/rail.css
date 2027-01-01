@@ -1,16 +1,16 @@
 .ideas-feed-view { --rail-row: 46px; min-height: 66dvh; align-content: start; }
-.ideas-feed-view > .diary-heading { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-1); position: sticky; top: 0; z-index: 28; }
+.ideas-feed-view > .diary-heading { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-1); }
 .ideas-feed-view > .diary-heading .action-row { grid-column: 3; grid-row: 1; }
 .ideas-feed-view > .diary-heading .primary-button { padding-inline: var(--space-2); }
 .ideas-feed-view > .diary-heading .unread-filter { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
-.ideas-rail { grid-area: 2 / 1; position: sticky; top: calc(var(--heading-height, var(--control-height)) + var(--space-3)); align-self: start; height: calc(2 * var(--rail-row) + 6px); z-index: 30; }
+.ideas-rail { grid-area: 2 / 1; position: sticky; top: 0; align-self: start; height: 0; z-index: 30; }
 .rail-tools { display: grid; position: absolute; top: 0; left: 0; padding: 2px; z-index: 2; box-shadow: var(--shadow-card); }
 .rail-tools button { display: grid; place-items: center; position: relative; width: 44px; height: var(--rail-row); padding: 0; color: var(--accent-ink); background: transparent; border: none; border-radius: var(--radius-pill); }
 .rail-tools button:is(:hover,[aria-expanded=true]) { background: var(--accent-soft); box-shadow: var(--pearl-edge); }
 .rail-tools svg { position: absolute; width: 21px; height: 21px; }
 .rail-tools svg:nth-child(2) { transform: scaleX(-1); }
 .rail-tools small { position: absolute; right: 0; top: 0; background: var(--paper); color: var(--accent-ink); font-size: var(--font-caption); padding-inline: 4px; border-radius: var(--radius-pill); }
-.ideas-records-list { grid-area: 3 / 1; min-width: 0; transform-origin: left top; transition: transform .34s, filter .34s; }
+.ideas-records-list { grid-area: 2 / 1; min-width: 0; transform-origin: left top; transition: transform .34s, filter .34s; }
 .ideas-rail:has(.rail-sheet) + .ideas-records-list { transform: scale(.955); filter: blur(5px) brightness(.88); pointer-events: none; }
 .rail-backdrop { position: fixed; inset: 0; height: 100dvh; width:100%; background: transparent; border: 0; border-radius: 0; }
 .rail-backdrop:hover { background: transparent; }
@@ -75,12 +75,22 @@
 .quest-flight { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; }
 .quest-flight i { position: absolute; left: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor, 0 0 14px currentColor; opacity: 0; }
 
-.ideas-records-list { mask-image:linear-gradient(transparent var(--covered,0px),black calc(var(--covered,0px) + 14px)); }
-.rail-date { padding-left: 60px; display: grid; grid-template-rows: repeat(2,var(--rail-row)); align-items: center; padding-top: 3px; }
-.rail-date time { font-family: var(--font-display); font-size: var(--font-card-title); }
-.rail-date small { color: var(--muted); }
-.ideas-records-list .diary-day:first-child > h3 { position:absolute; clip-path:inset(50%); margin:0; }
-.ideas-records-list .record-card { scroll-margin-top: calc(var(--heading-height) + 115px); }
+.ideas-records-list .diary-day:first-child > h3 {
+  display: grid;
+  grid-template-rows: repeat(2, var(--rail-row));
+  align-items: center;
+  padding: 3px 0 3px 60px;
+  font-size: var(--font-card-title);
+  border: none;
+}
+.ideas-records-list .diary-day:first-child > h3::after {
+  content: "共同记录";
+  font-size: var(--font-caption);
+  font-weight: normal;
+  color: var(--muted);
+}
+.ideas-records-list:not(:has(.diary-day:first-child)) { padding-top: calc(2 * var(--rail-row) + 6px); }
+.ideas-records-list .record-card { scroll-margin-top: calc(2 * var(--rail-row) + 6px); }
 .rail-sheet .proposal-card[role=status] { padding: var(--space-3); color: var(--muted); }
 .rail-sheet .proposal-card .task-next { color:var(--accent-ink); margin:var(--space-1) 0; font-size:var(--font-caption); }
 body:has(.app-modal-backdrop) :is(.phone-content,.task-scroll,.rail-sheet) { overflow-y:hidden; }

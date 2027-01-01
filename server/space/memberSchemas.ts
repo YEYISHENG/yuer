@@ -23,6 +23,4 @@ export const updateSummaryPreferenceSchema = z.object({
 
 export { createReminderSchema } from "../../shared/reminder.js";
 
-export const updateReminderSchema = z.object({
-  status: z.literal("dismissed")
-});
+export { updateReminderSchema } from "../../shared/reminder.js";

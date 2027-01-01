@@ -17,3 +17,14 @@ export const createReminderSchema = z
       context.addIssue({ code: "custom", path: ["title"], message: `提醒标题先控制在 ${limit} 个字符以内。` });
     }
   });
+
+export const updateReminderSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("dismissed"), onlyReminder: z.boolean().optional() }),
+  z.object({
+    status: z.literal("active"),
+    title: createReminderSchema.shape.title,
+    note: createReminderSchema.shape.note,
+    remindAt: z.iso.datetime()
+  })
+]);
+export type ReminderUpdate = z.infer<typeof updateReminderSchema>;

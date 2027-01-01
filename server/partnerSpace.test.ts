@@ -3392,6 +3392,16 @@ describe("partner space v2 api", () => {
     );
     assert.equal(partnerDismiss.status, 404);
     assert.equal(partnerDismiss.body.code, "REMINDER_NOT_FOUND");
+    const edit = (actor:string) => request<{reminder:{title:string; sourceMemoryId:string}}>(
+      `/api/v2/spaces/${spaceId}/reminders/${created.body.reminder.id}`, {
+        method:"PATCH", headers:{"Content-Type":"application/json",...memberSession(actor)},
+        body:JSON.stringify({status:"active",title:"出行准备",note:"查天气",remindAt:"2026-07-11T12:00:00.000Z"})
+      });
+    assert.equal((await edit(partnerId)).status,404);
+    const changed=await edit(ownerId);
+    assert.equal(changed.status,200);
+    assert.equal(changed.body.reminder.title,"出行准备");
+    assert.equal(changed.body.reminder.sourceMemoryId,sharedMemory.body.memory.id);
 
     const dismissed = await request<{ reminder: { id: string; status: string } }>(
       `/api/v2/spaces/${spaceId}/reminders/${created.body.reminder.id}`,
@@ -4942,6 +4952,16 @@ describe("partner space v2 api", () => {
     assert.equal(reminder.status, 201);
     assert.equal(reminder.body.reminder.sourceProposalId, proposalId);
     assert.equal(reminder.body.reminder.sourceStepId, step2.id);
+
+    const other = await post<{reminder:{id:string}}>(`/api/v2/spaces/${spaceId}/reminders`,
+      {title:step2.title,remindAt:"2026-12-30",sourceProposalId:proposalId,sourceStepId:step2.id},partnerId);
+    const removed = await request<{proposal:{stages:{steps:{done:boolean}[]}[]}}>(
+      `/api/v2/spaces/${spaceId}/reminders/${other.body.reminder.id}`, {
+        method:"PATCH",headers:{"Content-Type":"application/json",...memberSession(partnerId)},
+        body:JSON.stringify({status:"dismissed",onlyReminder:true})
+      });
+    assert.equal(removed.status,200);
+    assert.equal(removed.body.proposal.stages[0].steps[1].done,false);
 
     const dismissed = await request<{
       reminder: { status: string };

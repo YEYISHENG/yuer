@@ -323,14 +323,6 @@
   background: var(--neutral-fill);
 }
 
-.memory-group-empty {
-  padding: 10px;
-  border: 1px dashed var(--line);
-  border-radius: 14px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
 
 .shared-card-notice {
   display: grid;

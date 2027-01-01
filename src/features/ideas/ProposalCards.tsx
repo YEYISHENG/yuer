@@ -7,14 +7,18 @@ import { proposalProgress } from "./proposalStages";
 function ProposalProgressBar({ stages }: { stages?: GameProposal["stages"] }) {
   const { done, total, stageCount } = proposalProgress({ stages });
   if (!total) return null;
+  const next = stages?.flatMap(stage => stage.steps).find(step => !step.done);
   const percent = Math.round((done / total) * 100);
   return (
+    <>
+    {next && <p className="task-next">下一步 · {next.title}</p>}
     <div className="proposal-card-progress" aria-label={`进度 ${done}/${total}`}>
       <div className="proposal-card-progress-track">
         <span style={{ width: `${percent}%` }} />
       </div>
       <small>{stageCount} 阶段 · {done}/{total}</small>
     </div>
+    </>
   );
 }
 

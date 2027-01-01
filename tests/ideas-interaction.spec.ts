@@ -71,3 +71,31 @@ test("发布弹层收起草稿操作，缩短视口后仍可输入和发布",asy
   await expect(editor).toHaveCount(0);
   await expect(page.locator(".record-card").filter({hasText:"今天的风很轻"})).toBeVisible();
 });
+
+test("翻阅时日期常驻，图表点入当天再清除日期",async({page})=>{
+  await page.locator(".phone-content").evaluate(el=>el.scrollTop=251);
+  await expect(page.locator(".rail-date time")).toBeInViewport({ratio:1,timeout:1500});
+  await page.getByRole("button",{name:"记录",exact:true}).click();
+  const day=page.locator(".time-bars button").first();
+  await expect(day).toBeVisible({timeout:1500});
+  await day.click();
+  await expect(page.locator(".record-card").first()).toBeVisible();
+  await page.getByRole("button",{name:/清除日期/}).click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+});
+
+test("图表横向探读不跳转，空记忆不堆叠分类空提示",async({page})=>{
+  await page.getByRole("button",{name:"记录",exact:true}).click();
+  const chart=page.locator(".record-week-chart ol");
+  await page.waitForTimeout(500);
+  const box=(await chart.boundingBox())!;
+  await page.mouse.move(box.x+10,box.y+20);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.5,box.y+20,{steps:6});
+  await expect(page.locator(".chart-scrub output")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator(".record-week-chart")).toBeVisible();
+  await page.getByRole("button",{name:"记忆",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"记忆",exact:true})).toBeVisible();
+  await expect(page.locator(".sheet-filter-empty,.empty-sheet,.memory-group-empty")).toHaveCount(0);
+});

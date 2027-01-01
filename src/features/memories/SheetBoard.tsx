@@ -44,7 +44,8 @@ export function SheetBoard({
       memory.visibility === "private" ? "私密" : "共享"
     ]);
   });
-  const hasAnyResult = visibleLocalMemories.length || visibleV2Memories.length;
+  if (!memories.length && !v2Memories.length) return null;
+  const hasAnyResult = [...visibleLocalMemories,...visibleV2Memories].some(memory=>memory.sheetId);
 
   return (
     <section className="sheet-board" aria-label="关系 Sheet">
@@ -74,7 +75,7 @@ export function SheetBoard({
 
       {hasAnyResult ? null : (
         <p className="sheet-filter-empty" role="status">
-          没有找到匹配的记忆。换个词或放宽筛选看看。
+          {sheetFilter==="all" && !normalizedQuery ? "为卡片选择归类后，就能在这里回看。" : "没有找到匹配的记忆。换个词或放宽筛选看看。"}
         </p>
       )}
 
@@ -82,7 +83,7 @@ export function SheetBoard({
         {sheetIds.map((sheetId) => {
           const sheetMemories = visibleLocalMemories.filter((memory) => memory.sheetId === sheetId);
           const sheetV2Memories = visibleV2Memories.filter((memory) => memory.sheetId === sheetId);
-          const hasAnyMemory = sheetMemories.length || sheetV2Memories.length;
+          if (!sheetMemories.length && !sheetV2Memories.length) return null;
           const totalCount = sheetMemories.length + sheetV2Memories.length;
           return (
             <article className="sheet-panel" data-sheet={sheetId} key={sheetId}>
@@ -96,7 +97,6 @@ export function SheetBoard({
                 </div>
                 <span className="sheet-panel-chip">{totalCount}</span>
               </div>
-              {hasAnyMemory ? (
                 <div className="sheet-memory-list">
                   {sheetMemories.map((memory) => (
                     <button
@@ -127,9 +127,7 @@ export function SheetBoard({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="empty-sheet">还没有归入这里的记忆。</p>
-              )}
+
             </article>
           );
         })}

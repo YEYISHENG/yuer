@@ -157,15 +157,15 @@ export function MemorySection({
     return filterVisibleTags(memory.tags).slice(0, 2).join(" / ") || "未标记";
   }
 
-  function renderMemoryGroup(title: string, groupMemories: MemoryCard[], emptyText: string) {
+  function renderMemoryGroup(title: string, groupMemories: MemoryCard[]) {
+    if (!groupMemories.length) return null;
     return (
       <div className="memory-group">
         <div className="memory-group-heading">
           <h3>{title}</h3>
           <span>{groupMemories.length}</span>
         </div>
-        {groupMemories.length ? (
-          groupMemories.map((memory) => (
+        {groupMemories.map((memory) => (
             <button
               className={`memory-list-item ${memory.visibility} ${selectedMemory?.id === memory.id ? "active" : ""}`}
               key={memory.id}
@@ -179,10 +179,7 @@ export function MemorySection({
               <small>{getMemoryListMeta(memory)}</small>
               <span className="memory-list-preview">{memory.content}</span>
             </button>
-          ))
-        ) : (
-          <div className="memory-group-empty">{emptyText}</div>
-        )}
+          ))}
       </div>
     );
   }
@@ -273,7 +270,7 @@ export function MemorySection({
           }`.trim()}
         >
           <div className="memory-list" aria-label="记忆卡片列表">
-              {renderMemoryGroup("私密卡片", privateMemories, "候选记忆确认后，会先放在这里。")}
+              {renderMemoryGroup("私密卡片", privateMemories)}
               {activeSharedNotice ? (
                 <div className="shared-card-notice" role="status">
                   <span>
@@ -286,8 +283,8 @@ export function MemorySection({
                   </button>
                 </div>
               ) : null}
-              {renderMemoryGroup("共享卡片", sharedMemories, "发布共享记录时勾选的卡片，会出现在这里。")}
-          {showExample ? <OnboardingExample kind="memory" /> : null}
+              {renderMemoryGroup("共享卡片", sharedMemories)}
+          {showExample ? <OnboardingExample kind="memory" /> : !memories.length && <p className="empty-memory">点「新建卡片」，记下一个小偏好。</p>}
         </div>
 
         {selectedMemory ? (
@@ -386,9 +383,7 @@ export function MemorySection({
               </button>
             </div>
           </article>
-        ) : (
-          <div className="empty-memory">新建卡片或确认一条候选记忆后，这里会出现可编辑卡片。</div>
-        )}
+        ) : null}
         </div>
       )}
     </section>

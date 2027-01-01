@@ -487,7 +487,8 @@ export function createApp(
 
     try {
       const memberId = resolveMemberId(request, partnerSpaceStore, request.params.spaceId);
-      const reminder = partnerSpaceStore.dismissReminder({
+      const reminder = partnerSpaceStore.updateReminder({
+        change: parsed.data,
         spaceId: request.params.spaceId,
         memberId,
         reminderId: request.params.reminderId

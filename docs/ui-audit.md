@@ -72,3 +72,9 @@
 - [周回顾验收](../tests/weekly-review.spec.ts)覆盖自然周图表、近七天摘要、弹窗缩放与失败重试。
 - [想法交互验收](../tests/ideas-interaction.spec.ts)覆盖长正文悬浮、从任务卡起滑和[发布弹层](../src/features/ideas/IdeaComposer.tsx)的可视区域变化。真机另测输入法候选条展开、切换与收起。
 - [灵感接下与到访](../tests/prototype.spec.ts)覆盖慢网下的[双剑收光](../src/features/ideas/questFlight.ts)、失败恢复、记忆分类选择及[到访详情折叠](../src/components/footprint/FootprintVisits.tsx)。触感强度需在开启震动的安卓设备上复核。
+
+## 连续阅读和手势验收
+
+- [想法和图表](../tests/ideas-interaction.spec.ts)覆盖长列表悬浮位置、任务卡起滑、键盘、按日归档、横向探读和空记忆。
+- [跨页验收](../tests/prototype.spec.ts)覆盖接下后慢网占位、灵感切换与确认、提醒编辑与撤销、照片拖动与大图。手势判定见[共享指针处理](../src/ui/useHorizontalDrag.ts)。
+- [提醒写入边界](../server/partnerSpace.test.ts)校验仅本人可编辑，单独移除提醒不完成关联步骤。发布时先部署云函数，再发布网页。

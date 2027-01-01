@@ -472,11 +472,16 @@
   box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
-.visit-detail-gallery.is-swipeable {
-  touch-action: pan-y;
+.visit-detail-gallery:has(.photo-slide) { display:grid; touch-action:pan-y pinch-zoom; }
+.visit-detail-gallery .photo-slide {
+  grid-area:1/1; display:block; background:transparent; width:100%; min-width:0;
+  border:0; border-radius:0; padding:0; cursor:zoom-in;
 }
+.visit-detail-gallery[data-motion=true] .photo-slide { transition:transform .32s cubic-bezier(.2,.8,.2,1); }
+.photo-zoom .footprint-cover-image { width:100%; height:70dvh; object-fit:contain; }
+.photo-zoom .modal-scroll { touch-action:pan-x pan-y pinch-zoom; }
 
-.visit-detail-gallery > :is(.footprint-cover-image, .footprint-cover-placeholder) {
+.visit-detail-gallery :is(.footprint-cover-image, .footprint-cover-placeholder) {
   height: clamp(180px, 60vw, 350px);
   width: 100%;
   border-radius: 0;

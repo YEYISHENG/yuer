@@ -35,7 +35,7 @@ export type Operation =
     }
   | { type: "record"; value: V2SharedRecord }
   | { type: "proposal"; value: V2GameProposal; expectedStages?: ProposalStageDraft[] }
-  | { type: "reminder"; value: V2ExplicitReminder; remove: boolean };
+  | { type: "reminder"; value: V2ExplicitReminder; remove: boolean; edit?: boolean; onlyReminder?: boolean };
 
 export type Job = {
   seq?: number;
@@ -43,6 +43,7 @@ export type Job = {
   op: Operation;
   files?: File[];
   uploaded?: Record<number, V2MediaAsset>;
+  undoUntil?: number;
   draftSaved?: boolean;
   error?: string;
 };

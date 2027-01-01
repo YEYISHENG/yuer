@@ -465,3 +465,12 @@ button.time-trend-month:focus-visible {
     animation: none;
   }
 }
+.chart-scrub { position:relative; }
+.chart-scrub ol { touch-action:pan-y pinch-zoom; user-select:none; }
+.chart-scrub output {
+  position:absolute; z-index:2; bottom:100%; left:50%; transform:translateX(-50%);
+  white-space:nowrap; pointer-events:none; color:var(--accent-ink); background:var(--paper);
+  padding:var(--space-1) var(--space-2); border-radius:var(--radius-pill); box-shadow:var(--shadow-card);
+  font-size:var(--font-caption);
+}
+.time-bars li[data-preview=true] > :is(button,div) { color:var(--accent-ink); background:var(--accent-soft); transform:translateY(-3px); }

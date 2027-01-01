@@ -1,5 +1,7 @@
+import { ReminderRow } from "./ReminderRow";
 import type { useReminderActions } from "./useReminderActions";
 import { Collection, useBatch } from "../../ui/Collection";
+import { RollingCount } from "../../ui/RollingCount";
 import { TimeBars } from "../../ui/TimeBars";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/calendar";
@@ -47,7 +49,7 @@ function SummaryBlock({ title, children }: { title: string; children: ReactNode[
 export function WeeklyReview({
   onArchive, records, summary, members, isGenerating, onGenerate, error
 }: {
-  onArchive: () => void;
+  onArchive: (day?:string) => void;
   records: readonly { createdAt: string }[];
   summary: WeeklySummary | V2WeeklySummary | null;
   members?: V2Member[];
@@ -64,11 +66,11 @@ export function WeeklyReview({
       <div className="summary-title-row">
         <h2 className="section-title">共同记录</h2>
         <div className="summary-actions">
-          <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${records.length} 条共享记录`} onClick={onArchive}>全部记录 <span>{records.length}</span></button>
+          <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${records.length} 条共享记录`} onClick={()=>onArchive()}>全部记录 <span>{records.length}</span></button>
           <button className="ghost-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">本周摘要</button>
         </div>
       </div>
-      <RecordWeekChart records={records} />
+      <RecordWeekChart onArchive={onArchive} records={records} />
       {open && <AppModal className="weekly-modal" label="本周摘要" title="本周摘要" onClose={() => setOpen(false)}>
       {error && <p role="alert" className="v2-error">{error}</p>}
       {!summary ? (
@@ -197,7 +199,12 @@ export function HomeV2ReminderPanel({
   onOpenProposal?: (proposalId: string) => void;
   onCompleteQuestStep?: (proposalId: string, stageId: string, stepId: string, element:HTMLElement) => void;
 }) {
-  const {draft,setDraft}=actions;
+  const [editing,setEditing]=useState<{item:V2ExplicitReminder;row:HTMLElement;draft:typeof actions.draft}>();
+  const draft=editing?.draft??actions.draft;
+  function setDraft(next:typeof draft){
+    if(editing)setEditing({...editing,draft:next});else actions.setDraft(next);
+  }
+  function closeComposer(){setEditing(undefined);setComposerOpen(false);}
   const [composerOpen, setComposerOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const memoryById = new Map(memories.map((memory) => [memory.id, memory]));
@@ -239,6 +246,10 @@ export function HomeV2ReminderPanel({
             onCompleteStep={onCompleteQuestStep}
           />
         ) : null}
+        {actions.undoable.map(row=><div key={row.seq} role="status">
+          {row.op.type==="reminder" && row.op.remove?"已移出提醒":"已延后"}
+          <button type="button" className="ghost-button" onClick={()=>void actions.undo(row.seq!)}>撤销</button>
+        </div>)}
         {actions.error && <p role="alert" className="v2-error">{actions.error}</p>}
         {actions.pending.map(row=>(
           <article key={row.id} className="home-v2-reminder-item">
@@ -258,7 +269,12 @@ export function HomeV2ReminderPanel({
             const sourceMemory = reminder.sourceMemoryId ? memoryById.get(reminder.sourceMemoryId) : null;
             const sourceProposal = reminder.sourceProposalId ? proposalById.get(reminder.sourceProposalId) : null;
             return (
-              <article className="home-v2-reminder-item" key={reminder.id}>
+              <ReminderRow key={reminder.id} disabled={disabled} label={sourceProposal && reminder.sourceStepId?"完成":"收起"}
+                defer={()=>void actions.defer(reminder)} complete={element=>void actions.dismiss(reminder,element,"swipe")}
+                edit={row=>{
+                  setEditing({row,item:reminder,draft:{title:reminder.title,note:reminder.note,date:reminder.remindAt.length===10?reminder.remindAt:localDateKey(new Date(reminder.remindAt)),memoryId:reminder.sourceMemoryId??""}});
+                  setSaveError(null);setComposerOpen(true);
+                }}>
                 <div className="reminder-item-copy">
                   <div className="reminder-item-meta">
                     <time dateTime={reminder.remindAt}>
@@ -291,7 +307,7 @@ export function HomeV2ReminderPanel({
                   <Check size={14} />
                   {sourceProposal && reminder.sourceStepId ? "完成" : "收起"}
                 </button>
-              </article>
+              </ReminderRow>
             );
           }}</Collection>
         ) : nextQuestGuide || actions.pending.length ? null : (
@@ -301,10 +317,10 @@ export function HomeV2ReminderPanel({
 
       {composerOpen ? (
         <AppModal
-          label="新建安静提醒"
-          title="新建安静提醒"
+          label={editing?"编辑安静提醒":"新建安静提醒"}
+          title={editing?"编辑安静提醒":"新建安静提醒"}
           eyebrow="仅自己可见"
-          onClose={() => setComposerOpen(false)}
+          onClose={closeComposer}
         >
           {(close) => (
             <div className="home-v2-reminder-form" aria-label="安静提醒表单">
@@ -343,7 +359,7 @@ export function HomeV2ReminderPanel({
                 />
               </label>
 
-              <div className="reminder-field">
+              {!editing && <div className="reminder-field">
                 <span>关联记忆，可选</span>
                 <OptionPicker
                   eyebrow="安静提醒"
@@ -364,7 +380,11 @@ export function HomeV2ReminderPanel({
                   ]}
                   onChange={(nextValue) => setDraft({...draft,memoryId:nextValue})}
                 />
-              </div>
+              </div>}
+              {editing && <button type="button" className="danger-button" onClick={()=>{
+                void actions.dismiss(editing.item,editing.row,"delete");
+                closeComposer();
+              }}>仅删除提醒</button>}
 
               {saveError ? <p className="v2-error" role="alert">{saveError}</p> : null}
               <footer className="modal-footer">
@@ -375,9 +395,9 @@ export function HomeV2ReminderPanel({
                   className="primary-button"
                   type="button"
                   onClick={async () => {
-                    const error=await actions.create();
+                    const error=editing?await actions.update(editing.item,draft):await actions.create();
                     setSaveError(error);
-                    if(!error)setComposerOpen(false);
+                    if(!error)closeComposer();
                   }}
                   disabled={disabled || !draft.title.trim() || !draft.date}
                 >
@@ -471,7 +491,7 @@ export function SummaryPreferenceControls({
   );
 }
 
-function RecordWeekChart({ records }: { records: readonly { createdAt: string }[] }) {
+function RecordWeekChart({ records,onArchive }: { onArchive:(day:string)=>void; records: readonly { createdAt: string }[] }) {
   const counts = new Map<string, number>();
   for (const { createdAt } of records) {
     const date = new Date(createdAt);
@@ -483,7 +503,7 @@ function RecordWeekChart({ records }: { records: readonly { createdAt: string }[
   const bars = week.map(({ key, date, isToday, isFuture }) => {
     const count = isFuture ? undefined : counts.get(key) ?? 0;
     return {
-      key, label: weekday.format(date), current: isToday, count,
+      key, onOpen:count ? ()=>onArchive(key) : undefined, label: weekday.format(date), current: isToday, count,
       description: `${monthDay.format(date)}${isToday ? "，今天" : ""}，${isFuture ? "未到" : `${count} 条共享记录`}`
     };
   });
@@ -492,7 +512,7 @@ function RecordWeekChart({ records }: { records: readonly { createdAt: string }[
     <section className="record-week-chart" aria-label="本周共享记录">
       <div className="week-caption">
         <span>{monthDay.format(week[0].date)} – {monthDay.format(week[6].date)}</span>
-        <strong>本周共 {total} 条</strong>
+        <strong>本周共 <RollingCount value={total}/> 条</strong>
       </div>
       <TimeBars bars={bars} />
     </section>

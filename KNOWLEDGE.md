@@ -58,3 +58,5 @@
 - [左侧悬浮栏](src/features/ideas/rail.css)与正文共用一行网格。分成两行时即使工具栏高度为零，行间距仍会让首日日期偏低。
 - 纵向任务列表内的旧横滑容器若保留 `touch-action: pan-x`，从卡片起滑会阻断纵向手势。用[触屏回归](tests/ideas-interaction.spec.ts)检查首尾卡片与背景位置。
 - 主目录的本机 AI 配置会影响[未配置 AI 的服务端用例](server/partnerSpace.test.ts)。Linux 下使用 `DOTENV_CONFIG_PATH=/dev/null AI_API_KEY="" npm run test:server` 隔离环境，避免测试调用真实 AI。
+
+- [安静提醒](shared/reminder.ts)关联的步骤可能由两人共用。仅移除提醒和完成步骤必须分别校验[本机投影](src/services/outboxProjection.ts)与[空间写入](server/partnerSpace.ts)。[回归入口](docs/ui-audit.md#连续阅读和手势验收)。

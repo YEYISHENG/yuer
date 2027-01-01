@@ -416,15 +416,16 @@ export async function createV2Reminder(
   return response.reminder;
 }
 
-export async function dismissV2Reminder(
+export async function updateV2Reminder(
   spaceId: string,
   reminderId: string,
+  change: import("../../shared/reminder").ReminderUpdate,
   sessionToken?: string
 ): Promise<V2ExplicitReminder> {
   const response = await requestJson<UpdateReminderResponse>(`/api/v2/spaces/${spaceId}/reminders/${reminderId}`, {
     method: "PATCH",
     headers: authHeaders(sessionToken),
-    body: JSON.stringify({ status: "dismissed" })
+    body: JSON.stringify(change)
   });
   return response.reminder;
 }

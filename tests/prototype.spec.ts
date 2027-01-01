@@ -522,6 +522,8 @@ test("从今日灵感接下提案后，两位成员可回看共同足迹", async
   await expect(page.locator(".quest-flight")).toHaveCount(1);
   await expect(page.locator(".rail-tools button:first-child small")).toHaveText(String(before+1));
   await expect(candidate).toHaveCount(0);
+  await badge.click();
+  await expect(page.locator(".proposal-card").filter({hasText:title})).toContainText("同步中");
   release();
   await expect(page.getByLabel("共同足迹")).toBeVisible();
 
@@ -1243,6 +1245,18 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   await panel.getByLabel("搜索城市").fill("北京");
   await panel.getByRole("button", { name: "找周末灵感" }).click();
   await expectTodayInspirationCandidateCount(page, 3);
+  await panel.getByRole("button",{name:"下一条灵感"}).click();
+  await expect(panel.locator("article:visible")).toHaveCount(1);
+  await panel.getByRole("button",{name:"上一条灵感"}).click();
+  const face=panel.locator(".deck-face:visible");
+  const bounds=(await face.boundingBox())!;
+  await page.mouse.move(bounds.x+12,bounds.y+18);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.6,bounds.y+18,{steps:6});
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "活动原文" }).first()).toHaveAttribute("href", "https://example.test/exhibit");
   await expect(page.getByLabel("游戏化提案")).toHaveCount(0);
   expect(inputs[0].city).toBe("北京");
@@ -1549,7 +1563,7 @@ test("全局主题沿用足迹配色且底部导航提示当前页面", async ({
   const tabs = [
     ["记录", ".diary-cover"],
     ["想法", ".today-inspiration-panel"],
-    ["记忆", ".sheet-board"],
+    ["记忆", ".memory-section"],
     ["足迹", ".footprint-map"],
     ["设置", ".v2-space-panel"]
   ] as const;
@@ -2455,6 +2469,19 @@ test("记录页采用独立瓷白卡片、磨砂节奏分段与主题化日期�
     const partnerReminderCard = partner.getByLabel("安静提醒");
     await expect(partnerReminderCard).toBeVisible();
     await expect(partnerReminderCard).not.toContainText("周末整理秋日照片");
+    const row=reminderCard.locator(".home-v2-reminder-item").filter({hasText:"周末整理秋日照片"});
+    await row.getByRole("button",{name:"编辑提醒"}).click();
+    await page.getByLabel("安静提醒说明").fill("周末选三张");
+    await page.getByRole("button",{name:"保存安静提醒"}).click();
+    await expect(row).toContainText("周末选三张");
+    const rect=(await row.boundingBox())!;
+    await page.mouse.move(rect.x+10,rect.y+16);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.6,rect.y+16,{steps:6});
+    await page.mouse.up();
+    await expect(row).toHaveCount(0);
+    await reminderCard.getByRole("button",{name:"撤销"}).click();
+    await expect(row).toBeVisible();
     await reminderCard.getByRole("button", { name: "收起" }).click();
     await expect(reminderCard).not.toContainText("周末整理秋日照片");
   } finally {
@@ -2638,8 +2665,13 @@ test("到访详情多图切换胶囊图标居中无偏移，支持点击和左�
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5, { steps: 6 });
+    await expect(gallery.locator(".photo-slide").first()).not.toHaveCSS("transform","none");
     await page.mouse.up();
     await expect(pager).toContainText("2 / 2");
+    await gallery.getByRole("button",{name:"放大照片"}).click();
+    await expect(page.getByRole("dialog",{name:"照片大图"})).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog",{name:"照片大图"})).toHaveCount(0);
 
     // 用 Chromium 的触摸输入验证手指向右滑动。
     const touchSession = await page.context().newCDPSession(page);

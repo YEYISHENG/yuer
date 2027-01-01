@@ -13,9 +13,10 @@ export type MainProposalDetail =
   | { source: "v2"; proposal: V2GameProposal };
 
 export function ProposalSection({
-  localProposals, v2Proposals, v2Members,
+  localProposals, v2Proposals, v2Members, syncingTitle,
   showExample, onCreate, setSelectedProposalDetail
 }: {
+  syncingTitle?: string;
   localProposals: GameProposal[];
   v2Proposals: V2GameProposal[];
   v2Members: V2Member[];
@@ -70,9 +71,10 @@ export function ProposalSection({
           </button>
       </div>
       <div className="task-scroll">
-          {showExample ? <OnboardingExample kind="proposal" /> : (
+          {syncingTitle && <article className="proposal-card" role="status"><small>同步中</small><h3>{syncingTitle}</h3></article>}
+          {showExample && !syncingTitle ? <OnboardingExample kind="proposal" /> : (
             <div key={activeProposalCards[0]?.id} className="proposal-strip pending-proposals">
-              {activeProposalCards.length ? activeProposalCards.slice(0, 5).map(({ card }) => card("card")) : (
+              {activeProposalCards.length ? activeProposalCards.slice(0, 5).map(({ card }) => card("card")) : syncingTitle ? null : (
                 <ProposalEmptyCard
                   title="还没有新的冒险纸条"
                   description="可以先放一个很小的想法：想去的地方、想讲的故事，或者以后再补完的番外。"

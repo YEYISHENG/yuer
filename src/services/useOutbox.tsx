@@ -8,10 +8,14 @@ import { jobs, loadJobs, complete, resource, snapshots, sessionKey, type Job, ty
 import { deliver } from "./outboxDelivery";
 import { project } from "./outboxProjection";
 
+function handlesOwnFailure(op: Operation){
+  return op.type==="reminder" && !op.edit && !op.onlyReminder;
+}
+
 function nextJob(rows: Job[]) {
   const blocked = new Set<string>();
   for (const row of rows) {
-    if (row.error) blocked.add(resource(row.op));
+    if (row.error || (row.undoUntil ?? 0) > Date.now()) blocked.add(resource(row.op));
     else if (!blocked.has(resource(row.op))) return row;
   }
 }
@@ -36,6 +40,14 @@ export function useOutbox(
   const preview = useRef(new Map<string, string>());
   const rows = useMemo(() => list.filter((row) => row.scope === scope), [list, scope]);
   const head = nextJob(rows)?.seq;
+  // 撤销窗口写入本机队列，刷新后仍生效，不阻塞其他资源。
+  useEffect(()=>{
+    const now=Date.now();
+    const deadline=Math.min(...rows.map(row=>row.undoUntil??Infinity).filter(value=>value>now));
+    if(!Number.isFinite(deadline)) return;
+    const timer=window.setTimeout(()=>setWake(v=>v+1),deadline-now+1);
+    return ()=>clearTimeout(timer);
+  },[rows,wake]);
   const retry = useRef(0);
   useEffect(() => {
     const update = () => {
@@ -108,7 +120,7 @@ export function useOutbox(
       } catch (e) {
         if (e instanceof ApiResponseError && e.status < 500 && ![408, 429].includes(e.status)) {
           await jobs.update(head, { error: e.message || "服务器未接受本次修改。" });
-          if (job.op.type !== "reminder" && current.current === scope) {
+          if (!handlesOwnFailure(job.op) && current.current === scope) {
             setOpened(head);
             void getSpaceContent(job.op.value.spaceId, token)
               .then((latest) => {
@@ -156,7 +168,7 @@ export function useOutbox(
       return project(content, op, assets);
     }, base);
   }, [base, rows, member, space]);
-  async function enqueue(op: Operation, files?: File[]) {
+  async function enqueue(op: Operation, files?: File[], undoUntil?:number) {
     if (
       !scope ||
       !base ||
@@ -168,7 +180,7 @@ export function useOutbox(
     )
       throw new Error("请重新进入空间。");
     try {
-      await jobs.add({ scope, op, files });
+      await jobs.add({ scope, op, files, undoUntil });
     } catch {
       throw new Error("无法保存到本机，请检查浏览器存储空间。");
     }
@@ -176,7 +188,7 @@ export function useOutbox(
   async function forget() {
     if (token) await snapshots.delete(await sessionKey(token));
   }
-  const issue = rows.find((r) => r.error && r.op.type !== "reminder");
+  const issue = rows.find((r) => r.error && !handlesOwnFailure(r.op));
   const [opened, setOpened] = useState<number>();
   const value = issue?.op.value;
   const status = notice ? (

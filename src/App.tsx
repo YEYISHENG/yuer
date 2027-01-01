@@ -530,7 +530,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   );
   const v2SummaryPreference = v2Content?.summaryPreference ?? null;
   const [pendingProposal, setPendingProposal] = useState<string>();
-  const [arrivedTask, setArrivedTask] = useState(false);
+  const [arrivedTask, setArrivedTask] = useState<{session: string | undefined; title:string}>();
+  const syncingTitle = arrivedTask && arrivedTask.session === v2ActiveSessionToken ? arrivedTask.title : undefined;
   const [pendingInspiration, setPendingInspiration] = useState<string>();
   const v2Proposals = useMemo(() => (reminderActions.visible?.proposals ?? [])
     .filter(item => item.id !== pendingProposal), [reminderActions.visible?.proposals, pendingProposal]);
@@ -1347,7 +1348,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     try {
       const acceptOptions = buildAcceptV3TodayInspirationOptions(inspiration, draft);
       const arrival = questFlight(inspiration.id, flight.signal).then(() => {
-        if (!flight.signal.aborted && v2ActiveSessionToken === v2SessionTokenRef.current) setArrivedTask(true);
+        if (!flight.signal.aborted && v2ActiveSessionToken === v2SessionTokenRef.current) setArrivedTask({session:v2ActiveSessionToken,title:acceptOptions.title});
       });
       setPendingInspiration(inspiration.id);
       const result = await acceptV3TodayInspiration(
@@ -1382,7 +1383,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       if (v2ActiveSessionToken === v2SessionTokenRef.current)
         setV2ContentError(caught instanceof Error ? caught.message : "接下今日灵感失败。");
     } finally {
-      setArrivedTask(false);
+      setArrivedTask(undefined);
       setPendingInspiration(undefined);
       setV2ContentStatus("idle");
     }
@@ -3220,15 +3221,15 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <div className="archive-tools">
                 <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
                   onChange={event => { setVisibleRecordCount(recordPageSize); setArchiveQuery(event.target.value); }} />
-                {months.length > 1 && <OptionPicker compact title="按月份查找" value={archiveMonth}
+                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : months.length > 1 && <OptionPicker compact title="按月份查找" value={archiveMonth}
                   options={[{value:"",label:"所有月份"}, ...months.map(value => ({value,label:value}))]}
                   onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
               </div>
             )}
             <FeedSection {...diaryProps} archiveIds={archive?.ids}
               hideHeading journal={{ archive: archiveQuery !== null, query: archiveQuery ?? "", month: archiveMonth,
-                review: <WeeklyReview onArchive={() => {
-                  setArchiveMonth("");
+                review: <WeeklyReview onArchive={(day) => {
+                  setArchiveMonth(day ?? "");
                   setVisibleRecordCount(recordPageSize);
                   setArchiveQuery("");
                 }} records={diaryRecords} summary={v2ActiveMember ? v2WeeklySummary : weeklySummary}
@@ -3306,9 +3307,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                 </div>
                 <p className="page-intro">分享此刻的心情，一起解锁下一段故事。</p>
               </header>
-              <IdeasRail tasks={(v2ActiveMember ? v2Proposals : spaceData.proposals).filter(item => item.status === "active").length + Number(arrivedTask)}
+              <IdeasRail tasks={(v2ActiveMember ? v2Proposals : spaceData.proposals).filter(item => item.status === "active").length + Number(!!syncingTitle)}
                 tool={tool} change={setTool} count={v2ActiveMember ? v2CandidateInspirations.length : visibleInspirations.length}>
-                {tool === "tasks" ? <ProposalSection
+                {tool === "tasks" ? <ProposalSection syncingTitle={syncingTitle}
                   localProposals={v2ActiveMember ? [] : spaceData.proposals}
                   v2Proposals={v2Proposals}
                   v2Members={v2Members}
@@ -3350,7 +3351,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
                   />
                 ) : null}
               </IdeasRail>
-              <section className="ideas-records-list" aria-label="共享记录列表">
+              <section inert={!!tool} className="ideas-records-list" aria-label="共享记录列表">
                   <FeedSection
                     {...diaryProps}
                     unreadOnly={unreadOnly}

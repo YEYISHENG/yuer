@@ -1,4 +1,6 @@
-import {feedback} from "../../ui/feedback";
+import { AppModal } from "../AppModal";
+import { useHorizontalDrag } from "../../ui/useHorizontalDrag";
+import {feedback,motionAllowed} from "../../ui/feedback";
 import {prepareSand} from "../../ui/effects";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -25,7 +27,9 @@ export function FootprintVisitDetail({
   const [photoIndex, setPhotoIndex] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const [zoom,setZoom]=useState(false);
+  const [offset,setOffset]=useState<number>();
+  const dragged=useRef(false);
   const { visit, photoIds } = entry;
   const currentPhoto = Math.min(photoIndex, photoIds.length - 1);
   const levels = resolveFootprintVisitCategory(visit, category);
@@ -39,21 +43,16 @@ export function FootprintVisitDetail({
     setPhotoIndex((index) => Math.max(0, Math.min(photoIds.length - 1, Math.min(index, photoIds.length - 1) + delta)));
   }
 
-  function handleSwipeStart(x: number, y: number) {
-    if (photoIds.length < 2) return;
-    swipeStart.current = { x, y };
-  }
-
-  function handleSwipeEnd(x: number, y: number) {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-    if (!start || photoIds.length < 2) return;
-    const dx = x - start.x;
-    const dy = y - start.y;
-    if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      stepPhoto(dx < 0 ? 1 : -1);
+  const drag=useHorizontalDrag(({dx,width})=>{
+    dragged.current=true;
+    const edge=dx>0 ? currentPhoto===0 : currentPhoto===photoIds.length-1;
+    setOffset(edge ? Math.tanh(dx/width)*width*.16 : Math.max(-width,Math.min(width,dx)));
+  },result=>{
+    setOffset(undefined);
+    if(result && (Math.abs(result.dx)>result.width*.22 || (Math.abs(result.dx)>24 && Math.abs(result.velocity)>.45))) {
+      stepPhoto(result.dx<0?1:-1);
     }
-  }
+  },".visit-detail-photo-pages");
 
   async function deleteVisit() {
     const finish=prepareSand(document.querySelector(".visit-detail-gallery"),"sand","danger");
@@ -83,23 +82,23 @@ export function FootprintVisitDetail({
       {currentPhoto >= 0 || entry.place ? (
         <div
           className={`visit-detail-gallery${photoIds.length > 1 ? " is-swipeable" : ""}`}
-          onTouchStart={(event) => {
-            const touch = event.touches[0];
-            if (touch) handleSwipeStart(touch.clientX, touch.clientY);
-          }}
-          onTouchEnd={(event) => {
-            const touch = event.changedTouches[0];
-            if (touch) handleSwipeEnd(touch.clientX, touch.clientY);
-          }}
-          onPointerDown={(event) => {
-            if (event.pointerType !== "touch") handleSwipeStart(event.clientX, event.clientY);
-          }}
-          onPointerUp={(event) => {
-            if (event.pointerType !== "touch") handleSwipeEnd(event.clientX, event.clientY);
-          }}
+          {...drag}
+          onPointerDown={event=>{dragged.current=false;drag.onPointerDown(event);}}
+          onDragStart={event=>event.preventDefault()}
+          data-motion={motionAllowed() && offset===undefined}
         >
-          <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} index={Math.max(0,currentPhoto)}
-            alt={visit.placeName + (currentPhoto >= 0 ? "到访照片 " + (currentPhoto+1) : "地点封面")} />
+          {currentPhoto<0 ? <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} alt={visit.placeName+"地点封面"}/> :
+            [currentPhoto-1,currentPhoto,currentPhoto+1].filter(i=>photoIds[i]).map(i=>(
+              <button type="button" key={photoIds[i]} className="photo-slide" aria-hidden={i!==currentPhoto}
+                tabIndex={i===currentPhoto?0:-1} aria-label="放大照片"
+                style={{transform:`translateX(calc(${(i-currentPhoto)*100}% + ${offset??0}px))`}}
+                onClick={event=>{if(!dragged.current || !event.detail) setZoom(true);}}>
+                <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} index={i} alt={visit.placeName+"到访照片 "+(i+1)} />
+              </button>
+            ))}
+          {zoom && <AppModal label="照片大图" title={visit.placeName} className="photo-zoom" onClose={()=>setZoom(false)}>
+            <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} index={currentPhoto}/>
+          </AppModal>}
           {photoIds.length > 1 ? (
             <div className="visit-detail-photo-pages" role="group" aria-label="照片切换">
               <button

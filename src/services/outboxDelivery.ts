@@ -147,7 +147,8 @@ export async function deliver(job: Job, token: string) {
         return {
           ...op,
           value: op.remove
-            ? await api.dismissV2Reminder(s, id, token)
+            ? await api.updateV2Reminder(s, id, {status:"dismissed",onlyReminder:op.onlyReminder}, token)
+            : op.edit ? await api.updateV2Reminder(s,id,{status:"active", title:op.value.title,note:op.value.note,remindAt:op.value.remindAt},token)
             : await api.createV2Reminder(s, { ...op.value, clientId: id }, token)
         };
     }

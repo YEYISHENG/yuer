@@ -34,7 +34,7 @@ export function AppModal({
   closeLabel,
   className = "",
   onClose,
-  followKeyboard = false,
+  followKeyboard = true,
   controlledClose = false,
   closePolicy = "allow",
   children
@@ -51,6 +51,7 @@ export function AppModal({
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [isClosing, setIsClosing] = useState(false);
+  const outside = useRef(false);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
@@ -131,8 +132,9 @@ export function AppModal({
     <div
       ref={backdrop}
       className={`app-modal-backdrop ${isClosing ? "closing" : ""}`}
+      onPointerDown={event=>{outside.current=event.target===event.currentTarget;}}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (outside.current && event.target === event.currentTarget) close();
       }}
     >
       <section

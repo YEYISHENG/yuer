@@ -59,3 +59,7 @@
 玫瑰夜雾的弧形光带置于记录页底部，避免和图表数据重叠。正文保持清晰，仅突出主操作、选中项与数据柱。记录页见[本周回顾与安静提醒](src/features/records/WeeklyReview.tsx)、[记录页专项](tests/weekly-review.spec.ts)。设置页样板见[行与分组](src/features/settings/SettingsView.tsx)、[空间状态](src/components/PartnerSpaceSettings.tsx)和[设置样式](src/components/settings.css)。共享标题、操作行、弹窗与页面外壳由[基础样式](src/ui/primitives.css)维护。
 
 已有检查见[字号、字重与间距](tests/typography.spec.ts)、[主题与业务流程](tests/prototype.spec.ts)、[设置弹窗](tests/settings.spec.ts)和[足迹长列表](tests/footprint-long-lists.spec.ts)。逐页差距与验收顺序见[五页审计](docs/ui-audit.md)。
+
+### 连续阅读和手势
+
+悬浮入口与当前日期共用顶部空间，正文保持全宽。横向操作保留可见按钮，纵向滚动与双指缩放交给系统。探读图表只预览，点按才进入详情。动作反馈与可见数据保持同步，提交中的对象可见但不可重复操作。见[交互验收](docs/ui-audit.md#连续阅读和手势验收)。

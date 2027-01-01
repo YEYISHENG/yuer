@@ -1,3 +1,4 @@
+import { InspirationDeck } from "./InspirationDeck";
 import { FilterRow } from "../../ui/Collection";
 import { PlanCandidate,type AcceptPlan } from "./PlanCandidate";
 import { type ProposalKind, type TodayInspiration } from "../../domain";
@@ -45,7 +46,7 @@ export function TodayInspirationPanel({
           {providerStatus ? <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">{providerStatus}</div> : null}
           <div className="today-inspiration-list">
             {inspirations.length ? (
-              inspirations.map((inspiration) => (
+              <InspirationDeck>{inspirations.map((inspiration) => (
                 <article data-inspiration={inspiration.id} className="today-inspiration-card" key={inspiration.id}>
                   <div className="proposal-topline">
                     <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>{proposalLabels[inspiration.kindHint]}倾向</span>
@@ -54,12 +55,12 @@ export function TodayInspirationPanel({
                   <strong>{inspiration.title}</strong>
                   <p>{inspiration.content}</p>
                   <InspirationSourceDetails inspiration={inspiration} scope="local" />
-                  <small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
+                  <details><summary>灵感缘由</summary><small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
                   <div className="tag-row">
                     {filterVisibleTags(inspiration.tags).map((tag) => (
                       <span key={tag}>{tag}</span>
                     ))}
-                  </div>
+                  </div></details>
                   <div className="today-inspiration-actions">
                     <button className="inspiration-accept-btn" type="button" onClick={() => onAccept(inspiration)}>
                       <Check size={14} />
@@ -75,7 +76,7 @@ export function TodayInspirationPanel({
                     </button>
                   </div>
                 </article>
-              ))
+              ))}</InspirationDeck>
             ) : (
               <div className="today-inspiration-empty">
                 <Compass size={17} />
@@ -145,7 +146,7 @@ export function ServerInspirationPreview({
             </div>
           ) : null}
           <div className="server-inspiration-preview-list">
-            {inspirations.map((inspiration) => inspiration.plan?
+            <InspirationDeck>{inspirations.map((inspiration) => inspiration.plan?
               <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
               <article key={inspiration.id} data-inspiration={inspiration.id}>
                 <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
@@ -153,7 +154,7 @@ export function ServerInspirationPreview({
                 </span>
                 <strong>{inspiration.title}</strong>
                 <p>{inspiration.content}</p>
-                <small>出现原因：{inspiration.reason}</small>
+                <details><summary>灵感缘由</summary><small>{inspiration.reason}</small></details>
                 <InspirationSourceDetails inspiration={inspiration} scope={scope} />
 
                 <div className="v2-suggestion-actions">
@@ -183,7 +184,7 @@ export function ServerInspirationPreview({
                   </button>
                 </div>
               </article>
-            ))}
+            ))}</InspirationDeck>
           </div>
 
       {activeDialog?.mode === "proposal" && dialogInspiration && dialogDraft ? (

@@ -325,7 +325,7 @@
 
 .today-inspiration-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr minmax(84px, 1.3fr);
   gap: 7px;
   margin-top: 2px;
 }
@@ -1164,10 +1164,8 @@
 .proposal-stage-card {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background: var(--glass-control-bg);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line-soft);
 }
 
 .proposal-stage-card-head {
@@ -1214,7 +1212,15 @@
   gap: var(--space-1);
 }
 
+.proposal-step-item:not(:last-child)::after {
+  content:""; position:absolute; width:1px; pointer-events:none;
+  left:calc(2 * var(--space-1) + 9px);
+  top:calc(2 * var(--space-1) + 22px);
+  bottom:calc(-3 * var(--space-1)); background:var(--line);
+}
+.proposal-step-item.is-done::after { background:var(--accent); }
 .proposal-step-item {
+  position:relative;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -1337,3 +1343,19 @@
 }
 .memory-classification > span { flex-shrink: 0; color: var(--muted); }
 .memory-classification button { width: auto; border: 0; background: transparent; box-shadow: none; }
+
+.inspiration-deck { position:relative; min-width:0; padding-bottom:var(--space-3); }
+.deck-controls { display:flex; align-items:center; justify-content:center; gap:var(--space-3); color:var(--muted); }
+.deck-face { position:relative; touch-action:pan-y pinch-zoom; }
+.deck-face strong { user-select:none; }
+.deck-face > b { position:absolute; top:10%; left:40%; padding:var(--space-2); border-radius:var(--radius-pill); color:var(--accent-ink); background:var(--paper); pointer-events:none; }
+.deck-face summary { cursor:pointer; color:var(--muted); font-size:var(--font-caption); padding-block:var(--space-2); }
+.inspiration-deck[data-motion=true] .deck-face { transition: transform .22s ease-out; }
+.inspiration-deck[data-stacked=true] .deck-face > article {
+  box-shadow:var(--pearl-edge),0 9px 0 -4px var(--glass-control-bg),0 17px 0 -8px var(--glass-control-border);
+}
+.rail-sheet .proposal-kind-pill { border:none; background:transparent; padding-inline:0; }
+.rail-sheet .proposal-card { box-shadow:var(--pearl-edge); border-color:transparent; min-height:0; }
+.rail-sheet .proposal-card-content { min-height:0; gap:var(--space-2); }
+.rail-sheet .proposal-badges { display:flex; flex-wrap:wrap; gap:var(--space-2); max-width:70%; justify-content:flex-end; }
+.deck-face :is(.today-inspiration-actions,.v2-suggestion-actions) button { padding-inline:var(--space-1); white-space:nowrap; }

@@ -7,9 +7,9 @@ import type {
 import { favoriteKey, type Operation } from "./outboxDb";
 
 // 收起副本提醒与完成对应步骤是同一次写入，界面同步投影这两处变化。
-function withoutReminder(content: V2SpaceContent, reminder: V2ExplicitReminder) {
+function withoutReminder(content: V2SpaceContent, reminder: V2ExplicitReminder, onlyReminder=false) {
   const { sourceProposalId, sourceStepId } = reminder;
-  const linked = !!sourceProposalId && !!sourceStepId;
+  const linked = !onlyReminder && !!sourceProposalId && !!sourceStepId;
   return {
     ...content,
     reminders: content.reminders.filter(
@@ -90,6 +90,6 @@ export function project(content: V2SpaceContent, op: Operation, assets: V2MediaA
       };
     }
     case "reminder":
-      return op.remove ? withoutReminder(c, op.value) : { ...c, reminders: replace(c.reminders, op.value) };
+      return op.remove ? withoutReminder(c, op.value, op.onlyReminder) : { ...c, reminders: replace(c.reminders, op.value) };
   }
 }

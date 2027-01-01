@@ -1,3 +1,4 @@
+import { createReminderSchema, type ReminderUpdate } from "../shared/reminder.js";
 import { adjustment } from "./planner.js";
 import type { Calendar, Schedule, TakePlan, Forecast } from "../shared/planner.js";
 import { proposalStageLimit, proposalStepLimits } from "../shared/partnerSpaceContracts.js";
@@ -2497,14 +2498,26 @@ export class InMemoryPartnerSpaceStore {
     }
   }
 
-  dismissReminder(options: { spaceId: string; memberId: string; reminderId: string }): V2ExplicitReminder {
+  updateReminder(options: { change: ReminderUpdate; spaceId: string; memberId: string; reminderId: string }): V2ExplicitReminder {
     this.requireMember(options.spaceId, options.memberId);
     const reminder = this.requireOwnReminder(options.spaceId, options.memberId, options.reminderId);
-    if (reminder.status === "dismissed") return cloneReminder(reminder);
+    const { change } = options;
     const now = new Date().toISOString();
+    if (change.status === "active") {
+      if (reminder.status !== "active") throw new PartnerSpaceError("INVALID_OPERATION","提醒已收起。");
+      const fields = createReminderSchema.safeParse({ ...reminder, ...change });
+      if (!fields.success) throw new PartnerSpaceError("INVALID_OPERATION",fields.error.issues[0].message);
+      reminder.title = fields.data.title;
+      reminder.note = fields.data.note ?? "";
+      reminder.remindAt = fields.data.remindAt;
+      reminder.updatedAt = now;
+      this.afterMutation();
+      return cloneReminder(reminder);
+    }
+    if (reminder.status === "dismissed") return cloneReminder(reminder);
     reminder.status = "dismissed";
     reminder.updatedAt = now;
-    if (reminder.sourceProposalId && reminder.sourceStepId) {
+    if (!change.onlyReminder && reminder.sourceProposalId && reminder.sourceStepId) {
       const proposal = this.proposals.get(reminder.sourceProposalId);
       if (proposal && proposal.spaceId === options.spaceId && proposal.status === "active" && proposal.stages) {
         for (const stage of proposal.stages) {

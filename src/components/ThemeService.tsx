@@ -1,4 +1,4 @@
-import {revealTheme} from "../ui/effects";
+import {revealTheme} from "../ui/themeFlow";
 import { Check } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { AppModal } from "./AppModal";

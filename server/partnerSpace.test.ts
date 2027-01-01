@@ -716,7 +716,7 @@ describe("partner space v2 api", () => {
       headers: { ...memberSession(partnerId) }
     });
     assert.equal(partnerViewAfterDismiss.status, 200);
-    assert.deepEqual(partnerViewAfterDismiss.body.content.sharedCardNotices, []);
+    assert.deepEqual(partnerViewAfterDismiss.body.content.sharedCardNotices.map(item=>item.id), [partnerView.body.content.sharedCardNotices[1].id]);
   });
 
   it("不能发布 TA 的私密草稿或把 TA 的私密卡片跟随发布", async () => {
@@ -4365,7 +4365,7 @@ describe("partner space v2 api", () => {
     };
     const patch = (memberId: string, expectedRevision: number, mediaAssetIds = update.mediaAssetIds) => request<{ record: { id: string; authorId: string; visit: { revision: number; visitedTime: string; tags: string[]; shopUrl?: string }; content: string } }>(`${path}/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json", ...memberSession(memberId) },
-      body: JSON.stringify({ ...update, expectedRevision, mediaAssetIds })
+      body: JSON.stringify({ ...update, rating: memberId === partnerId ? 3.5 : 4.5, expectedRevision, mediaAssetIds })
     });
     const both = [...fields.mediaAssetIds, partnerPhoto.id];
     assert.equal((await patch(partnerId, 0, [kept.id])).status, 403);
@@ -4383,12 +4383,17 @@ describe("partner space v2 api", () => {
     assert.equal(edited.body.record.visit.shopUrl, undefined);
     const shared = store.listContent(spaceId, partnerId);
     assert.equal(shared.records[0].content, "改正了实际到访时间。");
+    assert.deepEqual(shared.records[0].visit?.ratings, { [ownerId]: 4.5, [partnerId]: 3.5 });
+    assert.equal(shared.records[0].visit?.rating, 4);
     assert.deepEqual(shared.records[0].mediaAssetIds, [kept.id, added.id, partnerPhoto.id]);
     assert.equal(existsSync(join(mediaDirectory, kept.filename)), true);
     assert.equal(existsSync(join(mediaDirectory, removed.filename)), false);
     assert.equal(existsSync(join(mediaDirectory, added.filename)), true);
     const backup = store.exportBackup();
     assert.ok(store.restoreBackup({ ...backup, confirmReplace: true }).ok);
+    const invalid = structuredClone(backup);
+    invalid.snapshot.records.find(item => item.id === id)!.visit!.rating = 5;
+    assert.equal(store.restoreBackup({ ...invalid, confirmReplace: true }).ok, false);
     assert.equal((await patch(partnerId, 1)).status, 409);
     assert.equal((await patch(partnerId, 2)).status, 200);
     assert.equal(existsSync(join(mediaDirectory, partnerPhoto.filename)), false);

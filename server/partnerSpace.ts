@@ -1,3 +1,4 @@
+import { rateVisit, visitRatings } from "../shared/footprintVisit.js";
 import { createReminderSchema, type ReminderUpdate } from "../shared/reminder.js";
 import { adjustment } from "./planner.js";
 import type { Calendar, Schedule, TakePlan, Forecast } from "../shared/planner.js";
@@ -2154,7 +2155,7 @@ export class InMemoryPartnerSpaceStore {
       content,
       memoryCardIds: [],
       mediaAssetIds: photos.map(({ id }) => id),
-      visit: { footprintAreaId: area.id, placeName: area.name, ...details },
+      visit: { footprintAreaId: area.id, placeName: area.name, ...details, ...rateVisit({}, memberId, details.rating) },
       createdAt: now
     };
     const previousPhotos = photos.map((photo) => ({ ...photo }));
@@ -2199,7 +2200,7 @@ export class InMemoryPartnerSpaceStore {
       ...before,
       content,
       mediaAssetIds: ids,
-      visit: { footprintAreaId: before.visit.footprintAreaId, placeName: before.visit.placeName, ...details, revision: expectedRevision + 1 }
+      visit: { footprintAreaId: before.visit.footprintAreaId, placeName: before.visit.placeName, ...details, ...rateVisit(visitRatings(before.visit, before.authorId), memberId, details.rating), revision: expectedRevision + 1 }
     };
 
     for (const photo of removedPhotos) this.mediaAssets.delete(photo.id);
@@ -2615,21 +2616,8 @@ export class InMemoryPartnerSpaceStore {
       throw new PartnerSpaceError("NOTICE_NOT_FOUND", "共享卡片告知不存在或不可访问。");
     }
 
-    const noticeCreatedAt = dateValue(notice.createdAt);
-    let dismissedAny = false;
-    this.sharedCardNotices.forEach((candidate) => {
-      if (candidate.spaceId !== options.spaceId || candidate.createdBy === options.memberId) return;
-      if (dateValue(candidate.createdAt) > noticeCreatedAt) return;
-      const candidateMemory = this.memories.get(candidate.memoryCardId);
-      if (!candidateMemory || candidateMemory.spaceId !== options.spaceId || candidateMemory.visibility !== "shared") {
-        return;
-      }
-      if (!candidate.dismissedBy.includes(options.memberId)) {
-        candidate.dismissedBy.push(options.memberId);
-        dismissedAny = true;
-      }
-    });
-    if (dismissedAny) {
+    if (!notice.dismissedBy.includes(options.memberId)) {
+      notice.dismissedBy.push(options.memberId);
       this.afterMutation();
     }
     return cloneSharedCardNotice(notice);
@@ -3334,7 +3322,7 @@ function cloneRecord(record: V2SharedRecord): V2SharedRecord {
   return {
     ...record,
     ...(record.comments && { comments: record.comments.map(comment => ({ ...comment, unreadBy: comment.unreadBy?.slice() })) }),
-    visit: record.visit ? { ...record.visit, tags: record.visit.tags ? [...record.visit.tags] : undefined } : undefined,
+    visit: record.visit ? { ...record.visit, ratings: { ...visitRatings(record.visit, record.authorId) }, tags: record.visit.tags ? [...record.visit.tags] : undefined } : undefined,
     memoryCardIds: [...record.memoryCardIds],
     mediaAssetIds: [...record.mediaAssetIds]
   };

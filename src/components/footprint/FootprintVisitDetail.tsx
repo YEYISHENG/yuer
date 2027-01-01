@@ -137,7 +137,7 @@ export function FootprintVisitDetail({
             <h2>{visit.placeName}</h2>
             <p>{[categoryLabel, formatFootprintVisitDay(visit.visitedOn), visit.visitedTime].filter(Boolean).join(" · ")}</p>
           </div>
-          {visit.rating !== undefined ? <strong className="visit-detail-score"><Star size={16} />{visit.rating} 分</strong> : null}
+          {visit.rating !== undefined ? <strong className="visit-detail-score"><Star size={16} />{entry.scores && "均分 "}{visit.rating} 分</strong> : null}
         </header>
         {address ? <p className="visit-detail-address"><MapPin size={15} />{address}</p> : null}
         {onOpenPlace || safeLink ? (
@@ -147,6 +147,7 @@ export function FootprintVisitDetail({
           </div>
         ) : null}
         <dl className="visit-detail-facts">
+          {entry.scores?.map(({name, rating}, index) => <div key={index}><dt>{name}的评分</dt><dd>{rating === undefined ? "未评分" : rating + " 分"}</dd></div>)}
           <div><dt>记录人</dt><dd>{entry.author}</dd></div>
           {visit.revisit ? <div><dt>再去意愿</dt><dd>{revisitLabels[visit.revisit]}</dd></div> : null}
           {visit.pricePerPerson !== undefined ? <div><dt>人均</dt><dd>¥{visit.pricePerPerson}</dd></div> : null}

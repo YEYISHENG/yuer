@@ -127,16 +127,6 @@ export function MemorySection({
   const memoryDetailId = selectedMemory?.id;
   const showMobileDetail = mobileDetailId !== null && mobileDetailId === memoryDetailId;
   const isEditingLocalMemory = Boolean(selectedMemory && editingLocalMemoryId === selectedMemory.id);
-  const activeSharedNotice = sharedMemories
-    .filter((memory) => memory.sharedNoticedBy && !memory.sharedNoticeDismissed)
-    .sort((left, right) => {
-      const leftTime = new Date(left.sharedNoticedAt ?? left.updatedAt ?? left.createdAt).getTime();
-      const rightTime = new Date(right.sharedNoticedAt ?? right.updatedAt ?? right.createdAt).getTime();
-      return rightTime - leftTime;
-    })[0];
-  const activeV2SharedNotice = v2SharedCardNotices
-    .slice()
-    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
   const deleteRequesterLabel = selectedMemory?.deleteRequestedBy ? actorLabels[selectedMemory.deleteRequestedBy] : "";
   const deleteActionLabel =
     selectedMemory?.visibility === "shared"
@@ -169,9 +159,11 @@ export function MemorySection({
             <button
               className={`memory-list-item ${memory.visibility} ${selectedMemory?.id === memory.id ? "active" : ""}`}
               key={memory.id}
+              data-fresh={memory.visibility === "shared" && !!memory.sharedNoticedBy && !memory.sharedNoticeDismissed}
               type="button"
               onClick={() => {
                 setMobileDetailId(memory.id);
+                if (memory.sharedNoticedBy && !memory.sharedNoticeDismissed) onDismissSharedNotice(memory.id);
                 onSelectMemory(memory.id);
               }}
             >
@@ -188,7 +180,7 @@ export function MemorySection({
     <section className="memory-section" aria-label="记忆卡片库">
       {journalWorkspace && v2ActiveMember ? <MemoryJournal workspace={journalWorkspace}
         cards={v2Memories} proposals={v2Proposals} activeMember={v2ActiveMember} members={v2Members} assets={v2MediaAssets}
-        notice={activeV2SharedNotice} selectedId={selectedV2MemoryId} busy={v2MemoryBusy}
+        notices={v2SharedCardNotices} selectedId={selectedV2MemoryId} busy={v2MemoryBusy}
         organize={organize} onSelect={onSelectV2Memory} onDismiss={onDismissV2SharedCardNotice}
         onSource={onFocusV2SourceRecord} onDeletePrivate={onDeleteV2PrivateMemory}
         onDeleteShared={onUpdateV2SharedMemoryDeleteRequest}
@@ -271,18 +263,6 @@ export function MemorySection({
         >
           <div className="memory-list" aria-label="记忆卡片列表">
               {renderMemoryGroup("私密卡片", privateMemories)}
-              {activeSharedNotice ? (
-                <div className="shared-card-notice" role="status">
-                  <span>
-                    {actorLabels[activeSharedNotice.sharedNoticedBy ?? "me"]}{" "}
-                    {formatMemoryTime(activeSharedNotice.sharedNoticedAt)}保存了共享卡片
-                  </span>
-                  <button type="button" onClick={() => onDismissSharedNotice(activeSharedNotice.id)}>
-                    <X size={14} />
-                    知道了
-                  </button>
-                </div>
-              ) : null}
               {renderMemoryGroup("共享卡片", sharedMemories)}
           {showExample ? <OnboardingExample kind="memory" /> : !memories.length && <p className="empty-memory">点「新建卡片」，记下一个小偏好。</p>}
         </div>

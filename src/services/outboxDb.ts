@@ -28,6 +28,7 @@ export type Operation =
   | { type: "favorite"; value: V3FootprintFavorite; remove: boolean }
   | {
       type: "visit";
+      editorId?: string;
       value: V2SharedRecord;
       area?: V3FootprintArea;
       destination?: V3FootprintVisitDestination;

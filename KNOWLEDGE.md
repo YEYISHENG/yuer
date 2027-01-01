@@ -62,3 +62,5 @@
 - [安静提醒](shared/reminder.ts)关联的步骤可能由两人共用。仅移除提醒和完成步骤必须分别校验[本机投影](src/services/outboxProjection.ts)与[空间写入](server/partnerSpace.ts)。[回归入口](docs/ui-audit.md#连续阅读和手势验收)。
 
 - 验证吸顶工具的阅读位置时，定位器点击会自动滚动到留白区。用[移动端坐标触摸](tests/ideas-interaction.spec.ts)测量开关面板前后的滚动量。
+
+- 历史手工地点可能没有地图编号。[保存分支](src/features/footprints/FootprintView.tsx)和[回归用例](tests/prototype.spec.ts)覆盖此类地点。旧单分归属及双人均分见[足迹决策](docs/adr/0041-footprint-place-search.md#到访记录)。

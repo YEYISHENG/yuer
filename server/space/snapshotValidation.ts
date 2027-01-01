@@ -1,3 +1,4 @@
+import { averageVisitRating } from "../../shared/footprintVisit.js";
 import {
   type V2StoreSnapshot,
   type V2StoreSnapshotCounts,
@@ -157,6 +158,12 @@ export function validateV2StoreSnapshot(snapshot: V2StoreSnapshot): V2StoreValid
 
   snapshot.records.forEach((record) => {
     requireSpaceAndMember("共享记录", record.id, record.spaceId, record.authorId, memberIdsBySpace, spaceIds, issues);
+    if (record.visit?.ratings && averageVisitRating(record.visit.ratings) !== record.visit.rating) {
+      issues.push(`到访记录 ${record.id} 的均分与成员评分不一致。`);
+    }
+    for (const id of Object.keys(record.visit?.ratings ?? {})) {
+      requireSpaceAndMember("到访评分", record.id, record.spaceId, id, memberIdsBySpace, spaceIds, issues);
+    }
     if (record.visit?.footprintAreaId) {
       const area = snapshot.footprintAreas.find((item) => item.id === record.visit?.footprintAreaId);
       if (!area || area.spaceId !== record.spaceId || area.visibility !== "shared") {

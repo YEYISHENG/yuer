@@ -11,17 +11,19 @@ export type AcceptPlan = (id: string, input: TakePlan) => Promise<void>;
 
 export function PlanCandidate({
   item,
-  onTake,
+  open, setOpen, onTake,
   onDismiss,
   busy
 }: {
   item: V3TodayInspiration;
+  open: boolean;
+  setOpen: (open: boolean) => void;
   onTake: AcceptPlan;
   onDismiss: (element:HTMLElement) => void;
   busy: boolean;
 }) {
   const plan = item.plan!;
-  const [open, setOpen] = useState(false);
+
   const [shared, setShared] = useState(!plan.private);
   const [date, setDate] = useState(plan.when?.slice(0, 10) ?? "");
   const [time, setTime] = useState(plan.when?.slice(11) ?? "");

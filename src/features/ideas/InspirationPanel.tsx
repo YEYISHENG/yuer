@@ -13,7 +13,7 @@ import {
   type V3TodayInspiration,
 } from "../../services/partnerSpaceClient";
 import {
-  createV3ServerInspirationDraft,
+  buildAcceptV3TodayInspirationOptions, createV3ServerInspirationDraft,
   type V3ServerInspirationDraft,
 } from "../../services/v3JourneyFlow";
 import { useState } from "react";
@@ -32,7 +32,7 @@ export function TodayInspirationPanel({
   inspirations: TodayInspiration[];
   providerStatus: string;
   onGenerate: (options: InspirationGenerationOptions) => Promise<void>;
-  onAccept: (inspiration: TodayInspiration) => void;
+  onAccept: (inspiration: TodayInspiration, direct?: boolean) => void;
   onDismiss: (inspirationId: string,element:HTMLElement) => void;
   onSaveAsMemory: (inspiration: TodayInspiration) => void;
 }) {
@@ -46,7 +46,7 @@ export function TodayInspirationPanel({
           {providerStatus ? <div className="today-inspiration-status" role="status" aria-label="今日灵感生成状态">{providerStatus}</div> : null}
           <div className="today-inspiration-list">
             {inspirations.length ? (
-              <InspirationDeck>{inspirations.map((inspiration) => (
+              <InspirationDeck items={inspirations} take={i=>onAccept(inspirations[i],true)}>{inspirations.map((inspiration) => (
                 <article data-inspiration={inspiration.id} className="today-inspiration-card" key={inspiration.id}>
                   <div className="proposal-topline">
                     <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>{proposalLabels[inspiration.kindHint]}倾向</span>
@@ -112,7 +112,7 @@ export function ServerInspirationPreview({
   onSaveAsMemory: (inspiration: V3TodayInspiration, draft: V3ServerInspirationDraft) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, V3ServerInspirationDraft>>({});
-  const [activeDialog, setActiveDialog] = useState<{ mode: "proposal" | "memory"; inspirationId: string } | null>(null);
+  const [activeDialog, setActiveDialog] = useState<{ mode: "proposal" | "memory" | "plan"; inspirationId: string } | null>(null);
   function getDraft(inspiration: V3TodayInspiration) {
     return drafts[inspiration.id] ?? createV3ServerInspirationDraft(inspiration);
   }
@@ -146,8 +146,18 @@ export function ServerInspirationPreview({
             </div>
           ) : null}
           <div className="server-inspiration-preview-list">
-            <InspirationDeck>{inspirations.map((inspiration) => inspiration.plan?
-              <PlanCandidate item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
+            <InspirationDeck items={inspirations} take={i=>{
+              if (isBusy) return;
+              const item = inspirations[i];
+              const draft = getDraft(item);
+              if (item.plan) setActiveDialog({mode:"plan", inspirationId:item.id});
+              else if (item.personal || buildAcceptV3TodayInspirationOptions(item,draft).footprintPlan)
+                setActiveDialog({mode:"proposal", inspirationId:item.id});
+              else onAccept(item,draft);
+            }}>{inspirations.map((inspiration) => inspiration.plan?
+              <PlanCandidate open={activeDialog?.mode === "plan" && activeDialog.inspirationId === inspiration.id}
+                setOpen={open=>setActiveDialog(open ? {mode:"plan",inspirationId:inspiration.id} : null)}
+                item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
               <article key={inspiration.id} data-inspiration={inspiration.id}>
                 <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
                   {proposalLabels[inspiration.kindHint as ProposalKind]}倾向

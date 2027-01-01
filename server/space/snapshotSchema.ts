@@ -1,3 +1,4 @@
+import { ratingSchema } from "../../shared/rating.js";
 import { calendarSchema, planSchema } from "../../shared/planner.js";
 import { memoryJournalSchema, memoryReviewSchema } from "../../shared/memoryJournal.js";
 import { z } from "zod";
@@ -104,6 +105,7 @@ const sharedRecordSchema = z.object({
   memoryCardIds: z.array(z.string().trim().min(1)),
   mediaAssetIds: z.array(z.string().trim().min(1)),
   visit: footprintVisitFieldsSchema.extend({
+    ratings: z.record(z.string(), ratingSchema).optional(),
     revision: z.int().nonnegative().optional(),
     footprintAreaId: z.string().trim().min(1).optional(),
     placeName: z.string().trim().min(1)

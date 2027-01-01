@@ -119,8 +119,8 @@ export async function deliver(job: Job, token: string) {
         return { ...op, value: (await api.publishV2Draft(s, draftId, [], token, id)).record };
       }
       case "visit": {
-        const { revision, footprintAreaId, placeName, ...fields } = op.value.visit!;
-        const data = { ...fields, content: op.value.content, mediaAssetIds: ids(op.value.mediaAssetIds) };
+        const { revision, footprintAreaId, placeName, ratings, ...fields } = op.value.visit!;
+        const data = { ...fields, rating: op.editorId ? ratings?.[op.editorId] : fields.rating, content: op.value.content, mediaAssetIds: ids(op.value.mediaAssetIds) };
         const value = op.destination
           ? await api.recordV3FootprintVisit(
               s,

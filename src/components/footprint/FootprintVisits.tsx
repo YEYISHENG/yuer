@@ -1,3 +1,5 @@
+import { confirmAction } from "../confirmDialog";
+import { FilterRow } from "../../ui/Collection";
 import { useBatch } from "../../ui/Collection";
 import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -37,6 +39,7 @@ export type FootprintVisitDraft = Omit<V3CreateFootprintVisit, "destination" | "
 export type FootprintVisitEntry = {
   id: string;
   visit: V3FootprintVisit;
+  scores?: {name: string; rating?: number}[];
   author: string;
   canDelete: boolean;
   content: string;
@@ -76,13 +79,14 @@ function NewVisitPhoto({ file }: { file: File }) {
 }
 
 export function FootprintVisitComposer({
-  placeName, category, shared, maxPhotoBytes, existing, memberId, outings, mediaAssets, onSave, onClose
+  placeName, category, shared, maxPhotoBytes, existing, memberId, outings, mediaAssets, onSave, onPrivate, onClose
 }: {
   placeName: string;
   category?: string;
   shared: boolean;
   maxPhotoBytes: number;
   existing?: FootprintVisitEntry;
+  onPrivate?: () => Promise<void>;
   memberId?: string | null;
   outings: readonly string[];
   mediaAssets: V2MediaAsset[];
@@ -98,7 +102,8 @@ export function FootprintVisitComposer({
     return new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   });
   const [time, setTime] = useState(visit?.visitedTime ?? "");
-  const [rating, setRating] = useState(visit?.rating);
+  const [mode, setMode] = useState<"visit" | "private">("visit");
+  const [rating, setRating] = useState(memberId && visit?.ratings ? visit.ratings[memberId] : visit?.rating);
   const [primaryCategory, setPrimaryCategory] = useState(visit?.category ?? "");
   const [subcategory, setSubcategory] = useState(visit?.subcategory ?? "");
   const [cost, setCost] = useState(visit?.pricePerPerson?.toString() ?? "");
@@ -134,6 +139,14 @@ export function FootprintVisitComposer({
           event.preventDefault();
           if (saving) return;
 
+          if (mode === "private" && onPrivate) {
+            if (dirty && !await confirmAction("仅保存地点，放弃已填的到访信息和照片？")) return;
+            setSaving(true);
+            try { await onPrivate(); onClose(); }
+            catch (cause) { setError(cause instanceof Error ? cause.message : "保存地点失败"); }
+            finally { setSaving(false); }
+            return;
+          }
           if (!date) {
             setError("请选择到访日期。");
             return;
@@ -167,10 +180,13 @@ export function FootprintVisitComposer({
           }
         }}>
           <p className="footprint-visit-venue"><MapPin size={16} /> {placeName}</p>
+          {onPrivate && <FilterRow label="保存方式" options={{visit:"记录到访",private:"仅存私密地点"}}
+            value={mode} change={setMode} disabled={saving || processingPhotos} />}
+          {mode === "private" ? <p>只保存地点，TA 看不到，也不会发布到访记录。</p> : <>
           <div className="visit-quick-fields">
             <DatePicker compact value={date} onChange={setDate} title="选择到访日期"
               ariaLabel="到访日期" allowClear={false} disabled={saving} />
-            <StarRating label="评分" unit="分" value={rating} onChange={setRating} disabled={saving} />
+            <StarRating label={existing && shared ? "我的评分" : "评分"} unit="分" value={rating} onChange={setRating} disabled={saving} />
           </div>
           <label>到访备注<textarea rows={3} value={content} maxLength={2000} placeholder="那天有什么值得记住？" onChange={(event) => setContent(event.currentTarget.value)} /></label>
           <label className="footprint-visit-photo-picker">
@@ -281,13 +297,14 @@ export function FootprintVisitComposer({
             </div>
           </details>
 
+          </>}
           {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
           <footer className="modal-footer visit-form-footer">
             <button type="button" className="ghost-button" disabled={saving} onClick={close}>
               取消
             </button>
             <button className="primary-button" type="submit" disabled={saving || processingPhotos}>
-              <Plus size={17} />{saving ? "保存中" : processingPhotos ? "处理照片中…" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
+              <Plus size={17} />{saving ? "保存中" : processingPhotos ? "处理照片中…" : mode === "private" ? "保存私密地点" : existing ? "保存修改" : shared ? "保存并共享" : "保存到访"}
             </button>
           </footer>
         </form>

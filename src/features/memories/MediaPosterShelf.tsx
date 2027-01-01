@@ -51,12 +51,13 @@ export function MediaPosterShelf({
   activeMember,
   members,
   media,
-  onOpen
+  fresh, onOpen
 }: {
   entries: V2MemoryCard[];
   activeMember: V2Member;
   members: V2Member[];
   media: Map<string, V2MediaAsset>;
+  fresh: ReadonlyMap<string, string>;
   onOpen: (card: V2MemoryCard, triggerNode: HTMLElement) => void;
 }) {
   const railRef = useRef<HTMLDivElement>(null);
@@ -231,7 +232,7 @@ export function MediaPosterShelf({
                 buttonRefs.current[idx] = node;
               }}
               className={isFocused ? "is-focused" : undefined}
-              data-memory-id={card.id}
+              data-memory-id={card.id} data-fresh={fresh.has(card.id)}
               data-work-kind={work.kind}
               onClick={(event) => {
                 if (dragStateRef.current.moved) {

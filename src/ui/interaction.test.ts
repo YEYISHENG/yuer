@@ -10,7 +10,7 @@ test("到访和书影音支持 0.1 分刻度，拒绝越界和额外精度", () 
   }
 });
 
-import { wheelDate, moveScore } from "./wheelValues";
+import { advanceWheel, WHEEL_RUBBER_LIMIT, wheelDate, moveScore } from "./wheelValues";
 test("日期自动限位但保留用户原日，闰年和世纪年遵守公历", () => {
   assert.equal(wheelDate(2028, 2, 31), "2028-02-29");
   assert.equal(wheelDate(2100, 2, 31), "2100-02-28");
@@ -19,6 +19,54 @@ test("日期自动限位但保留用户原日，闰年和世纪年遵守公历",
   assert.equal(moveScore(50, 1), 50);
   assert.equal(moveScore(10, -1), 9);
   assert.equal(moveScore(5, -1), 5);
+});
+
+test("滚轮触底或触顶大幅拉动时保持单调平滑阻尼，不发生跳变抖动", () => {
+  const bounds = { min: 0, max: 5, step: 1, loop: false };
+  // 1. 已在底部 (max=5) 连续大幅向上拉动：offset 严格单调递增且收敛于上限内，绝不出现 0.5 -> 0.28 回跳
+  let state = { value: 5, raw: 0, over: 0 };
+  let prevOffset = 0;
+  for (let i = 0; i < 20; i++) {
+    const next = advanceWheel(state, 0.25, bounds);
+    assert.equal(next.value, 5);
+    assert.equal(next.hitEdge, true);
+    assert.ok(next.offset > prevOffset, `offset 应单调递增: ${next.offset} vs ${prevOffset}`);
+    assert.ok(next.offset <= WHEEL_RUBBER_LIMIT);
+    prevOffset = next.offset;
+    state = next;
+  }
+
+  // 2. 已在顶部 (min=0) 连续大幅向下拉动：offset 严格单调递减且不回跳
+  state = { value: 0, raw: 0, over: 0 };
+  prevOffset = 0;
+  for (let i = 0; i < 20; i++) {
+    const next = advanceWheel(state, -0.25, bounds);
+    assert.equal(next.value, 0);
+    assert.equal(next.hitEdge, true);
+    assert.ok(next.offset < prevOffset, `offset 应单调递减: ${next.offset} vs ${prevOffset}`);
+    assert.ok(next.offset >= -WHEEL_RUBBER_LIMIT);
+    prevOffset = next.offset;
+    state = next;
+  }
+
+  // 3. 高速单帧跨格直撞底边：只扣除实际移动格数，绝不倒退抽动
+  const fastHit = advanceWheel({ value: 4, raw: 0, over: 0 }, 2.6, bounds);
+  assert.equal(fastHit.value, 5);
+  assert.equal(fastHit.moved, true);
+  assert.equal(fastHit.hitEdge, true);
+  assert.ok(fastHit.offset > 0 && fastHit.offset <= WHEEL_RUBBER_LIMIT);
+
+  // 4. 边界拉扯后反向拉回：无缝回到正常区间并可继续切回上一格
+  const pulled = advanceWheel({ value: 5, raw: 0, over: 0 }, 0.8, bounds);
+  const releasedBack = advanceWheel(pulled, -1.6, bounds);
+  assert.equal(releasedBack.value, 4);
+  assert.equal(releasedBack.hitEdge, false);
+  assert.equal(releasedBack.over, 0);
+
+  // 5. 循环滚轮（月份 / 小时 / 分钟）跨界无缝循环
+  const wrapped = advanceWheel({ value: 12, raw: 0, over: 0 }, 0.8, { min: 1, max: 12, step: 1, loop: true });
+  assert.equal(wrapped.value, 1);
+  assert.equal(wrapped.hitEdge, false);
 });
 
 import { createFeedback, defaults, patterns } from "./feedback";

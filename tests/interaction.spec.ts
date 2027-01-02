@@ -137,3 +137,53 @@ test("触屏滚动月份经过刻度才有反馈，轻点中心确认", async ({
   await page.touchscreen.tap(x, y);
   await expect(month).toHaveCount(0);
 });
+
+test("评分与归档滚轮触底大幅拉动时平滑阻尼无抖动", async ({ page }) => {
+  await page.goto("/");
+  await openPrototypeTab(page, "记录");
+  const allBtn = page.getByRole("button", { name: /全部记录/ });
+  if (await allBtn.count()) await allBtn.click();
+  else {
+    await page.evaluate(() => {
+      const now = new Date().toISOString();
+      localStorage.setItem("shared-memory-space:v1", JSON.stringify({
+        records: [{ id: "r1", author: "me", content: "测试滚轮边界", memoryCardIds: [], mediaAssetIds: [], createdAt: now }],
+        proposals: []
+      }));
+    });
+    await page.reload();
+    await openPrototypeTab(page, "记录");
+    await page.getByRole("button", { name: /全部记录/ }).click();
+  }
+
+  const year = page.getByRole("spinbutton", { name: "年份" });
+  await expect(year).toBeVisible();
+  await year.press("End");
+  const box = (await year.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: startY }] });
+  const samples: number[] = [];
+  for (let i = 1; i <= 14; i++) {
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: startY - i * 8 }] });
+    const ty = await year.evaluate((el) => {
+      const active = el.querySelectorAll("span");
+      for (const s of active) {
+        if (s.textContent?.includes("年")) {
+          const m = /translateY\((-?\d+(?:\.\d+)?)%\)/.exec(s.style.transform);
+          if (m) return Number(m[1]);
+        }
+      }
+      return 0;
+    });
+    samples.push(ty);
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+  // 拉到底继续向上拖时，translateY 应单调向负方向趋稳，不能出现超过 5% 的反向跳变抖动
+  for (let i = 1; i < samples.length; i++) {
+    expect(samples[i]).toBeLessThanOrEqual(samples[i - 1] + 0.5);
+  }
+  expect(samples.at(-1)!).toBeGreaterThan(-40);
+});

@@ -177,7 +177,14 @@ export function GlassDualRatingCard({
               </div>
               <div className="glass-dual-rating-body">
                 <strong className={`glass-dual-rating-num${item.score === undefined ? " is-empty" : ""}`}>
-                  {item.score !== undefined ? item.score.toFixed(1) : emptyText}
+                  {item.score !== undefined ? (
+                    <>
+                      {item.score.toFixed(1)}
+                      <span className="glass-dual-rating-unit"> {unit}</span>
+                    </>
+                  ) : (
+                    emptyText
+                  )}
                 </strong>
                 <GlassStars score={item.score ?? 0} size={13} popNonce={popCounts[index] ?? 0} />
               </div>

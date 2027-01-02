@@ -291,6 +291,14 @@ button.glass-dual-rating-cell:active:not(:disabled) {
   color: var(--muted);
 }
 
+.glass-dual-rating-unit {
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
 .glass-dual-rating[data-resonant="true"] .glass-dual-rating-cell:first-child {
   padding-right: 19px;
 }

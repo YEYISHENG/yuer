@@ -132,12 +132,33 @@ export function FootprintPlaceDetailDialog({
     }
   }
 
+  const addressLine = place.address && place.city && place.address.startsWith(place.city)
+    ? place.address
+    : [place.city, place.address].filter(Boolean).join(" ");
+
   return (
     <FootprintDialogShell title={place.name} eyebrow={place.category ?? "地图地点"} onClose={onClose}>
       {(close) => (
         <div className="footprint-place-dialog-body">
-          <div className="footprint-place-cover-stage">
-            <FootprintCoverImage representativeImageUrl={place.representativeImageUrl} mediaAssets={[]} alt={`${place.name}代表图片`} />
+          <div className={`footprint-place-cover-stage${place.representativeImageUrl ? " has-photo" : " is-radar"}${isLit ? " is-lit" : ""}`}>
+            {place.representativeImageUrl ? (
+              <FootprintCoverImage representativeImageUrl={place.representativeImageUrl} mediaAssets={[]} alt={`${place.name}代表图片`} />
+            ) : (
+              <div className="footprint-place-radar" aria-hidden="true">
+                <svg className="footprint-radar-grid" viewBox="0 0 320 96" fill="none">
+                  <path d="M0 28 Q 92 14, 174 42 T 320 26" />
+                  <path d="M0 72 Q 108 56, 204 80 T 320 64" />
+                  <path d="M76 0 L 98 96" />
+                  <path d="M196 0 L 172 96" />
+                  <path d="M262 0 L 280 96" />
+                </svg>
+                <span key={`r-${pulseNonce}-${isLit ? "1" : "0"}`} className="footprint-radar-beacon">
+                  <i className="footprint-radar-ring is-first" />
+                  <i className="footprint-radar-ring is-second" />
+                  <span className="footprint-radar-core"><MapPin size={14} /></span>
+                </span>
+              </div>
+            )}
             <span className={`footprint-place-signal${isLit ? " is-lit" : ""}`} data-pulse={pulseNonce || undefined}>
               <i aria-hidden="true" />
               <span>{isLit ? "已点亮" : "未点亮"}</span>
@@ -158,7 +179,7 @@ export function FootprintPlaceDetailDialog({
               />
             </label>
           ) : null}
-          {place.address || place.city ? <p>{[place.city, place.address].filter(Boolean).join(" ")}</p> : null}
+          {addressLine ? <p>{addressLine}</p> : null}
           {place.phoneNumber ? <small>电话：{place.phoneNumber}</small> : null}
           {place.detailUrl ? (
             <a href={place.detailUrl} target="_blank" rel="noreferrer">

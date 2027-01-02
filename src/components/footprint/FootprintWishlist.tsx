@@ -50,78 +50,45 @@ export function FootprintWishlist({
 
   return (
     <section className="footprint-visit-panel" role="tabpanel" aria-label="想去清单">
-      <div className="footprint-wishlist-head">
-        <div
-          ref={priorityPill.containerRef}
-          className="footprint-visit-grouping footprint-wishlist-priorities footprint-savo-tabs glass-pill-bar"
-          role="group"
-          aria-label="地点优先级"
-          {...priorityPill.pointerHandlers}
-        >
-          <GlassActivePill
-            pillRef={priorityPill.pillRef}
-            style={priorityPill.pillStyle}
-            ready={priorityPill.isReady}
-            gliding={priorityPill.isGliding}
-            dragging={priorityPill.isDragging}
-            variant="segment"
-          />
-          <button type="button" aria-pressed={priority === "want"} onClick={() => setPriority("want")}>想去</button>
-          <button type="button" aria-pressed={priority === "must"} onClick={() => setPriority("must")}>必去</button>
-        </div>
-        <button className="footprint-wishlist-map-link" type="button" onClick={onSelectOnMap}>
-          <MapPin size={14} aria-hidden="true" />去地图找地点
-        </button>
+      <div
+        ref={priorityPill.containerRef}
+        className="footprint-visit-grouping footprint-wishlist-priorities glass-segment-track glass-pill-bar"
+        role="group"
+        aria-label="地点优先级"
+        {...priorityPill.pointerHandlers}
+      >
+        <GlassActivePill
+          pillRef={priorityPill.pillRef}
+          style={priorityPill.pillStyle}
+          ready={priorityPill.isReady}
+          gliding={priorityPill.isGliding}
+          dragging={priorityPill.isDragging}
+          variant="segment"
+        />
+        <button type="button" aria-pressed={priority === "want"} onClick={() => setPriority("want")}>想去</button>
+        <button type="button" aria-pressed={priority === "must"} onClick={() => setPriority("must")}>必去</button>
       </div>
       <div key={priority} className="subview-stage" data-transition={transitionDir}>
-        {visible.length ? (
-          <div className="footprint-wishlist-list">
-            <Collection items={visible} scope={priority} initial={6} step={12}>{(place) => (
-              <article className="footprint-wishlist-row" key={place.id}>
-                <button
-                  className={`footprint-wishlist-star${priority === "must" ? " is-must" : ""}`}
-                  type="button"
-                  aria-label={priority === "want" ? "标为必去" : "移回想去"}
-                  title={priority === "want" ? "标为必去" : "移回想去"}
-                  disabled={Boolean(pending)}
-                  onClick={() => void update(place, priority === "want" ? "must" : "want")}
-                >
-                  <Star size={15} fill={priority === "must" ? "currentColor" : "none"} aria-hidden="true" />
-                </button>
-                <div className="footprint-wishlist-copy">
-                  <h3>{place.name}</h3>
-                  <p className="footprint-visit-card-meta">
-                    <span>{place.address || place.city}</span>
-                    {visitedPlaceIds.has(place.placeId) ? <small className="visit-revisit-chip">已到访</small> : null}
-                  </p>
-                </div>
-                <div className="footprint-wishlist-row-actions">
-                  <button
-                    className="footprint-wishlist-checkin"
-                    type="button"
-                    aria-label="记一次到访"
-                    onClick={() => onRecordVisit(place)}
-                  >
-                    打卡
-                  </button>
-                  <button
-                    className="footprint-wishlist-remove"
-                    type="button"
-                    aria-label="移出清单"
-                    title="移出清单"
-                    disabled={Boolean(pending)}
-                    onClick={(e) => void update(place, "remove", e.currentTarget.closest("article"))}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              </article>
-            )}</Collection>
+      {visible.length ? <Collection items={visible} scope={priority} initial={4} step={12}>{(place) => (
+        <article className="footprint-visit-card" key={place.id}>
+          <h3>{place.name}</h3>
+          <p className="footprint-visit-card-meta">
+            {place.address || place.city}
+            {visitedPlaceIds.has(place.placeId) ? <small>已到访</small> : null}
+          </p>
+          <div className="footprint-wishlist-actions">
+            <button className="ghost-button" type="button" onClick={() => onRecordVisit(place)}><MapPin size={15} />记一次到访</button>
+            <button className="ghost-button" type="button" disabled={Boolean(pending)}
+              onClick={() => void update(place, priority === "want" ? "must" : "want")}>
+              <Star size={15} />{priority === "want" ? "标为必去" : "移回想去"}
+            </button>
+            <button className="ghost-button danger" type="button" disabled={Boolean(pending)}
+              onClick={e => void update(place, "remove", e.currentTarget.closest("article"))}><Trash2 size={15} />移出清单</button>
           </div>
-        ) : (
-          <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>
-        )}
+        </article>
+      )}</Collection> : <p className="footprint-visit-empty">{priority === "want" ? "还没有想去的地点。" : "还没有标为必去的地点。"}</p>}
       </div>
+      <button className="ghost-button" type="button" onClick={onSelectOnMap}><MapPin size={15} />去地图找地点</button>
       {error ? <p className="footprint-cover-error" role="alert">{error}</p> : null}
     </section>
   );

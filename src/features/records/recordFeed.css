@@ -483,11 +483,16 @@
 
 .archive-wheels.wheel-bed {
   --row: 24px;
-  width: 128px;
+  width: 158px;
   height: calc(3.4 * var(--row));
   overflow: clip;
   mask-image: linear-gradient(transparent, black 23% 77%, transparent);
-  background: radial-gradient(ellipse 65% 27%, var(--accent-soft), transparent);
+  background: radial-gradient(ellipse 68% 27%, var(--accent-soft), transparent);
 }
-.archive-wheels .wheel-column:first-child { flex: 1.35; }
-.archive-wheels .wheel-column span { font-size: var(--font-body); }
+.archive-wheels .wheel-column:first-child { flex: 1.38; }
+.archive-wheels .wheel-column span { font-size: var(--font-label); white-space: nowrap; }
+@media (max-width: 360px) {
+  .archive-tools { gap: 6px; }
+  .archive-tools input { padding-inline: 10px; }
+  .archive-wheels.wheel-bed { width: 134px; }
+}

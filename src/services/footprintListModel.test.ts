@@ -13,7 +13,12 @@ import {
   toggleVisitGroup,
   type VisitGroupDisclosure
 } from "./footprintListModel";
-import { reviewFootprintVisits, summarizeFootprintVisits } from "./footprintVisitReview";
+import {
+  mergeRegionIntoPlace,
+  parseVisitRegion,
+  reviewFootprintVisits,
+  summarizeFootprintVisits
+} from "./footprintVisitReview";
 import { niceAxisCeiling } from "../ui/timeScale";
 
 test("地点列表按最近到访倒序排列，未到访地点紧随其后且可完整保留", () => {
@@ -185,4 +190,64 @@ test("趋势图纵轴上限取整为整洁刻度，跨年到访按年份封顶 1
   assert.equal(year2025.months[11].key, "2025-12");
   assert.equal(year2025.months[4].averageRating, 5);
   assert.equal(year2025.months[10].averagePrice, 80);
+});
+
+test("区域解析兼容重复直辖市前缀、倒序和括号区名，过滤小区园区误判，且回顾页同城缺区标为未标区", () => {
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 北京市 朝阳区三里屯路19号" }),
+    { city: "北京市", district: "朝阳区" }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 北京市海淀区中关村大街1号" }),
+    { city: "北京市", district: "海淀区" }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "海淀区, 北京市, 中国" }),
+    { city: "北京市", district: "海淀区" }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 三里屯(朝阳区)" }),
+    { city: "北京市", district: "朝阳区" }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 石景山区首钢园区" }),
+    { city: "北京市", district: "石景山区" }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 首钢园区 8 号" }),
+    { city: "北京市", district: undefined }
+  );
+  assert.deepEqual(
+    parseVisitRegion({ city: "北京市", address: "北京市 长安街小区 1 号" }),
+    { city: "北京市", district: undefined }
+  );
+
+  // mergeRegionIntoPlace 仅补齐缺失区县且避免重复市名
+  assert.deepEqual(
+    mergeRegionIntoPlace({ city: "北京市", address: "北京市 三里屯SOHO" }, { city: "北京市", district: "朝阳区" }),
+    { city: "北京市", address: "北京市 朝阳区 三里屯SOHO" }
+  );
+  assert.deepEqual(
+    mergeRegionIntoPlace({ city: "", address: "39.9350, 116.4540" }, { city: "北京市", district: "朝阳区" }),
+    { city: "北京市", address: "北京市 朝阳区" }
+  );
+
+  // 回顾页常去区域：同城已有海淀区时，缺区县的北京记录标为「北京市 · 未标区」且排在具体区县后；单城无区保持简洁城市名
+  const places = [
+    { id: "p-hd", city: "北京市", address: "北京市 海淀区 知春路 1 号" },
+    { id: "p-bj-nodist", city: "北京市", address: "三里屯路 19 号" },
+    { id: "p-lasa", city: "拉萨市", address: "八廓街" }
+  ];
+  const entries = [
+    { createdAt: "2026-12-20T12:00:00Z", visit: { footprintAreaId: "p-hd", placeName: "海淀店", visitedOn: "2026-12-20" } },
+    { createdAt: "2026-12-19T12:00:00Z", visit: { footprintAreaId: "p-bj-nodist", placeName: "无区北京店1", visitedOn: "2026-12-19" } },
+    { createdAt: "2026-12-18T12:00:00Z", visit: { footprintAreaId: "p-bj-nodist", placeName: "无区北京店2", visitedOn: "2026-12-18" } },
+    { createdAt: "2026-12-17T12:00:00Z", visit: { footprintAreaId: "p-lasa", placeName: "拉萨茶馆", visitedOn: "2026-12-17" } }
+  ];
+  const summary = summarizeFootprintVisits(entries, places, new Date("2026-12-27T12:00:00Z"));
+  assert.deepEqual(summary.regions, [
+    { label: "北京市 · 海淀区", count: 1 },
+    { label: "拉萨市", count: 1 },
+    { label: "北京市 · 未标区", count: 2 }
+  ]);
 });

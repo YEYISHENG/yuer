@@ -55,7 +55,7 @@ const resultSchema = z.object({
   regeocode: z
     .object({
       formatted_address: text,
-      addressComponent: z.object({ city: text, province: text }),
+      addressComponent: z.object({ city: text, province: text, district: text }),
       pois: z.array(poi).optional()
     })
     .optional()
@@ -81,20 +81,42 @@ async function query(
   return result;
 }
 
-function toPlace(item: z.infer<typeof poi>, city = ""): FootprintPlace[] {
+function joinAmapAddress(city: string, district: string, detail: string): string {
+  const parts: string[] = [];
+  const pushUnique = (segment: string) => {
+    const trimmed = segment.trim();
+    if (!trimmed) return;
+    if (parts.some((existing) => existing === trimmed || existing.includes(trimmed))) return;
+    parts.push(trimmed);
+  };
+  pushUnique(city);
+  pushUnique(district);
+  if (detail.trim()) {
+    const trimmedDetail = detail.trim();
+    if (parts.length && parts.every((prefix) => trimmedDetail.startsWith(prefix))) {
+      return trimmedDetail.slice(0, 500);
+    }
+    pushUnique(trimmedDetail);
+  }
+  return parts.join(" ").slice(0, 500);
+}
+
+function toPlace(item: z.infer<typeof poi>, city = "", district = ""): FootprintPlace[] {
   if (!item.name || !item.id || !item.location.includes(",")) return [];
   const [x, y] = item.location.split(",").map(Number);
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 180 || Math.abs(y) > 90) return [];
   const [lng, lat] = gcoord.transform([x, y], gcoord.GCJ02, gcoord.WGS84);
+  const resolvedCity = item.cityname || city;
+  const resolvedDistrict = item.adname || district;
   return [
     {
       id: "amap:" + item.id,
       name: item.name,
-      city: item.cityname || city,
+      city: resolvedCity,
       lng,
       lat,
       coordinateSystem: "wgs84",
-      address: [item.cityname || city, item.adname, item.address].filter(Boolean).join(" ").slice(0, 500),
+      address: joinAmapAddress(resolvedCity, resolvedDistrict, item.address),
       category: item.type.split(";").filter(Boolean).at(-1)?.slice(0, 80),
       phoneNumber: item.tel.split(";")[0]?.slice(0, 80) || undefined
     }
@@ -131,9 +153,10 @@ export async function findAmapPlaces(
     });
     const area = address?.addressComponent;
     city = area?.city || (/^(北京|上海|天津|重庆)市?$/.test(area?.province ?? "") ? area!.province : "");
+    const district = area?.district || "";
     if (data.action === "reverse") {
       const places = rankPlaces(
-        (address?.pois ?? []).flatMap((p) => toPlace(p, city)),
+        (address?.pois ?? []).flatMap((p) => toPlace(p, city, district)),
         { near, city }
       );
       const closest = places.find((p) => (p.distanceMeters ?? Infinity) <= 65);
@@ -149,7 +172,7 @@ export async function findAmapPlaces(
                 custom: true,
                 city,
                 name: "地图标记点",
-                address: address?.formatted_address ?? ""
+                address: address?.formatted_address || joinAmapAddress(city, district, "")
               }
             ]
       };

@@ -4,6 +4,8 @@ import { createCustomFootprintPlace, type FootprintPlace } from "./baiduMapSdk.j
 type NominatimAddress = {
   "ISO3166-2-lvl4"?: string;
   city?: string;
+  city_district?: string;
+  district?: string;
   town?: string;
   village?: string;
   municipality?: string;
@@ -76,9 +78,16 @@ function resolveOsmCity(address?: NominatimAddress): string {
 function resolveOsmAddress(item: NominatimItem): string {
   const addr = item.address;
   if (addr) {
+    const resolvedCity = resolveOsmCity(addr);
+    const districtCandidates = [addr.city_district, addr.district, addr.county, addr.city, addr.suburb]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part && part !== resolvedCity && !/^(?:北京|上海|天津|重庆)?城区$/.test(part)));
+    const district = districtCandidates.find((part) => /(?:自治县|自治旗|新区|区|县|旗)$/.test(part))
+      ?? districtCandidates[0];
     const parts = [
-      resolveOsmCity(addr), addr.city,
-      addr.suburb ?? addr.neighbourhood,
+      resolvedCity,
+      district,
+      addr.suburb && addr.suburb.trim() !== district ? addr.suburb : addr.neighbourhood,
       [addr.road, addr.house_number].filter(Boolean).join(" ")
     ].filter((part): part is string => Boolean(part && part.trim()));
     if (parts.length) return [...new Set(parts)].join(" ");

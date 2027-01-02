@@ -85,13 +85,24 @@ test("发布弹层收起草稿操作，缩短视口后仍可输入和发布",asy
   await expect(page.locator(".record-card").filter({hasText:"今天的风很轻"})).toBeVisible();
 });
 
-test("图表点入当天再清除日期",async({page})=>{
+test("图表点入当天直接展示年月日滚轮并可滚回全月和所有",async({page})=>{
   await page.getByRole("button",{name:"记录",exact:true}).click();
   const day=page.locator(".time-bars button").first();
   await expect(day).toBeVisible({timeout:1500});
   await day.click();
   await expect(page.locator(".record-card").first()).toBeVisible();
-  await page.getByRole("button",{name:/清除日期/}).click();
+  await expect(page.getByRole("button",{name:/清除日期/})).toHaveCount(0);
+  const year=page.getByRole("spinbutton",{name:"年份"});
+  const month=page.getByRole("spinbutton",{name:"月份"});
+  const date=page.getByRole("spinbutton",{name:"日期"});
+  await expect(year).toBeVisible();
+  await expect(month).toBeVisible();
+  await expect(date).toBeVisible();
+  await expect(date).toHaveAttribute("aria-valuetext",/\d{2}日/);
+  await date.press("Home");
+  await expect(date).toHaveAttribute("aria-valuetext","全月");
+  await year.press("Home");
+  await expect(year).toHaveAttribute("aria-valuetext","所有");
   await expect(page.getByRole("searchbox")).toBeVisible();
 });
 

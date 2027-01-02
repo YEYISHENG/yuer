@@ -3264,8 +3264,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <div className="archive-tools">
                 <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
                   onChange={event => { setVisibleRecordCount(recordPageSize); setArchiveQuery(event.target.value); }} />
-                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : <ArchiveWheels records={diaryRecords} value={archiveMonth}
-                  onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
+                <ArchiveWheels records={diaryRecords} value={archiveMonth}
+                  onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />
               </div>
             )}
             <FeedSection {...diaryProps} archiveIds={archive?.ids}

@@ -24,22 +24,16 @@
   font-size: var(--font-card-title);
 }
 
-.footprint-review-sheet,
-.footprint-review .time-trend {
+.footprint-review-sheet {
   min-width: 0;
-  padding: 14px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
-  border-radius: 0;
-  background: transparent;
-  background-image: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-}
-
-.footprint-review > .footprint-review-sheet:last-child {
-  border-bottom: 0;
+  padding: 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
 }
 
 .footprint-review-heading {
@@ -57,8 +51,8 @@
 }
 
 .footprint-review-total strong {
-  color: var(--accent-ink);
-  font-size: 30px;
+  color: var(--ink);
+  font-size: 32px;
   line-height: 1;
 }
 
@@ -70,7 +64,7 @@
 
 .footprint-review-day {
   margin-top: 10px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line);
 }
 
 .footprint-review-day h4 {
@@ -82,42 +76,12 @@
 
 .footprint-review-totals {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 0;
-  padding: 10px 0 14px;
-}
-
-.footprint-review-totals > div {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 0 6px;
-  border-right: 1px solid var(--line-soft);
-}
-
-.footprint-review-totals > div:last-child {
-  border-right: 0;
-}
-
-@media (max-width: 340px) {
-  .footprint-review-totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 0;
-  }
-
-  .footprint-review-totals > div:nth-child(2n) {
-    border-right: 0;
-  }
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
 }
 
 .footprint-review-totals dd {
-  font-size: 22px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.footprint-review-totals > div:first-child dd {
-  color: var(--accent-ink);
+  font-size: 23px;
 }
 
 .footprint-review-rank li,
@@ -127,12 +91,12 @@
   align-items: center;
   gap: 8px;
   min-height: 38px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 
 .footprint-review-place {
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   padding: 6px 0;
   border-width: 0 0 1px;
   border-radius: 0;
@@ -166,7 +130,6 @@
 .footprint-review-place > :is(.footprint-cover-image, .footprint-cover-placeholder) {
   width: 38px;
   height: 38px;
-  border-radius: 8px;
   flex-shrink: 0;
 }
 
@@ -177,10 +140,10 @@
 .footprint-review-periods {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--line-soft);
+  padding-bottom: 2px;
 }
 
 .footprint-review-periods::-webkit-scrollbar {
@@ -188,36 +151,26 @@
 }
 
 .footprint-review-periods button {
-  position: relative;
   flex: 0 0 auto;
-  min-height: 34px;
-  padding: 4px 2px 8px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--glass-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-control-bg);
   color: var(--muted);
-  font-size: var(--font-label);
+  font-size: var(--font-caption);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: color 160ms ease;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, transform 120ms ease;
 }
 
-.footprint-review-periods button:hover {
-  color: var(--ink);
+.footprint-review-periods button:active {
+  transform: scale(0.96);
 }
 
 .footprint-review-periods button.active {
-  color: var(--ink);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-weight: var(--weight-strong);
-}
-
-.footprint-review-periods button.active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
 }

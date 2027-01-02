@@ -339,10 +339,13 @@ test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排�
   await expect(regionGroups.nth(1).locator(".footprint-visit-group-toggle")).toHaveAttribute("aria-expanded", "false");
   await expect(regionGroups.nth(1).getByRole("article")).toHaveCount(0);
 
-  // 切换排序：统计不变，首条变为消费最高记录（拱墅茶馆 ¥118）
+  // 切换排序（一键循环：最近 -> 高分 -> 人均）：统计不变，首条变为消费最高记录（拱墅茶馆 ¥118）
   await review.getByRole("button", { name: "按时间", exact: true }).click();
-  await review.getByLabel("到访排序").click();
-  await page.getByRole("dialog", { name: "选择排序方式" }).getByRole("option", { name: /人均最高/ }).click();
+  const sortToggle = review.getByLabel("到访排序");
+  await sortToggle.click();
+  await expect(sortToggle).toHaveAttribute("data-sort", "rating");
+  await sortToggle.click();
+  await expect(sortToggle).toHaveAttribute("data-sort", "price");
   await expect(review.getByLabel("到访统计")).toContainText("7 个地点 · 19 次到访");
   await expect(dec.getByRole("article").first()).toContainText("拱墅茶馆");
 });
@@ -684,6 +687,8 @@ test.describe("足迹回顾", () => {
     await expect(review.locator(".visit-compact-row").first()).toBeVisible();
     await review.getByRole("button", { name: "切换海报画廊视图" }).click();
     await expect(review.locator(".footprint-visit-poster-card").first()).toBeVisible();
+    // 画廊模式采用无打断连续双列照片墙，不展示月份分组标题
+    await expect(review.locator(".footprint-visit-day")).toHaveCount(0);
     await review.locator(".footprint-visit-poster-card button").first().click();
     await expect(page.getByLabel("到访详情")).toBeVisible();
     await page.getByRole("button", { name: "返回到访列表" }).click();

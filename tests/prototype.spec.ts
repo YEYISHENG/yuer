@@ -210,12 +210,14 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await expect(review.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
   await expect(review.getByLabel("到访统计")).toContainText("2 个地点 · 3 次到访 · 平均 4.8 分", { timeout: 2500 });
   await expect(review.getByRole("region", { name: "2026年6月", exact: true })).toHaveCount(1);
-  await review.getByLabel("到访排序").click();
-  await partner.getByRole("dialog", { name: "选择排序方式" }).getByRole("option", { name: /人均最高/ }).click();
-  await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-20" })).toBeVisible();
-  await review.getByLabel("到访排序").click();
-  await partner.getByRole("dialog", { name: "选择排序方式" }).getByRole("option", { name: /评分最高/ }).click();
+  const sortToggle = review.getByLabel("到访排序");
+  // 最近 -> 高分 -> 人均 一键旋转循环，无需弹出选择框
+  await sortToggle.click();
+  await expect(sortToggle).toHaveAttribute("data-sort", "rating");
   await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
+  await sortToggle.click();
+  await expect(sortToggle).toHaveAttribute("data-sort", "price");
+  await expect(review.getByRole("article").first().getByRole("button", { name: "查看到访：河边咖啡 2026-06-20" })).toBeVisible();
   for (const [heading, groups] of [
     ["按区域", ["杭州市 · 西湖区", "杭州市 · 拱墅区"]],
     ["按分类", ["餐饮", "购物"]],

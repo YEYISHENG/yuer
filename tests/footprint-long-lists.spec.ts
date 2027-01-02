@@ -707,4 +707,132 @@ test.describe("足迹回顾", () => {
     await expect(eyeSwitch).toHaveAttribute("aria-checked", "false");
     await expect(eyeSwitch).toHaveAttribute("data-scope", "shared");
   });
+
+  test("回顾页自动按坐标补全历史缺区县地点，实在缺区时标为未标区并缓存结果", async ({ page }) => {
+    let reverseCalls = 0;
+    await page.route("https://nominatim.openstreetmap.org/reverse**", async (route) => {
+      reverseCalls += 1;
+      const url = new URL(route.request().url());
+      const lat = Number(url.searchParams.get("lat"));
+      if (Math.abs(lat - 39.935) < 0.01) {
+        await route.fulfill({
+          json: {
+            place_id: 901,
+            lat: "39.935",
+            lon: "116.454",
+            name: "三里屯小馆",
+            address: {
+              "ISO3166-2-lvl4": "CN-BJ",
+              city: "北京城区",
+              city_district: "朝阳区",
+              road: "三里屯路"
+            }
+          }
+        });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          place_id: 902,
+          lat: "39.908",
+          lon: "116.397",
+          name: "无区标记点",
+          address: {
+            "ISO3166-2-lvl4": "CN-BJ",
+            city: "北京城区"
+          }
+        }
+      });
+    });
+
+    await page.addInitScript(() => {
+      const footprintAreas = [
+        {
+          id: "area-hd",
+          name: "五道口咖啡",
+          city: "北京市",
+          address: "北京市 海淀区 成府路 1 号",
+          note: "",
+          createdBy: "me",
+          visibility: "shared",
+          source: "manual",
+          litAt: "2026-12-26T08:00:00Z",
+          center: { lat: 39.992, lng: 116.338, coordinateSystem: "wgs84" }
+        },
+        {
+          id: "area-slt",
+          name: "三里屯小馆",
+          city: "北京市",
+          address: "三里屯SOHO 3号楼",
+          note: "",
+          createdBy: "me",
+          visibility: "shared",
+          source: "manual",
+          litAt: "2026-12-25T08:00:00Z",
+          center: { lat: 39.935, lng: 116.454, coordinateSystem: "wgs84" }
+        },
+        {
+          id: "area-nodist",
+          name: "广场散步",
+          city: "北京市",
+          address: "长安街 1 号",
+          note: "",
+          createdBy: "me",
+          visibility: "shared",
+          source: "manual",
+          litAt: "2026-12-24T08:00:00Z",
+          center: { lat: 39.908, lng: 116.397, coordinateSystem: "wgs84" }
+        }
+      ];
+      const records = [
+        {
+          id: "rec-hd",
+          author: "me",
+          content: "海淀喝咖啡",
+          createdAt: "2026-12-26T10:00:00Z",
+          memoryCardIds: [],
+          mediaAssetIds: [],
+          visit: { footprintAreaId: "area-hd", placeName: "五道口咖啡", visitedOn: "2026-12-26", rating: 4.5 }
+        },
+        {
+          id: "rec-slt",
+          author: "me",
+          content: "三里屯吃烧饼",
+          createdAt: "2026-12-25T10:00:00Z",
+          memoryCardIds: [],
+          mediaAssetIds: [],
+          visit: { footprintAreaId: "area-slt", placeName: "三里屯小馆", visitedOn: "2026-12-25", rating: 4.8 }
+        },
+        {
+          id: "rec-nodist",
+          author: "me",
+          content: "长安街路过",
+          createdAt: "2026-12-24T10:00:00Z",
+          memoryCardIds: [],
+          mediaAssetIds: [],
+          visit: { footprintAreaId: "area-nodist", placeName: "广场散步", visitedOn: "2026-12-24", rating: 4.0 }
+        }
+      ];
+      localStorage.setItem("shared-memory-space:v1", JSON.stringify({ footprintAreas, records }));
+    });
+
+    await page.goto("/");
+    await openPrototypeTab(page, "足迹");
+    await page.getByRole("tab", { name: "回顾", exact: true }).click();
+
+    const regionSheet = page.locator(".footprint-review-sheet").filter({ hasText: "常去区域" });
+    await expect(regionSheet.locator("li", { hasText: "北京市 · 朝阳区" })).toBeVisible();
+    await expect(regionSheet.locator("li", { hasText: "北京市 · 海淀区" })).toBeVisible();
+    await expect(regionSheet.locator("li", { hasText: "北京市 · 未标区" })).toBeVisible();
+    // 不再出现裸「北京市」让人误解为全市总计
+    await expect(regionSheet.locator("li > span").filter({ hasText: /^北京市$/ })).toHaveCount(0);
+
+    // 刷新后，已成功查出的三里屯朝阳区直接命中本地缓存，不再重复请求该坐标
+    const callsAfterFirstLoad = reverseCalls;
+    await page.reload();
+    await openPrototypeTab(page, "足迹");
+    await page.getByRole("tab", { name: "回顾", exact: true }).click();
+    await expect(regionSheet.locator("li", { hasText: "北京市 · 朝阳区" })).toBeVisible();
+    await expect.poll(() => reverseCalls - callsAfterFirstLoad).toBeLessThanOrEqual(1);
+  });
 });

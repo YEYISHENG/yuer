@@ -88,3 +88,22 @@ it("附近没找到再扩大范围，始终排除跨市同名店", async () => {
   assert.equal(results.length,1);
   assert.equal(results[0].city,"北京");
 });
+
+it("OSM 直辖市提取 city_district 且过滤北京城区占位词", async () => {
+  const place = await lookupOsmPlaceAtPoint(39.935, 116.454, async () =>
+    Response.json({
+      place_id: 202,
+      lat: "39.935",
+      lon: "116.454",
+      name: "三里屯小馆",
+      address: {
+        "ISO3166-2-lvl4": "CN-BJ",
+        city: "北京城区",
+        city_district: "朝阳区",
+        road: "三里屯路"
+      }
+    })
+  );
+  assert.equal(place.city, "北京市");
+  assert.equal(place.address, "北京市 朝阳区 三里屯路");
+});

@@ -16,6 +16,7 @@ import {
   convertPointsToBaidu,
   createCustomFootprintPlace,
   loadBaiduMapApi,
+  resolveBaiduPointRegion,
   searchBaiduPlacesAtPoint,
   toBaiduPoint,
   type BaiduMap,
@@ -471,10 +472,20 @@ function FootprintBaiduMap({
       const places = amapUser ? lookupAmapPoint(amapUser, {lat:event.point.lat, lng:event.point.lng,coordinateSystem:"bd09"})
         : searchBaiduPlacesAtPoint(api, map, event.point);
       void places
-        .then((places) => {
+        .then(async (places) => {
           if (sequence !== searchSequenceRef.current) return;
-          if (places.length) selectPlace(places[0]);
-          else selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09"));
+          if (places.length) {
+            selectPlace(places[0]);
+            return;
+          }
+          const region = !amapUser
+            ? await resolveBaiduPointRegion(api, { lat: event.point.lat, lng: event.point.lng, coordinateSystem: "bd09" }).catch(() => undefined)
+            : undefined;
+          if (sequence !== searchSequenceRef.current) return;
+          selectPlace(createCustomFootprintPlace(event.point.lat, event.point.lng, "bd09", {
+            city: region?.city,
+            address: [region?.city, region?.district].filter(Boolean).join(" ") || undefined
+          }));
         })
         .catch(() => {
           if (sequence === searchSequenceRef.current) {

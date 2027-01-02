@@ -53,7 +53,12 @@ import {
 import {
   type FootprintVisitGrouping,
   type FootprintVisitSorting,
+  parseVisitRegion
 } from "../../services/footprintVisitReview";
+import {
+  enrichFootprintPlaceRegion,
+  useEnrichedFootprintPlaces
+} from "../../services/footprintRegionEnrich";
 import {
   expandMoreVisitsInGroup,
   toggleVisitGroup,
@@ -220,8 +225,9 @@ export function FootprintView({
     return { placeId: id, name, address, city, category, phoneNumber, detailUrl, representativeImageUrl, center: { lat, lng, coordinateSystem } };
   }
 
-  function onToggleFavorite(place: FootprintPlace) {
-    return onUpdateFavorite(placeForFavorite(place), "togglePrivate");
+  async function onToggleFavorite(place: FootprintPlace) {
+    const resolved = await ensurePlaceRegion(place);
+    return onUpdateFavorite(placeForFavorite(resolved), "togglePrivate");
   }
 
   const mapPlaceMarkers = useMemo<FootprintMapPlaceMarker[]>(() => {
@@ -457,7 +463,44 @@ export function FootprintView({
   const partnerCatClass = catMotion.partner === "moving" ? "meeting" : "sleeping";
   const selfCatLabel = catMotion.self === "moving" ? "我的小猫咪：移动中" : "我的小猫咪：打瞌睡";
   const partnerCatLabel = catMotion.partner === "moving" ? "TA 的小猫咪：移动中" : "TA 的小猫咪：打瞌睡";
-  const { provider: footprintMapProvider } = useMapService();
+  const { provider: footprintMapProvider, apiKey: footprintMapApiKey, amapUser, searchPending } = useMapService();
+  const regionLookupOptions = useMemo(
+    () => ({ provider: footprintMapProvider, apiKey: footprintMapApiKey, amapUser }),
+    [footprintMapProvider, footprintMapApiKey, amapUser]
+  );
+  const needsRegionSummary = !searchPending && (footprintTab === "review" || footprintTab === "visits" || Boolean(allAreasScope));
+  const enrichedVisitAreas = useEnrichedFootprintPlaces<FootprintArea | V3FootprintArea>(
+    visitAreas,
+    needsRegionSummary,
+    regionLookupOptions
+  );
+  const enrichedAreaById = useMemo(
+    () => new Map(enrichedVisitAreas.map((area) => [area.id, area] as const)),
+    [enrichedVisitAreas]
+  );
+  const enrichAreaList = <Area extends FootprintArea | V3FootprintArea>(items: readonly Area[]): Area[] =>
+    items.map((item) => (enrichedAreaById.get(item.id) as Area | undefined) ?? item);
+
+  async function ensurePlaceRegion(place: FootprintPlace): Promise<FootprintPlace> {
+    if (parseVisitRegion(place).district) return place;
+    const enriched = await enrichFootprintPlaceRegion(place, { ...regionLookupOptions, timeoutMs: 1800 });
+    if (enriched !== place) {
+      setSelectedPlace((current) =>
+        current && current.id === place.id
+          ? { ...current, city: enriched.city, address: enriched.address }
+          : current
+      );
+    }
+    return enriched;
+  }
+
+  function openMapPlace(place: FootprintPlace) {
+    setMapPickHint(false);
+    setSelectedPlace(place);
+    if (!parseVisitRegion(place).district) {
+      void ensurePlaceRegion(place);
+    }
+  }
   const mapView = useMapExpansion(mapPlaceMarkers);
   const sharingStatusText = sharing.status === "starting" ? "正在定位和同步"
     : sharing.status === "stopping" ? "正在关闭位置共享"
@@ -554,7 +597,8 @@ export function FootprintView({
       return;
     }
 
-    await onLightSharedPlace(placeForFavorite(place));
+    const resolved = await ensurePlaceRegion(place);
+    await onLightSharedPlace(placeForFavorite(resolved));
   }
 
   async function saveAreaEditor(area: FootprintArea | V3FootprintArea, note: string, file: File | null, removeCover: boolean) {
@@ -636,24 +680,24 @@ export function FootprintView({
     serverActiveMemberId ? (
       allAreasScope === "server-shared" ? {
         title: "全部共同足迹",
-        areas: serverAreas.filter((area) => area.visibility === "shared"),
+        areas: enrichAreaList(serverAreas.filter((area) => area.visibility === "shared")),
         mediaAssets: serverMediaAssets,
         onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
       } : allAreasScope === "server-private" ? {
         title: "全部私密地点",
-        areas: serverAreas.filter((area) => area.visibility === "private"),
+        areas: enrichAreaList(serverAreas.filter((area) => area.visibility === "private")),
         mediaAssets: serverMediaAssets,
         onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
       } : null
     ) : (
       allAreasScope === "local-lit" ? {
         title: "全部已点亮区域",
-        areas: litAreas,
+        areas: enrichAreaList(litAreas),
         mediaAssets: [] as V2MediaAsset[],
         onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
       } : allAreasScope === "local-planned" ? {
         title: "全部待探索区域",
-        areas: plannedAreas,
+        areas: enrichAreaList(plannedAreas),
         mediaAssets: [] as V2MediaAsset[],
         onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
       } : null
@@ -745,7 +789,7 @@ export function FootprintView({
           local={useLocalVisits}
           mediaAssets={serverMediaAssets}
           entries={visitEntries}
-          places={visitAreas}
+          places={enrichedVisitAreas}
           selectedDay={reviewDay}
           onSelectDay={setReviewDay}
           onOpenVisit={openVisitDetail}
@@ -755,7 +799,7 @@ export function FootprintView({
           <FootprintVisitList
             entries={visitEntries}
             onOpenVisit={openVisitDetail}
-            places={visitAreas}
+            places={enrichedVisitAreas}
             mediaAssets={serverMediaAssets}
             local={useLocalVisits}
             showPlace
@@ -801,10 +845,7 @@ export function FootprintView({
           preview={!serverActiveMemberId}
           partnerLocation={partnerLocation}
           savedPlaces={mapPlaceMarkers}
-          onOpenPlace={(place) => {
-            setMapPickHint(false);
-            setSelectedPlace(place);
-          }}
+          onOpenPlace={openMapPlace}
           onLocate={onLocate}
           selfCatVariant={selfCatVariant}
           partnerCatVariant={partnerCatVariant}
@@ -1121,9 +1162,15 @@ export function FootprintView({
           onRenamePlace={(name) => setSelectedPlace((current) => (current ? { ...current, name } : null))}
           onToggleFavorite={() => onToggleFavorite(selectedPlace)}
           onToggleLit={() => togglePlaceLight(selectedPlace)}
-          onRecordVisit={() => recordPlace(placeForFavorite(selectedPlace))}
+          onRecordVisit={async () => {
+            const resolved = await ensurePlaceRegion(selectedPlace);
+            recordPlace(placeForFavorite(resolved));
+          }}
           inWishlist={wishlistPlaces.some((favorite) => favorite.placeId === selectedPlace.id)}
-          onAddToWishlist={() => onUpdateFavorite(placeForFavorite(selectedPlace), "want")}
+          onAddToWishlist={async () => {
+            const resolved = await ensurePlaceRegion(selectedPlace);
+            return onUpdateFavorite(placeForFavorite(resolved), "want");
+          }}
           onClose={() => setSelectedPlace(null)}
         >
           {sharedSelectedPlace ? <FootprintVisitList

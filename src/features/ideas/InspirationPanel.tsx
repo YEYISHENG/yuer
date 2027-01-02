@@ -48,11 +48,11 @@ export function TodayInspirationPanel({
             {inspirations.length ? (
               <InspirationDeck items={inspirations} take={i=>onAccept(inspirations[i],true)}>{inspirations.map((inspiration) => (
                 <article data-inspiration={inspiration.id} className="today-inspiration-card" key={inspiration.id}>
-                  <div className="proposal-topline">
+                  <div className="proposal-topline deck-duplicate-title">
                     <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>{proposalLabels[inspiration.kindHint]}倾向</span>
                     <small>候选</small>
                   </div>
-                  <strong>{inspiration.title}</strong>
+                  <strong className="deck-duplicate-title">{inspiration.title}</strong>
                   <p>{inspiration.content}</p>
                   <InspirationSourceDetails inspiration={inspiration} scope="local" />
                   <details><summary>灵感缘由</summary><small className="today-inspiration-reason">出现原因：{inspiration.reason}</small>
@@ -159,10 +159,10 @@ export function ServerInspirationPreview({
                 setOpen={open=>setActiveDialog(open ? {mode:"plan",inspirationId:inspiration.id} : null)}
                 item={inspiration} key={inspiration.id} onTake={onTakePlan} busy={isBusy} onDismiss={element=>onDismiss(inspiration.id,element)}/> : (
               <article key={inspiration.id} data-inspiration={inspiration.id}>
-                <span className="proposal-kind-pill" data-kind={inspiration.kindHint}>
+                <span className="proposal-kind-pill deck-duplicate-title" data-kind={inspiration.kindHint}>
                   {proposalLabels[inspiration.kindHint as ProposalKind]}倾向
                 </span>
-                <strong>{inspiration.title}</strong>
+                <strong className="deck-duplicate-title">{inspiration.title}</strong>
                 <p>{inspiration.content}</p>
                 <details><summary>灵感缘由</summary><small>{inspiration.reason}</small></details>
                 <InspirationSourceDetails inspiration={inspiration} scope={scope} />

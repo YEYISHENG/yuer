@@ -479,6 +479,7 @@ export function MemoryJournal({
                         />
                       </span>
                     )}
+                    {fresh.has(card.id) && <span className="journal-fresh-dot" aria-hidden="true" />}
                     <ChevronRight size={14} className="journal-row-chevron" />
                   </button>
                 </div>

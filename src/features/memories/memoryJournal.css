@@ -2029,3 +2029,82 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* 共享记忆未读微光提示：按容器形态分别呈现，拒绝硬边方框与遮挡文字/箭头 */
+.journal-filter.journal-filter-tabs button[data-fresh="true"] {
+  gap: 4px;
+}
+
+.journal-filter.journal-filter-tabs button[data-fresh="true"]::before {
+  content: "";
+  order: 2;
+  align-self: flex-start;
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--unread-dot);
+  box-shadow: var(--unread-dot-glow);
+}
+
+.journal-row:has(.journal-row-open[data-fresh="true"]) {
+  margin: 1px -6px;
+  padding-inline: 6px;
+  border-radius: var(--radius-control);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 11%, transparent) 0%, transparent 86%);
+}
+
+.journal-row:has(.journal-row-open[data-fresh="true"]) + .journal-row {
+  border-top-color: transparent;
+}
+
+.journal-fresh-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unread-dot);
+  box-shadow: var(--unread-dot-glow);
+}
+
+.journal-calendars > button[data-fresh="true"] {
+  position: relative;
+  background-image: radial-gradient(circle at 100% 0%, var(--accent-soft) 0%, transparent 68%);
+}
+
+.journal-calendars > button[data-fresh="true"]::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unread-dot);
+  box-shadow: var(--unread-dot-glow);
+  pointer-events: none;
+}
+
+.journal-posters > button[data-fresh="true"] {
+  position: relative;
+}
+
+.journal-posters > button[data-fresh="true"] .journal-cover {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 1px var(--accent-soft), 0 6px 16px rgb(var(--shadow-rgb) / 0.14);
+}
+
+.journal-posters > button[data-fresh="true"]::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unread-dot);
+  box-shadow: var(--unread-dot-glow);
+  pointer-events: none;
+}

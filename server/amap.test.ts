@@ -130,3 +130,36 @@ test("附近只有无关店铺时继续扩大半径，命中目标店后停止",
   assert.equal(result.places[0]?.name, "友仁居");
   assert.deepEqual(requests, ["5000", "20000"]);
 });
+
+test("高德逆地理编码为缺少 adname 的周边 POI 补全区县", async (t) => {
+  const { findAmapPlaces } = await import("./amap.js");
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  globalThis.fetch = async () =>
+    Response.json({
+      status: "1",
+      regeocode: {
+        formatted_address: "北京市朝阳区三里屯路19号",
+        addressComponent: { province: "北京市", city: [], district: "朝阳区" },
+        pois: [
+          {
+            id: "sanlitun-1",
+            name: "三里屯小馆",
+            address: "三里屯SOHO3号楼",
+            type: "餐饮服务;中餐厅",
+            location: "116.4550,39.9350"
+          }
+        ]
+      }
+    });
+
+  const result = await findAmapPlaces("fixture", {
+    action: "reverse",
+    near: { lat: 39.9336, lng: 116.4488 }
+  });
+  assert.equal(result.city, "北京市");
+  assert.equal(result.places[0]?.name, "三里屯小馆");
+  assert.equal(result.places[0]?.address, "北京市 朝阳区 三里屯SOHO3号楼");
+});

@@ -128,7 +128,7 @@ type BaiduLocalSearch = {
 };
 
 type BaiduGeocoderResult = {
-  addressComponents?: { city?: string; district?: string };
+  addressComponents?: { province?: string; city?: string; district?: string };
   surroundingPois?: BaiduPlacePoi[];
 };
 
@@ -195,16 +195,69 @@ function categoryLabel(source?: string): string | undefined {
   return categoryLabels[source] ?? source;
 }
 
-function toBaiduFootprintPlace(poi: BaiduPlacePoi): BaiduFootprintPlace | null {
+type BaiduAddressComponents = {
+  province?: string;
+  city?: string;
+  district?: string;
+};
+
+function normalizeAdminToken(value: string | undefined): string {
+  return (value ?? "").trim().replace(/市$/, "");
+}
+
+function composeBaiduAddress(parts: {
+  province?: string;
+  city?: string;
+  district?: string;
+  address?: string;
+}): string {
+  const province = parts.province?.trim() || "";
+  const city = parts.city?.trim() || "";
+  const district = parts.district?.trim() || "";
+  const detail = parts.address?.trim() || "";
+
+  const segments: string[] = [];
+  const sameProvinceAndCity = Boolean(
+    province && city && normalizeAdminToken(province) === normalizeAdminToken(city)
+  );
+  if (province && !sameProvinceAndCity) segments.push(province);
+  if (city) segments.push(city);
+  if (district && !detail.includes(district)) segments.push(district);
+  if (detail) {
+    // 若 detail 已自带城市或省市前缀，去掉重复前缀，避免拼接出「北京市 北京市 ...」
+    let cleaned = detail;
+    if (province && cleaned.startsWith(province)) {
+      cleaned = cleaned.slice(province.length).replace(/^[\s，,·]+/, "");
+    }
+    if (city && cleaned.startsWith(city)) {
+      cleaned = cleaned.slice(city.length).replace(/^[\s，,·]+/, "");
+    }
+    if (district && segments.includes(district) && cleaned.startsWith(district)) {
+      cleaned = cleaned.slice(district.length).replace(/^[\s，,·]+/, "");
+    }
+    if (cleaned) segments.push(cleaned);
+  }
+  return segments.join(" ");
+}
+
+function toBaiduFootprintPlace(
+  poi: BaiduPlacePoi,
+  fallbackRegion?: BaiduAddressComponents
+): BaiduFootprintPlace | null {
   if (!poi.title || !poi.point) return null;
   const category = categoryLabel(poi.src_type);
   const detailUrl = [poi.url, poi.detailUrl].find(isHttpUrl);
   const representativeImageUrl = [poi.image_url, poi.imageUrl, poi.photo_url, poi.detail_info?.image_url, poi.detail_info?.imageUrl].find(isHttpUrl);
+  const province = poi.province?.trim() || fallbackRegion?.province?.trim() || "";
+  const city = poi.city?.trim() || fallbackRegion?.city?.trim() || "";
+  const sameCityAsFallback = !city || !fallbackRegion?.city
+    || normalizeAdminToken(city) === normalizeAdminToken(fallbackRegion.city);
+  const district = sameCityAsFallback ? fallbackRegion?.district?.trim() || "" : "";
   return {
     id: poi.uid || `${poi.point.lat}:${poi.point.lng}:${poi.title}`,
     name: poi.title,
-    address: [poi.province, poi.city, poi.address].filter(Boolean).join(" "),
-    city: poi.city ?? "",
+    address: composeBaiduAddress({ province, city, district, address: poi.address }),
+    city,
     ...(category ? { category } : {}),
     ...(detailUrl ? { detailUrl } : {}),
     ...(representativeImageUrl ? { representativeImageUrl } : {}),
@@ -232,15 +285,42 @@ export function searchBaiduPlacesAtPoint(
   return new Promise((resolve) => {
     const geocoder = new api.Geocoder();
     geocoder.getLocation(point, (result) => {
+      const fallbackRegion = result?.addressComponents;
       resolve(
         (result?.surroundingPois ?? [])
-          .map((poi) => toBaiduFootprintPlace(poi))
+          .map((poi) => toBaiduFootprintPlace(poi, fallbackRegion))
           .filter((place): place is BaiduFootprintPlace => place !== null)
           .map((place) => ({ ...place, distanceMeters: map.getDistance(point, new api.Point(place.lng, place.lat)) }))
           .sort((left, right) => (left.distanceMeters ?? Infinity) - (right.distanceMeters ?? Infinity))
           .slice(0, 8)
       );
     }, { poiRadius: 500, numPois: 8 });
+  });
+}
+
+export async function resolveBaiduPointRegion(
+  api: BaiduMapApi,
+  point: FootprintMapPoint
+): Promise<{ city?: string; district?: string } | undefined> {
+  const [baiduPoint] = await convertPointsToBaidu(api, [point]);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: { city?: string; district?: string } | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(undefined), 4500);
+    try {
+      new api.Geocoder().getLocation(toBaiduPoint(api, baiduPoint), (result) => {
+        const city = result?.addressComponents?.city?.trim() || undefined;
+        const district = result?.addressComponents?.district?.trim() || undefined;
+        finish(city || district ? { city, district } : undefined);
+      }, { numPois: 0 });
+    } catch {
+      finish(undefined);
+    }
   });
 }
 

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { convertPointsToBaidu, searchBaiduPlaces, searchBaiduPlacesAtPoint, type BaiduMapApi } from "./baiduMapSdk";
+import {
+  convertPointsToBaidu,
+  resolveBaiduPointRegion,
+  searchBaiduPlaces,
+  searchBaiduPlacesAtPoint,
+  type BaiduMapApi
+} from "./baiduMapSdk";
 
 it("百度坐标转换会串行执行并复用相同位置缓存", async () => {
   let active = 0;
@@ -181,4 +187,46 @@ it("百度按五公里、二十公里和全市依次检索，过滤跨市候选"
   const result=await searchBaiduPlaces(api,{getDistance:()=>35000} as never,"店",{lat:39.9,lng:116.3},"北京市");
   assert.deepEqual(ranges,[5000,20000,"北京市"]);
   assert.deepEqual(result.map(p=>p.name),["本市店"]);
+});
+
+it("百度直辖市拼接不重复市名，且地图点选与精准逆地理编码补全区县", async () => {
+  class FakePoint {
+    constructor(readonly lng: number, readonly lat: number) {}
+  }
+
+  class FakeGeocoder {
+    getLocation(_point: FakePoint, callback: (result: unknown) => void) {
+      callback({
+        addressComponents: { province: "北京市", city: "北京市", district: "朝阳区" },
+        surroundingPois: [
+          {
+            uid: "bj-1",
+            title: "三里屯小馆",
+            province: "北京市",
+            city: "北京市",
+            address: "三里屯SOHO 3号楼",
+            point: new FakePoint(116.454, 39.935)
+          },
+          {
+            uid: "bj-2",
+            title: "亮马桥咖啡",
+            province: "北京市",
+            city: "北京市",
+            address: "北京市朝阳区亮马桥路1号",
+            point: new FakePoint(116.462, 39.946)
+          }
+        ]
+      });
+    }
+  }
+
+  const api = { Point: FakePoint, Geocoder: FakeGeocoder } as unknown as BaiduMapApi;
+  const map = { getDistance: () => 20 } as never;
+  const places = await searchBaiduPlacesAtPoint(api, map, new FakePoint(116.454, 39.935));
+
+  assert.equal(places[0]?.address, "北京市 朝阳区 三里屯SOHO 3号楼");
+  assert.equal(places[1]?.address, "北京市 朝阳区亮马桥路1号");
+
+  const resolved = await resolveBaiduPointRegion(api, { lat: 39.935, lng: 116.454, coordinateSystem: "bd09" });
+  assert.deepEqual(resolved, { city: "北京市", district: "朝阳区" });
 });

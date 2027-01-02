@@ -166,19 +166,68 @@ export type ResolvedVisitRegion = {
 };
 
 const DISTRICT_SUFFIX = /(?:自治县|自治旗|新区|区|县|旗)$/;
-const INVALID_DISTRICT_NAMES = new Set(["城区", "市辖区", "直辖区", "省直辖县", "市辖县", "郊区", "区", "县", "旗"]);
+const INVALID_DISTRICT_NAMES = new Set([
+  "城区", "市辖区", "直辖区", "省直辖县", "市辖县", "郊区", "区", "县", "旗",
+  "东区", "西区", "南区", "北区", "中区"
+]);
+const NON_ADMIN_DISTRICT_SUFFIX = /(?:小区|社区|园区|风景区|景区|校区|厂区|街区|商业区|商区|工业区|住宅区|生活区|教学区|办公区|服务区|休息区|保护区|功能区|示范区|实验区|游览区|观光区|活动区|步行区|广场区|[一二三四五六七八九十\d]+区)$/;
 const MUNICIPALITY_ONLY = /^(北京|上海|天津|重庆)(?:市|城区)?$/;
 const MUNICIPALITY_LEADING = /^(北京|上海|天津|重庆)(?:市|城区)?[\s，,·]*/;
 const PROVINCE_LEADING = /^(?:中国[\s，,·]*)?(?:[\p{Script=Han}]{2,6}(?:省|自治区|特别行政区))[\s，,·]*/u;
 const CITY_LEADING = /^([\p{Script=Han}]{2,8}?(?:市|自治州|地区|盟))[\s，,·]*/u;
 const DISTRICT_LEADING = /^([\p{Script=Han}]{2,8}?(?:自治县|自治旗|新区|区|县|旗))/u;
+const DISTRICT_TOKEN = /^([\p{Script=Han}]{2,8}?(?:自治县|自治旗|新区|区|县|旗))$/u;
 const PLACEHOLDER_DISTRICT_LEADING = /^(?:(?:北京|上海|天津|重庆)城区|城区|市辖区|直辖区|省直辖县|市辖县)[\s，,·]*/;
+const COORDINATE_ONLY_ADDRESS = /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/;
 
 function sanitizeDistrict(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed || INVALID_DISTRICT_NAMES.has(trimmed)) return undefined;
   if (/^(?:北京|上海|天津|重庆)城区$/.test(trimmed)) return undefined;
+  if (NON_ADMIN_DISTRICT_SUFFIX.test(trimmed)) return undefined;
   return trimmed;
+}
+
+function stripLeadingCityRepetitions(address: string, city: string): string {
+  const bareCity = city.replace(/市$/, "");
+  let current = address.trim();
+  while (current) {
+    const next = current.replace(PROVINCE_LEADING, "").trim();
+    if (next !== current) {
+      current = next;
+      continue;
+    }
+    if (current.startsWith(city)) {
+      current = current.slice(city.length).replace(/^(?:城区)?[\s，,·]*/, "");
+      continue;
+    }
+    if (bareCity && current.startsWith(bareCity)) {
+      const rest = current.slice(bareCity.length);
+      if (/^(?:市|城区)?(?:$|[\s，,·]|[\p{Script=Han}])/u.test(rest)) {
+        const afterCity = rest.replace(/^(?:市|城区)?[\s，,·]*/, "");
+        if (afterCity !== current) {
+          current = afterCity;
+          continue;
+        }
+      }
+    }
+    if (PLACEHOLDER_DISTRICT_LEADING.test(current)) {
+      current = current.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function extractDistrictFromSegments(rawAddress: string): string | undefined {
+  const segments = rawAddress.split(/[\s，,·、/()（）]+/).filter(Boolean);
+  for (const segment of segments) {
+    const matched = segment.match(DISTRICT_TOKEN);
+    const candidate = sanitizeDistrict(matched?.[1]);
+    if (candidate) return candidate;
+  }
+  return undefined;
 }
 
 function normalizeCityAndDistrict(rawCity: string | undefined): { city?: string; district?: string } {
@@ -191,8 +240,7 @@ function normalizeCityAndDistrict(rawCity: string | undefined): { city?: string;
   const cityPrefix = value.match(CITY_LEADING);
   if (cityPrefix) {
     const city = cityPrefix[1];
-    let rest = value.slice(cityPrefix[0].length).trim();
-    rest = rest.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+    const rest = stripLeadingCityRepetitions(value.slice(cityPrefix[0].length), city);
     const district = sanitizeDistrict(rest.match(DISTRICT_LEADING)?.[1]);
     return { city, district };
   }
@@ -200,8 +248,7 @@ function normalizeCityAndDistrict(rawCity: string | undefined): { city?: string;
   const municipalityPrefix = value.match(MUNICIPALITY_LEADING);
   if (municipalityPrefix) {
     const city = `${municipalityPrefix[1]}市`;
-    let rest = value.slice(municipalityPrefix[0].length).trim();
-    rest = rest.replace(PLACEHOLDER_DISTRICT_LEADING, "").trim();
+    const rest = stripLeadingCityRepetitions(value.slice(municipalityPrefix[0].length), city);
     const district = sanitizeDistrict(rest.match(DISTRICT_LEADING)?.[1]);
     return { city, district };
   }
@@ -218,24 +265,27 @@ export function parseVisitRegion(place: Pick<FootprintVisitPlace, "city" | "addr
   district?: string;
 } {
   let { city, district } = normalizeCityAndDistrict(place?.city);
-  let address = place?.address?.trim().replace(PROVINCE_LEADING, "").trim() ?? "";
+  const rawAddress = place?.address?.trim() ?? "";
+  let address = rawAddress.replace(PROVINCE_LEADING, "").trim();
 
   if (city) {
     const bareCity = city.replace(/市$/, "");
     const cityAt = address.indexOf(bareCity);
     if (cityAt >= 0) {
-      address = address.slice(cityAt + bareCity.length).replace(/^(?:市|城区)?[\s，,·]*/, "");
+      address = stripLeadingCityRepetitions(address.slice(cityAt), city);
+    } else {
+      address = stripLeadingCityRepetitions(address, city);
     }
   } else if (address) {
     const cityPrefix = address.match(CITY_LEADING);
     if (cityPrefix) {
       city = cityPrefix[1];
-      address = address.slice(cityPrefix[0].length).trim();
+      address = stripLeadingCityRepetitions(address.slice(cityPrefix[0].length), city);
     } else {
       const municipalityPrefix = address.match(MUNICIPALITY_LEADING);
       if (municipalityPrefix) {
         city = `${municipalityPrefix[1]}市`;
-        address = address.slice(municipalityPrefix[0].length).trim();
+        address = stripLeadingCityRepetitions(address.slice(municipalityPrefix[0].length), city);
       } else {
         // 兼容倒序地址（如 "海淀区, 北京市, 中国"）
         const embeddedCity = address.match(/(?:^|[\s，,·])([\p{Script=Han}]{2,6}市)(?:$|[\s，,·])/u);
@@ -251,7 +301,44 @@ export function parseVisitRegion(place: Pick<FootprintVisitPlace, "city" | "addr
     district = sanitizeDistrict(address.match(DISTRICT_LEADING)?.[1]);
   }
 
+  // 兜底兼容倒序或括号中出现的行政区（如 "海淀区, 北京市, 中国"、"北京市 三里屯(朝阳区)"）
+  if (!district && rawAddress) {
+    district = extractDistrictFromSegments(rawAddress);
+  }
+
   return { city, district };
+}
+
+export function mergeRegionIntoPlace<Place extends { city?: string; address?: string }>(
+  place: Place,
+  region: { city?: string; district?: string } | undefined
+): Place {
+  if (!region?.city && !region?.district) return place;
+  const current = parseVisitRegion(place);
+  const incoming = normalizeCityAndDistrict(region.city);
+  const resolvedCity = current.city ?? incoming.city;
+  const resolvedDistrict = current.district ?? sanitizeDistrict(region.district) ?? incoming.district;
+  if (resolvedCity === current.city && resolvedDistrict === current.district) return place;
+
+  const nextCity = place.city?.trim() ? place.city : (resolvedCity ?? "");
+  let nextAddress = place.address?.trim() ?? "";
+
+  if (resolvedDistrict && !current.district) {
+    if (!nextAddress || COORDINATE_ONLY_ADDRESS.test(nextAddress)) {
+      nextAddress = [resolvedCity, resolvedDistrict].filter(Boolean).join(" ");
+    } else if (!nextAddress.includes(resolvedDistrict)) {
+      const remainder = resolvedCity ? stripLeadingCityRepetitions(nextAddress, resolvedCity) : nextAddress;
+      nextAddress = [resolvedCity, resolvedDistrict, remainder].filter(Boolean).join(" ");
+    }
+  } else if (resolvedCity && !current.city && !nextAddress) {
+    nextAddress = resolvedCity;
+  }
+
+  return {
+    ...place,
+    city: nextCity,
+    address: nextAddress
+  };
 }
 
 function formatVisitRegionKey(parsed: { city?: string; district?: string }): string {
@@ -329,6 +416,26 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
     .groups.filter(({ key }) => key !== UNSPECIFIED_VISIT_REGION && key !== "未分类")
     .sort((left, right) => right.entries.length - left.entries.length || left.label.localeCompare(right.label, "zh-CN"))
     .map(({ label, entries: grouped }) => ({ label, count: grouped.length }));
+  const rawRegions = topGroups("region");
+  // 若同城已有细分行政区，将缺区县的同城兜底项明确标为「城市 · 未标区」，避免误读为全市总计。
+  const citiesWithDistricts = new Set(
+    rawRegions
+      .map(({ label }) => label.split(" · "))
+      .filter((parts) => parts.length === 2 && parts[0] && parts[1])
+      .map(([cityName]) => cityName)
+  );
+  const regions = rawRegions
+    .map((row) => ({
+      label: citiesWithDistricts.has(row.label) ? `${row.label} · 未标区` : row.label,
+      count: row.count,
+      unspecifiedDistrict: citiesWithDistricts.has(row.label)
+    }))
+    .sort((left, right) =>
+      Number(left.unspecifiedDistrict) - Number(right.unspecifiedDistrict)
+      || right.count - left.count
+      || left.label.localeCompare(right.label, "zh-CN")
+    )
+    .map(({ label, count }) => ({ label, count }));
   const prices = entries.flatMap(({ visit }) => visit.pricePerPerson === undefined ? [] : [visit.pricePerPerson]);
   const registeredPlaces = new Map(places.map(({ id, placeId }) => [id, placeId ?? id]));
   const rankedPlaces = new Set<string>();
@@ -340,7 +447,7 @@ export function summarizeFootprintVisits<Entry extends VisitReviewEntry>(
   });
 
   return {
-    ...totals, week, months, availableYears, regions: topGroups("region"), categories: topGroups("category"), bestRated,
+    ...totals, week, months, availableYears, regions, categories: topGroups("category"), bestRated,
     averagePrice: prices.length ? prices.reduce((total, price) => total + price, 0) / prices.length : undefined
   };
 }

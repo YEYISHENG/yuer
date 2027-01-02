@@ -189,24 +189,17 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await partner.getByRole("tab", { name: "到访记录" }).click();
   const review = partner.getByLabel("全部到访");
   await partner.setViewportSize({ width: 360, height: 800 });
+  const groupTrigger = review.getByRole("button", { name: /切换分组维度/ });
+  await expect(groupTrigger).toHaveAttribute("aria-expanded", "false");
+  await groupTrigger.click();
+  await expect(groupTrigger).toHaveAttribute("aria-expanded", "true");
   const tabs = review.getByLabel("到访分组");
-  await tabs.scrollIntoViewIfNeeded();
-  const buttons = tabs.getByRole("button");
-  const points = await buttons.evaluateAll(items => items.map(item => {
-    const { x, y, width, height } = item.getBoundingClientRect();
-    return { x: x + width / 2, y: y + height / 2 };
-  }));
-  expect(new Set(points.map(point => point.y)).size).toBe(1);
-  await partner.mouse.move(points[0].x, points[0].y);
-  await partner.mouse.down();
-  await partner.mouse.move(points[4].x, points[4].y, {steps: 8});
-  await partner.mouse.up();
-  await expect(buttons.nth(4)).toHaveAttribute("aria-pressed", "true");
-  const touch = await partner.context().newCDPSession(partner);
-  await touch.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[points[4]]});
-  await touch.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[points[0]]});
-  await touch.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
-  await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(tabs.getByRole("button", { name: "按时间", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await tabs.getByRole("button", { name: "按评分", exact: true }).click();
+  await expect(groupTrigger).toHaveAttribute("aria-expanded", "false");
+  await groupTrigger.click();
+  await expect(tabs.getByRole("button", { name: "按评分", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await tabs.getByRole("button", { name: "按时间", exact: true }).click();
   await expect(review.getByRole("button", { name: "查看到访：河边咖啡 2026-06-27" })).toBeVisible();
   await expect(review.getByLabel("到访统计")).toContainText("2 个地点 · 3 次到访 · 平均 4.8 分", { timeout: 2500 });
   await expect(review.getByRole("region", { name: "2026年6月", exact: true })).toHaveCount(1);
@@ -224,10 +217,12 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
     ["按细分", ["咖啡厅", "书店"]],
     ["按评分", ["5 分", "4.5 分", "未评分"]]
   ] as const) {
-    await review.getByRole("button", { name: heading, exact: true }).click();
+    await groupTrigger.click();
+    await tabs.getByRole("button", { name: heading, exact: true }).click();
     for (const group of groups) await expect(review.getByRole("region", { name: group, exact: true })).toBeVisible();
   }
-  await review.getByRole("button", { name: "按出行", exact: true }).click();
+  await groupTrigger.click();
+  await tabs.getByRole("button", { name: "按出行", exact: true }).click();
   const outing = review.getByRole("region", { name: "2026年6月27日", exact: true });
   await expect(outing).toContainText("河边咖啡");
   await expect(outing).toContainText("城北书店");
@@ -294,6 +289,7 @@ test("足迹同一家店记两次到访，另一端从地图和列表回看", as
   await edit.getByRole("button", { name: "保存修改" }).click();
   await expect(edit).toHaveCount(0);
   await visitDetail.getByRole("button", { name: "返回到访列表" }).click();
+  await ownReview.getByRole("button", { name: /切换分组维度/ }).click();
   await ownReview.getByRole("button", { name: "按出行", exact: true }).click();
   await expect(ownReview.getByRole("region", { name: "六月散步", exact: true }).getByRole("article")).toHaveCount(2);
   await firstVisit.click();

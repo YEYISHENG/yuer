@@ -330,6 +330,8 @@ test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排�
   await expect.poll(() => page.locator(".phone-content").evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
 
   // 切换到非时间分组（按区域）：默认仅展开第 1 个分组（首批最多 6 条），其余折叠
+  const groupTrigger = review.getByRole("button", { name: /切换分组维度/ });
+  await groupTrigger.click();
   await review.getByRole("button", { name: "按区域", exact: true }).click();
   const regionGroups = review.locator(".footprint-visit-day");
   const regionCount = await regionGroups.count();
@@ -340,6 +342,7 @@ test("到访记录默认仅展开最近月份首批 6 条，折叠、分组排�
   await expect(regionGroups.nth(1).getByRole("article")).toHaveCount(0);
 
   // 切换排序（一键循环：最近 -> 高分 -> 人均）：统计不变，首条变为消费最高记录（拱墅茶馆 ¥118）
+  await groupTrigger.click();
   await review.getByRole("button", { name: "按时间", exact: true }).click();
   const sortToggle = review.getByLabel("到访排序");
   await sortToggle.click();

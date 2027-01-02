@@ -4453,6 +4453,51 @@ describe("partner space v2 api", () => {
     assert.ok(store.restoreBackup({ ...backup, confirmReplace: true }).ok);
   });
 
+  it("同一地点已存在无私密备注的旧私密足迹时，记到访直接升级合并为共享地点而不重复创建", async () => {
+    const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
+    const privateArea = store.createFootprintArea({
+      spaceId,
+      memberId: ownerId,
+      visibility: "private",
+      placeId: "place-dedup-coffee",
+      name: "梧桐窗边手冲",
+      city: "上海市",
+      address: "衡山路 182 号",
+      note: "通过地图地点选择添加的足迹纪念。",
+      center: { lat: 31.2, lng: 121.45 },
+      radiusMeters: 120,
+      source: "manual"
+    });
+    assert.equal(privateArea.visibility, "private");
+
+    const visit = store.recordFootprintVisit({
+      id: crypto.randomUUID(),
+      spaceId,
+      memberId: ownerId,
+      destination: {
+        place: {
+          placeId: "place-dedup-coffee",
+          name: "梧桐窗边手冲",
+          city: "上海市",
+          address: "衡山路 182 号",
+          center: { lat: 31.2, lng: 121.45 }
+        }
+      },
+      visitedOn: "2027-01-02",
+      content: "一起打卡，合并为同一枚共享地点。",
+      mediaAssetIds: [],
+      confirmShared: true
+    });
+
+    assert.equal(visit.visit?.footprintAreaId, privateArea.id);
+    const ownerAreas = store.listContent(spaceId, ownerId).footprintAreas.filter((item) => item.placeId === "place-dedup-coffee");
+    const partnerAreas = store.listContent(spaceId, partnerId).footprintAreas.filter((item) => item.placeId === "place-dedup-coffee");
+    assert.equal(ownerAreas.length, 1);
+    assert.equal(ownerAreas[0].visibility, "shared");
+    assert.equal(partnerAreas.length, 1);
+    assert.equal(partnerAreas[0].id, privateArea.id);
+  });
+
   it("足迹地点详情、封面与游玩备注通过 API 按成员权限维护", async () => {
     const { spaceId, ownerId, partnerId } = await createTwoMemberSpace();
     const media = await post<{ mediaAsset: { id: string } }>(

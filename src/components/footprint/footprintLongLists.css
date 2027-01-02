@@ -4,25 +4,26 @@
 
 .footprint-visit-group-toggle {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: var(--control-height);
-  padding: 6px 10px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background: var(--pearl-film), var(--pearl-wash);
-  box-shadow: var(--pearl-edge);
+  min-height: 34px;
+  padding: 6px 0 5px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
   font-size: var(--font-label);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
   text-align: left;
 }
 
 .footprint-visit-group-toggle[aria-expanded="true"] {
-  background-color: var(--glass-track-bg);
-  color: var(--accent-ink);
+  background-color: transparent;
+  color: var(--ink);
 }
 
 .footprint-visit-group-toggle:focus-visible {
@@ -40,8 +41,9 @@
 
 .footprint-visit-group-title {
   margin-inline-start: 0;
-  font-size: var(--font-label);
-  font-weight: var(--weight-strong);
+  font-family: var(--font-display);
+  font-size: var(--font-section-title);
+  font-weight: var(--font-display-weight);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

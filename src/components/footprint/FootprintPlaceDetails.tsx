@@ -1,4 +1,4 @@
-import { Coffee, Hospital, Trees, Utensils, Store, Landmark, Bookmark, ImageOff, MapPin, Save, Star, Upload } from "lucide-react";
+import { Coffee, Hospital, Trees, Utensils, Store, Landmark, Bookmark, ImageOff, MapPin, Save, Sparkles, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
@@ -87,12 +87,10 @@ export function FootprintDialogShell({
 
 export function FootprintPlaceDetailDialog({
   place,
-  isFavorite,
   isLit,
   busy,
   litLabel,
   onRenamePlace,
-  onToggleFavorite,
   onToggleLit,
   onRecordVisit,
   inWishlist,
@@ -101,12 +99,12 @@ export function FootprintPlaceDetailDialog({
   onClose
 }: {
   place: FootprintPlace;
-  isFavorite: boolean;
+  isFavorite?: boolean;
   isLit: boolean;
   busy: boolean;
   litLabel?: string;
   onRenamePlace?: (name: string) => void;
-  onToggleFavorite: () => Promise<void>;
+  onToggleFavorite?: () => Promise<void>;
   onToggleLit: () => Promise<void>;
   onRecordVisit: () => void;
   inWishlist: boolean;
@@ -115,16 +113,18 @@ export function FootprintPlaceDetailDialog({
   onClose: () => void;
 }) {
   const [actionError, setActionError] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<"favorite" | "lit" | "wishlist" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"lit" | "wishlist" | null>(null);
+  const [pulseNonce, setPulseNonce] = useState(0);
   const [draftName, setDraftName] = useState(place.name);
   useEffect(() => setDraftName(place.name), [place.id, place.name]);
 
-  async function runAction(action: "favorite" | "lit" | "wishlist", callback: () => Promise<void>) {
+  async function runAction(action: "lit" | "wishlist", callback: () => Promise<void>) {
     if (busy || pendingAction) return;
     setPendingAction(action);
     setActionError(null);
     try {
       await callback();
+      if (action === "lit") setPulseNonce((n) => n + 1);
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "更新地点状态失败。");
     } finally {
@@ -136,8 +136,14 @@ export function FootprintPlaceDetailDialog({
     <FootprintDialogShell title={place.name} eyebrow={place.category ?? "地图地点"} onClose={onClose}>
       {(close) => (
         <div className="footprint-place-dialog-body">
-          <FootprintCoverImage representativeImageUrl={place.representativeImageUrl} mediaAssets={[]} alt={`${place.name}代表图片`} />
-          {onRenamePlace && (place.custom || (!isFavorite && !isLit)) ? (
+          <div className="footprint-place-cover-stage">
+            <FootprintCoverImage representativeImageUrl={place.representativeImageUrl} mediaAssets={[]} alt={`${place.name}代表图片`} />
+            <span className={`footprint-place-signal${isLit ? " is-lit" : ""}`} data-pulse={pulseNonce || undefined}>
+              <i aria-hidden="true" />
+              <span>{isLit ? "已点亮" : "未点亮"}</span>
+            </span>
+          </div>
+          {onRenamePlace && (place.custom || !isLit) ? (
             <label className="footprint-place-rename">
               <span>地点名称</span>
               <input
@@ -159,23 +165,36 @@ export function FootprintPlaceDetailDialog({
               {place.coordinateSystem === "wgs84" ? "在 OpenStreetMap 查看位置" : "查看百度地图地点详情"}
             </a>
           ) : null}
-          <div className="footprint-place-dialog-actions">
-            <button type="button" className={isFavorite ? "favorite active" : "favorite"} disabled={busy || Boolean(pendingAction)} onClick={() => void runAction("favorite", onToggleFavorite)}>
-              <Star size={17} fill={isFavorite ? "currentColor" : "none"} />
-              {isFavorite ? "取消收藏" : "收藏地点"}
+          <button
+            type="button"
+            className="footprint-visit-primary footprint-optical-cta"
+            disabled={busy || Boolean(pendingAction)}
+            onClick={onRecordVisit}
+          >
+            <Sparkles size={16} className="footprint-cta-glyph" aria-hidden="true" />
+            <span>记一次到访</span>
+          </button>
+          <div className="footprint-place-split-actions">
+            <button
+              type="button"
+              className={`footprint-place-split-btn${inWishlist ? " is-active" : ""}`}
+              disabled={busy || Boolean(pendingAction) || inWishlist}
+              onClick={() => void runAction("wishlist", onAddToWishlist)}
+            >
+              <Bookmark size={15} fill={inWishlist ? "currentColor" : "none"} aria-hidden="true" />
+              <span>{inWishlist ? "已加入想去清单" : "加入想去清单"}</span>
             </button>
-            <button type="button" className={isLit ? "lit active" : "lit"} disabled={busy || Boolean(pendingAction)} onClick={() => void runAction("lit", onToggleLit)}>
-              <MapPin size={17} />
-              {isLit ? (litLabel ?? "取消点亮") : "点亮足迹"}
+            <span className="footprint-place-split-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`footprint-place-split-btn${isLit ? " is-active" : ""}`}
+              disabled={busy || Boolean(pendingAction)}
+              onClick={() => void runAction("lit", onToggleLit)}
+            >
+              <MapPin size={15} aria-hidden="true" />
+              <span>{isLit ? (litLabel ?? "取消点亮") : "点亮足迹"}</span>
             </button>
           </div>
-          <button type="button" className="ghost-button" disabled={busy || Boolean(pendingAction) || inWishlist}
-            onClick={() => void runAction("wishlist", onAddToWishlist)}>
-            <Bookmark size={16} />{inWishlist ? "已加入想去清单" : "加入想去清单"}
-          </button>
-          <button type="button" className="footprint-visit-primary" disabled={busy || Boolean(pendingAction)} onClick={onRecordVisit}>
-            <MapPin size={16} />记一次到访
-          </button>
           {children}
           {actionError ? <small className="footprint-cover-error">{actionError}</small> : null}
           <footer className="modal-footer">

@@ -32,7 +32,7 @@ test("断网保存计划，刷新复原，重连后只写入一次", async ({ pa
   await openPrototypeTab(page, "设置");
   await createTwoPersonSpace(page, "断网恢复", "小叶");
   await openPrototypeTab(page, "记忆");
-  const privateTab = page.getByRole("group", { name: "记忆可见范围" }).getByRole("button", { name: "私密" });
+  const privateTab = page.getByRole("switch", { name: "私密记忆" });
   await privateTab.click();
   await page.getByRole("button", { name: "新建记忆" }).click();
   const form = page.getByRole("dialog", { name: "新建记忆" });

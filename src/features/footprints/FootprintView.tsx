@@ -66,9 +66,6 @@ import {
   statusLabels,
 } from "../shared/presentation";
 import {
-  BarChart3,
-  BookOpen,
-  Bookmark,
   ClipboardList,
   Eye,
   Layers,
@@ -79,7 +76,9 @@ import {
   Swords,
   Users,
   X,
+  BookOpen,
 } from "lucide-react";
+import { FootprintTabIcon, type FootprintTabId } from "../../components/footprint/FootprintTabIcon";
 import { buildDemoFootprintCatMotion } from "../../services/footprintMovement";
 import { MapStyleModal, useMapService } from "../../components/MapService";
 import { MapViewport, useMapExpansion } from "../../components/footprint/MapViewport";
@@ -120,6 +119,7 @@ export function FootprintView({
   isServerFootprintBusy,
   sharing,
   onSavePrivatePlace,
+  onLightSharedPlace,
   onRecordVisit,
   onUpdateVisit,
   onDeleteVisit,
@@ -175,6 +175,7 @@ export function FootprintView({
   isServerFootprintBusy: boolean;
   sharing: ReturnType<typeof useFootprintSharing>;
   onSavePrivatePlace: (place: PrivatePlace) => Promise<void>;
+  onLightSharedPlace: (place: PrivatePlace) => Promise<void>;
   onRecordVisit: (destination: V3FootprintVisitDestination, draft: FootprintVisitDraft, photos: File[]) => Promise<string | undefined>;
   onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number) => Promise<void>;
   onDeleteVisit: (recordId: string) => Promise<void>;
@@ -553,7 +554,7 @@ export function FootprintView({
       return;
     }
 
-    await onSavePrivatePlace(placeForFavorite(place));
+    await onLightSharedPlace(placeForFavorite(place));
   }
 
   async function saveAreaEditor(area: FootprintArea | V3FootprintArea, note: string, file: File | null, removeCover: boolean) {
@@ -604,6 +605,13 @@ export function FootprintView({
     else setEditingServerAreaId(area.id);
   }
 
+  const [tabPulseNonce, setTabPulseNonce] = useState<Record<FootprintTabId, number>>({
+    map: 0,
+    visits: 0,
+    wishlist: 0,
+    review: 0,
+  });
+
   function changeFootprintTab(tab: typeof footprintTab) {
     shouldRestoreVisitScrollRef.current = false;
     setSelectedPlace(null);
@@ -611,6 +619,7 @@ export function FootprintView({
     setEditingServerAreaId(null);
     setAllAreasScope(null);
     setFootprintTab(tab);
+    setTabPulseNonce((current) => ({ ...current, [tab]: current[tab] + 1 }));
     if (tab === "wishlist" && serverActiveMemberId) onRefreshWishlist();
   }
 
@@ -696,7 +705,6 @@ export function FootprintView({
       <div className="footprint-head">
         <div>
           <h1>足迹</h1>
-          <p className="page-intro">在地图上选个地点，记下那天的照片和感受。</p>
         </div>
       </div>
 
@@ -715,10 +723,10 @@ export function FootprintView({
           dragging={subNavPill.isDragging}
           variant="segment"
         />
-        <button type="button" role="tab" aria-selected={footprintTab === "map"} onClick={() => changeFootprintTab("map")}><MapPin size={15} />地图</button>
-        <button type="button" role="tab" aria-selected={footprintTab === "visits"} onClick={() => changeFootprintTab("visits")}><BookOpen size={15} />到访记录</button>
-        <button type="button" role="tab" aria-selected={footprintTab === "wishlist"} onClick={() => changeFootprintTab("wishlist")}><Bookmark size={15} />想去清单</button>
-        <button type="button" role="tab" aria-selected={footprintTab === "review"} onClick={() => changeFootprintTab("review")}><BarChart3 size={15} />回顾</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "map"} onClick={() => changeFootprintTab("map")}><FootprintTabIcon tab="map" pulseNonce={tabPulseNonce.map} />地图</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "visits"} onClick={() => changeFootprintTab("visits")}><FootprintTabIcon tab="visits" pulseNonce={tabPulseNonce.visits} />到访记录</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "wishlist"} onClick={() => changeFootprintTab("wishlist")}><FootprintTabIcon tab="wishlist" pulseNonce={tabPulseNonce.wishlist} />想去清单</button>
+        <button type="button" role="tab" aria-selected={footprintTab === "review"} onClick={() => changeFootprintTab("review")}><FootprintTabIcon tab="review" pulseNonce={tabPulseNonce.review} />回顾</button>
       </div>
       <div key={footprintTab} className="subview-stage" data-transition={subTabTransitionDir}>
       {footprintTab === "wishlist" ? (

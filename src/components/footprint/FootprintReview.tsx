@@ -37,6 +37,13 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
     <section className="footprint-visit-panel footprint-review" role="tabpanel" aria-label="足迹回顾">
       {!summary.visitCount ? <p className="footprint-visit-empty">记下第一次到访后，就能在这里回顾常去的地方。</p> : (
         <>
+          <dl className="footprint-review-sheet footprint-review-totals">
+            <div><dt>去过的地点</dt><dd>{summary.placeCount}</dd></div>
+            <div><dt>到访次数</dt><dd>{summary.visitCount}</dd></div>
+            <div><dt>平均评分</dt><dd>{summary.averageRating?.toFixed(1) ?? "—"}</dd></div>
+            <div><dt>平均人均</dt><dd>{summary.averagePrice === undefined ? "—" : `¥${priceFormat.format(summary.averagePrice)}`}</dd></div>
+          </dl>
+
           <section className="footprint-review-sheet" aria-label="本周到访">
             <div className="footprint-review-heading">
               <div><h3>本周到访</h3><p>{monthDay.format(weekStart)}–{monthDay.format(weekEnd)}</p></div>
@@ -118,12 +125,6 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, tick: monthTick(key), value: averagePrice }))}
           />
 
-          <dl className="footprint-review-sheet footprint-review-totals">
-            <div><dt>去过的地点</dt><dd>{summary.placeCount}</dd></div>
-            <div><dt>到访次数</dt><dd>{summary.visitCount}</dd></div>
-            <div><dt>平均评分</dt><dd>{summary.averageRating?.toFixed(1) ?? "—"}</dd></div>
-            <div><dt>平均人均</dt><dd>{summary.averagePrice === undefined ? "—" : `¥${priceFormat.format(summary.averagePrice)}`}</dd></div>
-          </dl>
           {([["常去区域", summary.regions], ["常去类型", summary.categories]] as const).filter(([, rows]) => rows.length).map(([label, rows]) => (
             <section className="footprint-review-sheet" key={label}>
               <h3>{label}</h3>

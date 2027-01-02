@@ -32,10 +32,17 @@
 
 .journal-header .page-intro { order: 1; flex-basis: 100%; }
 
+.journal-title-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .journal-header {
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-1);
+  gap: 8px;
   min-width: 0;
 }
 
@@ -104,7 +111,7 @@
   transform: scale(0.96);
 }
 
-/* 共享 / 私密：复用全站液态玻璃悬浮气泡分段器 */
+/* 共享 / 私密：并入标题行的紧凑液态玻璃翻转开关 */
 .journal-scope-glass.glass-segment-track {
   position: relative;
   display: grid;
@@ -114,24 +121,44 @@
   min-width: 0;
 }
 
+.journal-scope-glass.journal-scope-inline {
+  flex-shrink: 0;
+}
+
 .journal-scope-glass.glass-segment-track button {
   position: relative;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 10px;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
-  font-size: var(--font-label, 0.8125rem);
+  font-size: var(--font-caption);
   font-weight: var(--weight-medium);
   line-height: 1.2;
   white-space: nowrap;
   transition: color 0.18s ease;
+}
+
+.journal-scope-glass[data-pulse] button[aria-pressed="true"] .journal-scope-icon {
+  animation: journal-scope-flip 380ms cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@keyframes journal-scope-flip {
+  0% { transform: rotateY(0deg) scale(0.86); }
+  50% { transform: rotateY(180deg) scale(1.16); }
+  100% { transform: rotateY(360deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-scope-glass[data-pulse] button[aria-pressed="true"] .journal-scope-icon {
+    animation: none;
+  }
 }
 
 .journal-scope-glass.glass-segment-track button:hover {
@@ -296,16 +323,133 @@
   font-weight: var(--weight-medium);
 }
 
-/* Savo 极简手账风：无边框横向文字下划线分类筛选栏 */
+/* Savo 极简手账风：无边框横向文字下划线分类筛选栏 + 右置闭眼私密开关 */
 .journal-filter-tabs-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
   border-bottom: 1px solid var(--line-soft);
 }
 
 .journal-filter.journal-filter-tabs {
-  gap: 18px;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 16px;
   padding: 0 2px;
+}
+
+.journal-eye-scope {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 2px 6px 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms ease, transform 140ms ease;
+}
+
+.journal-eye-scope:hover {
+  color: var(--ink);
+}
+
+.journal-eye-scope:active {
+  transform: scale(0.93);
+}
+
+.journal-eye-scope[data-scope="private"] {
+  color: var(--accent-ink);
+  font-weight: var(--weight-strong);
+}
+
+.journal-eye-svg {
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.journal-eye-open-group,
+.journal-eye-closed-group,
+.journal-eye-pupil {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+.journal-eye-open-group {
+  opacity: 1;
+  transform: scaleY(1);
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 180ms ease;
+}
+
+.journal-eye-pupil {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 160ms ease;
+}
+
+.journal-eye-closed-group {
+  opacity: 0;
+  transform: scaleY(0.18) translateY(-2px);
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 180ms ease;
+}
+
+.journal-eye-veil {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.journal-eye-scope[data-scope="private"] .journal-eye-open-group {
+  opacity: 0;
+  transform: scaleY(0.08);
+}
+
+.journal-eye-scope[data-scope="private"] .journal-eye-pupil {
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.journal-eye-scope[data-scope="private"] .journal-eye-closed-group {
+  opacity: 1;
+  transform: scaleY(1) translateY(0);
+}
+
+.journal-eye-scope[data-scope="private"] .journal-eye-veil {
+  stroke-dashoffset: 0;
+  opacity: 0.92;
+}
+
+.journal-eye-scope:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-eye-open-group,
+  .journal-eye-pupil,
+  .journal-eye-closed-group,
+  .journal-eye-veil {
+    transition: none;
+  }
 }
 
 .journal-filter.journal-filter-tabs button {

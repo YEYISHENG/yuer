@@ -1,7 +1,9 @@
+import { visitRatings } from "../../../shared/footprintVisit";
 import "leaflet/dist/leaflet.css";
 import {
   type Actor,
   type FootprintArea,
+  type PrivatePlace,
   type FootprintFavorite,
   type GameProposal,
   type MemoryCard,
@@ -117,7 +119,7 @@ export function FootprintView({
   activeActor,
   isServerFootprintBusy,
   sharing,
-  onSaveSearchedFootprintPlace,
+  onSavePrivatePlace,
   onRecordVisit,
   onUpdateVisit,
   onDeleteVisit,
@@ -172,7 +174,7 @@ export function FootprintView({
   activeActor: Actor;
   isServerFootprintBusy: boolean;
   sharing: ReturnType<typeof useFootprintSharing>;
-  onSaveSearchedFootprintPlace: (place: FootprintPlace) => Promise<void>;
+  onSavePrivatePlace: (place: PrivatePlace) => Promise<void>;
   onRecordVisit: (destination: V3FootprintVisitDestination, draft: FootprintVisitDraft, photos: File[]) => Promise<string | undefined>;
   onUpdateVisit: (draft: FootprintVisitDraft, photos: File[], retainedPhotoIds: string[], expectedRevision: number) => Promise<void>;
   onDeleteVisit: (recordId: string) => Promise<void>;
@@ -358,7 +360,12 @@ export function FootprintView({
         content: record.content, photoIds: record.mediaAssetIds ?? [], createdAt: record.createdAt
       }] : [])
     : serverRecords.flatMap((record) => record.visit ? [{
-        id: record.id, visit: record.visit, place: visitPlaces.get(record.visit.footprintAreaId ?? ""), author: serverMemberNames.get(record.authorId) ?? "成员",
+        id: record.id, visit: record.visit,
+        scores: serverMembers.map(member => ({
+          name: member.id === serverActiveMemberId ? "我" : member.displayName,
+          rating: visitRatings(record.visit!, record.authorId)[member.id]
+        })),
+        place: visitPlaces.get(record.visit.footprintAreaId ?? ""), author: serverMemberNames.get(record.authorId) ?? "成员",
         canDelete: record.authorId === serverActiveMemberId,
         content: record.content, photoIds: record.mediaAssetIds, createdAt: record.createdAt
       }] : []);
@@ -405,6 +412,12 @@ export function FootprintView({
       </>
     );
   }
+
+  const target = visitTarget?.destination;
+  const savedArea = target && "areaId" in target ? visitAreas.find(area => area.id === target.areaId) : undefined;
+  const privatePlace = target && "place" in target ? target.place : savedArea && {
+    ...savedArea, placeId: savedArea.placeId ?? "area:" + savedArea.id
+  };
 
   const sharedSelectedPlace = selectedPlace && visitAreas.find((area) => area.placeId === selectedPlace.id && area.visibility === "shared");
 
@@ -540,7 +553,7 @@ export function FootprintView({
       return;
     }
 
-    await onSaveSearchedFootprintPlace(place);
+    await onSavePrivatePlace(placeForFavorite(place));
   }
 
   async function saveAreaEditor(area: FootprintArea | V3FootprintArea, note: string, file: File | null, removeCover: boolean) {
@@ -1190,6 +1203,11 @@ export function FootprintView({
       {visitTarget ? (
         <FootprintVisitComposer
           placeName={visitTarget.name}
+          onPrivate={privatePlace ? async () => {
+            if (!visitAreas.some(area => area.visibility === "private" && area.placeId === privatePlace.placeId)) {
+              await onSavePrivatePlace(privatePlace);
+            }
+          } : undefined}
           category={visitTarget.category}
           outings={outings}
           mediaAssets={serverMediaAssets}

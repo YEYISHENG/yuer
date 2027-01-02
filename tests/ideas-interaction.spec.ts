@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 test.beforeEach(async ({page})=>{
   await page.setViewportSize({width:390,height:670});
   await page.addInitScript(()=>{
+    if (localStorage.getItem("shared-memory-space:v1")) return;
     const createdAt = new Date().toISOString();
     localStorage.setItem("shared-memory-space:v1", JSON.stringify({
       records:Array.from({length:18},(_,i)=>({id:String(i),author:"me",content:"傍晚沿着河边散步 "+i,memoryCardIds:[],mediaAssetIds:[],createdAt})),
@@ -13,16 +14,28 @@ test.beforeEach(async ({page})=>{
   await page.getByRole("button",{name:"想法",exact:true}).click();
 });
 
-test("滑动长正文后工具栏停在左侧原位", async ({page})=>{
+test("上滑仅双图标触顶停留，收起面板后回到页首复位", async ({page})=>{
   const rail=page.locator(".rail-tools");
   await expect(rail).toBeVisible();
   await page.waitForTimeout(550);
-  const start=await rail.boundingBox();
+  const start=(await rail.boundingBox())!;
+  const scroll=page.locator(".phone-content");
+  const top=(await scroll.boundingBox())!.y;
+  await scroll.evaluate(el=>el.scrollTop=36);
+  expect((await rail.boundingBox())!.y).toBeCloseTo(start.y-36,0);
   await page.locator(".phone-content").evaluate(el=>el.scrollTop=el.scrollHeight);
   await expect.poll(()=>page.locator(".phone-content").evaluate(el=>el.scrollTop)).toBeGreaterThan(400);
-  expect(Math.abs((await rail.boundingBox())!.y - start!.y)).toBeLessThan(1);
-  await rail.getByRole("button",{name:/主线/}).click();
+  expect(Math.abs((await rail.boundingBox())!.y-top)).toBeLessThan(3);
+  await expect(page.locator(".diary-heading")).not.toBeInViewport();
+  await expect(page.locator(".diary-day time").first()).not.toBeInViewport();
+  const position=await scroll.evaluate(el=>el.scrollTop);
+  await page.touchscreen.tap(start.x+22,top+24);
   await expect(page.locator(".rail-sheet")).toBeInViewport({ratio:.99});
+  await page.touchscreen.tap(start.x+22,top+24);
+  await expect(page.locator(".rail-sheet")).toHaveCount(0);
+  expect(await scroll.evaluate(el=>el.scrollTop)).toBe(position);
+  await scroll.evaluate(el=>el.scrollTop=0);
+  expect((await rail.boundingBox())!.y).toBeCloseTo(start.y,0);
 });
 
 test("手指从任务卡起滑可看完整末项，标题和背景保持静止",async ({page})=>{
@@ -72,9 +85,7 @@ test("发布弹层收起草稿操作，缩短视口后仍可输入和发布",asy
   await expect(page.locator(".record-card").filter({hasText:"今天的风很轻"})).toBeVisible();
 });
 
-test("翻阅时日期常驻，图表点入当天再清除日期",async({page})=>{
-  await page.locator(".phone-content").evaluate(el=>el.scrollTop=251);
-  await expect(page.locator(".rail-date time")).toBeInViewport({ratio:1,timeout:1500});
+test("图表点入当天再清除日期",async({page})=>{
   await page.getByRole("button",{name:"记录",exact:true}).click();
   const day=page.locator(".time-bars button").first();
   await expect(day).toBeVisible({timeout:1500});
@@ -98,4 +109,45 @@ test("图表横向探读不跳转，空记忆不堆叠分类空提示",async({pa
   await page.getByRole("button",{name:"记忆",exact:true}).click();
   await expect(page.getByRole("heading",{name:"记忆",exact:true})).toBeVisible();
   await expect(page.locator(".sheet-filter-empty,.empty-sheet,.memory-group-empty")).toHaveCount(0);
+});
+
+test("归档常驻年月滚轮联动跨年、触感和搜索，回到所有月份",async({page})=>{
+  await page.evaluate(()=>{
+    const key="shared-memory-space:v1";
+    const data=JSON.parse(localStorage.getItem(key)!);
+    data.records=["2026-12","2026-04","2024-03"].map((month,i)=>({...data.records[i],createdAt:month+"-15T12:00:00Z"}));
+    localStorage.setItem(key,JSON.stringify(data));
+  });
+  await page.reload();
+  await page.getByRole("button",{name:"记录",exact:true}).click();
+  await page.getByRole("button",{name:/全部记录/}).click();
+  const year=page.getByRole("spinbutton",{name:"年份"});
+  const month=page.getByRole("spinbutton",{name:"月份"});
+  await expect(year).toBeVisible({timeout:2000});
+  await expect(month).toBeVisible();
+  await page.evaluate(()=>Object.defineProperty(navigator,"vibrate",{value:(p:number)=>{document.body.dataset.tick=String(p);return true}}));
+  await month.hover();
+  await page.mouse.wheel(0,80);
+  await expect(page.locator("body")).toHaveAttribute("data-tick","13");
+  const cards=page.locator(".record-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("散步 0");
+  const bounds=(await month.boundingBox())!;
+  const client=await page.context().newCDPSession(page);
+  const point={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+  await client.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await client.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...point,y:point.y-24}]});
+  await page.waitForTimeout(270);
+  await expect(cards).toContainText("散步 0",{timeout:100});
+  await client.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await expect(cards).toContainText("散步 1");
+  await year.press("ArrowDown");
+  await expect(cards).toContainText("散步 2");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("searchbox").fill("散步 0");
+  await expect(cards).toHaveCount(0);
+  await year.press("Home");
+  await expect(cards).toContainText("散步 0");
+  await page.getByRole("searchbox").clear();
+  await expect(cards).toHaveCount(3);
 });

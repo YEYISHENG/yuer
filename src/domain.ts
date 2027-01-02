@@ -40,6 +40,10 @@ export type TodayInspiration = InspirationEvidence & {
 
 export type FootprintAreaVisibility = "private" | "shared";
 
+export type PrivatePlace = Pick<FootprintArea,
+  "name" | "center" | "address" | "city" | "category" | "phoneNumber" | "detailUrl" | "representativeImageUrl"
+> & { placeId: string };
+
 export type FootprintArea = {
   id: string;
   name: string;

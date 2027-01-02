@@ -115,7 +115,7 @@ export function MemoryJournal({
   activeMember,
   members,
   assets,
-  notice,
+  notices,
   selectedId,
   busy,
   organize,
@@ -133,7 +133,7 @@ export function MemoryJournal({
   activeMember: V2Member;
   members: V2Member[];
   assets: V2MediaAsset[];
-  notice?: V2SharedCardNotice;
+  notices: V2SharedCardNotice[];
   selectedId: string | null;
   busy: boolean;
   organize: React.ReactNode;
@@ -170,7 +170,7 @@ export function MemoryJournal({
   const trigger = useRef<HTMLElement | undefined>(undefined);
   const active = cards.find((card) => card.id === selectedId);
   const media = new Map(assets.map((asset) => [asset.id, asset]));
-  const names = new Map(members.map((member) => [member.id, member.displayName]));
+  const fresh = new Map(notices.map(item => [item.memoryCardId, item.id]));
   const scoped = cards.filter(card => card.visibility === scope);
   const query = search?.trim().toLowerCase();
   const places = new Map(workspace.areas.map(area => [area.id, area.name]));
@@ -218,6 +218,8 @@ export function MemoryJournal({
     setStamp("");
     setError("");
     setEditing(false);
+    const notice = fresh.get(card.id);
+    if (notice) onDismiss(notice);
     onSelect(card.id);
   }
 
@@ -297,7 +299,7 @@ export function MemoryJournal({
                 key={card.id}
                 type="button"
                 className={mode === "countdown" ? "is-upcoming" : undefined}
-                data-memory-id={card.id}
+                data-memory-id={card.id} data-fresh={fresh.has(card.id)}
                 onClick={(event) => open(card, event.currentTarget)}
               >
                 <CalendarStamp card={card} />
@@ -318,7 +320,7 @@ export function MemoryJournal({
           </section>
         );
       }
-      return <div key={category} className="calendar-preview">{strip}{more}</div>;
+      return <div key={category} className="calendar-preview">{strip}</div>;
     }
 
     const isMedia = category === "media";
@@ -393,7 +395,7 @@ export function MemoryJournal({
                         <button
                           type="button"
                           key={card.id}
-                          data-memory-id={card.id}
+                          data-memory-id={card.id} data-fresh={fresh.has(card.id)}
                           data-work-kind={work.kind}
                           onClick={(event) => open(card, event.currentTarget)}
                         >
@@ -411,7 +413,7 @@ export function MemoryJournal({
                   activeMember={activeMember}
                   members={members}
                   media={media}
-                  onOpen={open}
+                  fresh={fresh} onOpen={open}
                 />
               )
             ) : (
@@ -442,7 +444,7 @@ export function MemoryJournal({
                   <button
                     type="button"
                     className="journal-row-open"
-                    data-memory-id={card.id}
+                    data-memory-id={card.id} data-fresh={fresh.has(card.id)}
                     onClick={(event) => open(card, event.currentTarget)}
                   >
                     {category === "insideJokes" && (
@@ -552,6 +554,7 @@ export function MemoryJournal({
             <button
               type="button"
               key={value}
+              data-fresh={value !== "all" && scoped.some(card => categoryOf(card) === value && fresh.has(card.id))}
               aria-pressed={filter === value}
               onClick={() => browse(value)}
             >
@@ -566,14 +569,6 @@ export function MemoryJournal({
           value={search} onChange={event => setSearch(event.target.value)} />
       )}
       <div className="journal-stream" aria-label="记忆卡片列表">
-        {scope === "shared" && notice && (
-          <div className="shared-card-notice" role="status">
-            <span>{names.get(notice.createdBy) ?? "TA"}分享了一张记忆卡片</span>
-            <button aria-label="关闭共享提醒" type="button" onClick={() => onDismiss(notice.id)}>
-              <X size={14} />
-            </button>
-          </div>
-        )}
         {!activeGroups.length ? (
           <p className="journal-empty">{query ? "当前范围内没有匹配的记忆。" :
             filter === "all" ? "有些小事，值得被好好记住。" : `这里还没有${journalLabels[filter]}。`}</p>

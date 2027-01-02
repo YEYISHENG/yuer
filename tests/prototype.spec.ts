@@ -389,6 +389,19 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   await ownerWishlist.getByRole("button", { name: "必去", exact: true }).click();
   await expect(ownerWishlist).toContainText("梧桐咖啡");
   await expect(ownerWishlist).toContainText("已到访");
+  await page.getByRole("tab",{name:"回顾",exact:true}).click();
+  await page.getByRole("tabpanel",{name:"足迹回顾"}).getByRole("button",{name:/梧桐咖啡/}).click();
+  const visit = page.getByLabel("到访详情");
+  await expect(visit).toContainText("未评分");
+  await visit.getByRole("button",{name:"编辑",exact:true}).click();
+  const editor = page.getByRole("dialog",{name:"编辑到访"});
+  await expect(editor.getByRole("button",{name:"我的评分"})).toContainText("未评");
+  await pickScore(page,editor,4.1,"我的评分");
+  const delivered=page.waitForResponse(r=>r.url().includes("footprint-visits/") && r.request().method()==="PATCH");
+  await editor.getByRole("button",{name:"保存修改"}).click();
+  expect((await delivered).ok()).toBeTruthy();
+  await expect(visit).toContainText("均分 4.4");
+  await expect(visit).toContainText("4.7 分");
   await openAppTab(page, "设置");
   const download = await downloadPersonalBackup(page, "ZIP");
   const zipPath = await download.path();
@@ -396,10 +409,37 @@ test("共同想去清单可由另一方标为必去并从清单记录到访", as
   const manifest = JSON.parse(strFromU8(files["data.json"]));
   expect(manifest.kind).toBe("weixin-member-export");
   expect(manifest.exported.content.records[0].visit.placeName).toBe("梧桐咖啡");
+  expect(Object.values(manifest.exported.content.records[0].visit.ratings).sort()).toEqual([4.1,4.7]);
   const imageFiles = Object.entries(files).filter(([name]) => name.startsWith("media/"));
   expect(imageFiles).toHaveLength(1);
   expect(imageFiles[0][1].length).toBeGreaterThan(0);
   await partner.context().close();
+});
+
+test("仅存私密地点不会创建到访或共享记录", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("shared-memory-space:v1")) return;
+    localStorage.setItem("shared-memory-space:v1", JSON.stringify({
+      footprintAreas: [{
+        id: "backup-place", name: "核桃书吧", note: "", visibility: "shared", source: "manual", createdBy: "me",
+        litAt: "2026-06-28T10:00:00Z", category: "书店"
+      }]
+    }));
+  });
+  await page.goto("/");
+  await openAppTab(page, "足迹");
+  await page.getByLabel("已点亮区域").getByRole("button", { name: /核桃书吧/ }).click();
+  const place = page.getByRole("dialog", { name: "核桃书吧" });
+  await place.getByRole("button", { name: "记一次到访" }).click();
+  const form = page.getByRole("dialog", { name: "记一次到访" });
+  await form.getByRole("button",{name:"仅存私密地点"}).click();
+  await expect(form.getByLabel("到访备注")).toBeHidden();
+  await form.getByRole("button",{name:"保存私密地点"}).click();
+  await expect(form).toHaveCount(0);
+
+  const state = await page.evaluate(()=>JSON.parse(localStorage.getItem("shared-memory-space:v1")!));
+  expect(state.records).toHaveLength(0);
+  expect(state.footprintAreas.map((area:{visibility:string})=>area.visibility).sort()).toEqual(["private","shared"]);
 });
 
 test("本机备份可带照片导出，预览合并并恢复到访", async ({ page }) => {
@@ -645,10 +685,10 @@ test("移动端原型可以完成第一核心闭环", async ({ page }) => {
   await openAppTab(page, "记忆");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("项目评审前的压力");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("共享卡片");
-  const sharedNotice = page.locator(".shared-card-notice");
-  await expect(sharedNotice).toContainText("我 今天保存了共享卡片");
-  await page.getByRole("button", { name: /知道了/ }).click();
-  await expect(sharedNotice).not.toBeVisible();
+  await expect(page.locator(".shared-card-notice")).toHaveCount(0);
+  const fresh = page.locator(".memory-list-item[data-fresh=true]").first();
+  await fresh.click();
+  await expect(fresh).toHaveCount(0);
   await openAppTab(page, "记录");
   await page.getByRole("button", {name:"本周摘要"}).click();
   await expect(page.getByRole("dialog",{name:"本周摘要"})).toContainText("项目评审前的压力");
@@ -1254,9 +1294,9 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   await page.mouse.down();
   await page.mouse.move(bounds.x+bounds.width*.6,bounds.y+18,{steps:6});
   await page.mouse.up();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(panel.locator(".gallery-poster[aria-pressed=true]")).toHaveCount(1);
+  await panel.getByRole("button",{name:"下一条灵感"}).click();
   await expect(panel.getByRole("link", { name: "活动原文" }).first()).toHaveAttribute("href", "https://example.test/exhibit");
   await expect(page.getByLabel("游戏化提案")).toHaveCount(0);
   expect(inputs[0].city).toBe("北京");
@@ -1279,6 +1319,18 @@ test("V3 今日灵感展示来源并保持候选，支持接下、划掉和存�
   await page.getByRole("button", { name: "今日灵感", exact:true }).click();
   await expect(panel).toContainText("去看手作展");
   expect(inputs).toHaveLength(2);
+  const poster = panel.locator(".gallery-poster[aria-pressed=true]");
+  await poster.scrollIntoViewIfNeeded();
+  const box=(await poster.boundingBox())!;
+  const client=await page.context().newCDPSession(page);
+  const point={x:box.x+box.width/2,y:box.y+box.height*.85};
+  await client.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+  await client.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...point,y:point.y-86}]});
+  await client.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await expect(panel.locator(".gallery-poster")).toHaveCount(2);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tasks(page);
+  await expect(page.getByLabel("游戏化提案")).toContainText("去看手作展");
 });
 
 test("周末灵感定位控件在窄屏上是一行", async ({ page }) => {

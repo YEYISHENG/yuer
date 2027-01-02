@@ -1,9 +1,10 @@
+import { rateVisit, visitRatings } from "../shared/footprintVisit";
 import { flyToRecords } from "./ui/flight";
 import { IdeasRail, type IdeasTool } from "./features/ideas/IdeasRail";
 import { FilterRow } from "./ui/Collection";
 import {feedback} from "./ui/feedback";
 import {prepareSand} from "./ui/effects";
-import { OptionPicker } from "./components/OptionPicker";
+import { ArchiveWheels } from "./features/records/ArchiveWheels";
 import { localDateKey } from "./services/calendar";
 import { useRecordArchive } from "./services/useRecordArchive";
 import { recordPageSize } from "../shared/recordBrowsing";
@@ -31,6 +32,7 @@ import {
   type CandidateMemory,
   type Draft,
   type FootprintArea,
+  type PrivatePlace,
   type GameProposal,
   type MemoryCard,
   type MemoryVisibility,
@@ -148,7 +150,6 @@ import {
   saveLocalFootprintCover,
   saveLocalFootprintPhotos,
 } from "./services/localFootprintMedia";
-import { type FootprintPlace } from "./services/baiduMapSdk";
 import { type ServerFootprintDeleteAction } from "./components/footprint/AreaCard";
 import { assembleInspirationBatch, buildTodayInspirationSeeds } from "../shared/todayInspirationRules";
 import {
@@ -1616,10 +1617,10 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   ): Promise<void> {
     if (v2Space && v2ActiveSessionToken) {
       const record = v2Content?.records.find(item => item.id === id);
-      if (!record?.visit) throw new Error("找不到这次到访。");
-      await outbox.enqueue({ type: "visit", expectedRevision, value: {
+      if (!record?.visit || !v2ActiveMember) throw new Error("找不到这次到访。");
+      await outbox.enqueue({ type: "visit", expectedRevision, editorId: v2ActiveMember.id, value: {
         ...record, content, mediaAssetIds: [...retainedPhotoIds, ...photos.map(() => crypto.randomUUID())],
-        visit: { ...details, revision: expectedRevision + 1, footprintAreaId: record.visit.footprintAreaId,
+        visit: { ...details, ...rateVisit(visitRatings(record.visit, record.authorId), v2ActiveMember.id, details.rating), revision: expectedRevision + 1, footprintAreaId: record.visit.footprintAreaId,
           placeName: record.visit.placeName }
       } }, photos);
       return;
@@ -1666,15 +1667,12 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     await removeUnusedLocalVisitPhotos(recordId, record.mediaAssetIds ?? []);
   }
 
-  async function handleSaveSearchedFootprintPlace(place: FootprintPlace) {
-    const center = {
-      lat: place.lat,
-      lng: place.lng,
-      coordinateSystem: place.coordinateSystem
-    };
+  async function handleSavePrivatePlace(place: PrivatePlace) {
+    const { center } = place;
     const note = "通过地图地点选择添加的足迹纪念。";
 
     if (v2Space && v2ActiveMember) {
+      if (!center) throw new Error("请先在地图上选择地点。");
       setV2ContentStatus("footprint");
       setV2ContentError(null);
       try {
@@ -1683,7 +1681,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
             createdAt: now, updatedAt: now, visibility: "private",
             name: place.name,
-            placeId: place.id,
+            placeId: place.placeId,
             address: place.address,
             city: place.city,
             note,
@@ -1712,7 +1710,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       createdBy: activeActor,
       source: "manual",
       center,
-      placeId: place.id,
+      placeId: place.placeId,
       address: place.address,
       city: place.city,
       category: place.category,
@@ -2217,7 +2215,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     });
   }
 
-  function startAcceptInspiration(inspiration: TodayInspiration) {
+  function startAcceptInspiration(inspiration: TodayInspiration, direct = false) {
+    if (direct && !inspiration.place) return addProposal(inspiration);
     setProposalInspirationId(inspiration.id);
     setProposalKind(inspiration.kindHint);
     setProposalTitle(inspiration.title);
@@ -2437,18 +2436,22 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     }));
   }
 
-  function addProposal() {
-    if (!proposalTitle.trim()) return;
-    const sourceInspiration = proposalInspirationId
-      ? spaceData.inspirations.find((inspiration) => inspiration.id === proposalInspirationId)
+  function addProposal(quick?: TodayInspiration) {
+    const chosenProposalTitle = quick?.title ?? proposalTitle;
+    const chosenProposalKind = quick?.kindHint ?? proposalKind;
+    const chosenProposalNote = quick ? quick.content + "\n\n出现原因：" + quick.reason : proposalNote;
+    const chosenProposalInspirationId = quick?.id ?? proposalInspirationId;
+    if (!chosenProposalTitle.trim()) return;
+    const sourceInspiration = chosenProposalInspirationId
+      ? spaceData.inspirations.find((inspiration) => inspiration.id === chosenProposalInspirationId)
       : null;
     const proposal = createProposal({
-      kind: proposalKind,
-      title: proposalTitle.trim(),
-      note: proposalNote.trim() || "先把这个想法放进这里，之后再慢慢补细节。",
+      kind: chosenProposalKind,
+      title: chosenProposalTitle.trim(),
+      note: chosenProposalNote.trim() || "先把这个想法放进这里，之后再慢慢补细节。",
       createdBy: activeActor,
-      ...(proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
-      ...(proposalInitialStages?.length
+      ...(!quick && proposalSourceMemoryId ? { sourceMemoryId: proposalSourceMemoryId } : {}),
+      ...(!quick && proposalInitialStages?.length
         ? {
             stages: proposalInitialStages.map((stage) => ({
               id: stage.id || crypto.randomUUID(),
@@ -2479,9 +2482,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       ...current,
       proposals: [proposal, ...current.proposals],
       footprintAreas: plannedFootprintArea ? [plannedFootprintArea, ...current.footprintAreas] : current.footprintAreas,
-      inspirations: proposalInspirationId
+      inspirations: chosenProposalInspirationId
         ? current.inspirations.map((inspiration) =>
-            inspiration.id === proposalInspirationId
+            inspiration.id === chosenProposalInspirationId
               ? { ...inspiration, status: "accepted", updatedAt: new Date().toISOString() }
               : inspiration
           )
@@ -3127,7 +3130,6 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     />
   ) : null;
   const archive = useRecordArchive(activeSpaceId, v2ActiveSessionToken, v2Content?.records, archiveMonth ? null : archiveQuery);
-  const months = [...new Set(diaryRecords.map(record => localDateKey(new Date(record.createdAt)).slice(0, 7)))].sort().reverse();
   const diaryProps = {
     unread,
     feed,
@@ -3221,8 +3223,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
               <div className="archive-tools">
                 <input type="search" aria-label="搜索共享记录" placeholder="搜索正文或作者" value={archiveQuery}
                   onChange={event => { setVisibleRecordCount(recordPageSize); setArchiveQuery(event.target.value); }} />
-                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : months.length > 1 && <OptionPicker compact title="按月份查找" value={archiveMonth}
-                  options={[{value:"",label:"所有月份"}, ...months.map(value => ({value,label:value}))]}
+                {archiveMonth.length === 10 ? <button className="ghost-button" aria-label={`清除日期 ${archiveMonth}`} onClick={()=>setArchiveMonth("")}>{archiveMonth} ×</button> : <ArchiveWheels records={diaryRecords} value={archiveMonth}
                   onChange={value => { setArchiveMonth(value); setVisibleRecordCount(recordPageSize); }} />}
               </div>
             )}
@@ -3522,7 +3523,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onUpdateVisit={handleUpdateFootprintVisit}
             onDeleteVisit={handleDeleteFootprintVisit}
             visitPhotoMaxBytes={apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES}
-            onSaveSearchedFootprintPlace={handleSaveSearchedFootprintPlace}
+            onSavePrivatePlace={handleSavePrivatePlace}
             onUpdateFavorite={handleUpdateFootprintFavorite}
             onRefreshWishlist={() => void refreshV2Content()}
             onUpdateLocalVisitNote={handleUpdateLocalFootprintVisitNote}

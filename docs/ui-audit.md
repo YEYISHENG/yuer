@@ -75,8 +75,9 @@
 
 ## 连续阅读和手势验收
 
-- [想法和图表](../tests/ideas-interaction.spec.ts)覆盖长列表悬浮位置、任务卡起滑、键盘、按日归档、横向探读和空记忆。
-- [跨页验收](../tests/prototype.spec.ts)覆盖接下后慢网占位、灵感切换与确认、提醒编辑与撤销、照片拖动与大图。手势判定见[共享指针处理](../src/ui/useHorizontalDrag.ts)。
+- [想法和图表](../tests/ideas-interaction.spec.ts)覆盖双图标吸顶复位、任务卡起滑、键盘、按日归档、[常驻年月滚轮](../src/features/records/ArchiveWheels.tsx)跨年及触感调用、横向探读和空记忆。
+- [跨页验收](../tests/prototype.spec.ts)覆盖接下后慢网占位、灵感切换与确认、提醒编辑与撤销、照片拖动与大图。照片手势见[共享指针处理](../src/ui/useHorizontalDrag.ts)，灵感横滑与上滑见[灵感画廊](../src/features/ideas/InspirationDeck.tsx)。
+- [双人记忆提示](../tests/shared-memory-notices.spec.ts)验证按卡片消除和纪念日分类入口。[双方共同编辑到访](../server/partnerSpace.test.ts)验证独立评分、备份恢复与并发版本。
 - [提醒写入边界](../server/partnerSpace.test.ts)校验仅本人可编辑，单独移除提醒不完成关联步骤。发布时先部署云函数，再发布网页。
 
 ## 主题融景验收

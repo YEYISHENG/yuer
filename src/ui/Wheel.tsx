@@ -63,6 +63,7 @@ type WheelProps = {
   loop?: boolean;
   digits?: boolean;
   unit?: string;
+  format?: (value: number) => string;
   onChange: (next: number) => void;
   fraction?: boolean;
 };
@@ -75,6 +76,7 @@ export function Wheel({
   loop = false,
   digits = false,
   unit = "",
+  format,
   onChange,
   fraction = false
 }: WheelProps) {
@@ -92,7 +94,7 @@ export function Wheel({
   const column = useRef<HTMLDivElement>(null);
   const span = max - min + step;
   const wrap = (n: number) => min + ((((n - min) % span) + span) % span);
-  const display = (n: number) => (fraction ? n % 10 : digits ? twoDigits(n) : n);
+  const display = (n: number) => format?.(n) ?? (fraction ? n % 10 : digits ? twoDigits(n) : n);
   function move(delta: number) {
     const n = current.current + delta * step;
     const next = loop ? wrap(n) : Math.max(min, Math.min(max, n));

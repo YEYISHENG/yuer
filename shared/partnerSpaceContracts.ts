@@ -145,6 +145,7 @@ export type V3FootprintVisitFields = {
 };
 
 export type V3FootprintVisit = V3FootprintVisitFields & {
+  ratings?: Record<string, number>;
   revision?: number;
   footprintAreaId?: string;
   placeName: string;

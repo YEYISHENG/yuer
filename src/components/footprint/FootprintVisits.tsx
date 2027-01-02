@@ -1,7 +1,7 @@
 import { confirmAction } from "../confirmDialog";
 import { FilterRow } from "../../ui/Collection";
 import { useBatch } from "../../ui/Collection";
-import { CalendarDays, Camera, ChevronDown, ChevronRight, MapPin, Plus, Star, X } from "lucide-react";
+import { CalendarDays, Camera, ChevronDown, ChevronRight, LayoutGrid, List, MapPin, Plus, Star, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   footprintRevisitValues,
@@ -357,6 +357,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
   onOpenVisit: (recordId: string) => void;
 }) {
   const grouping = controls?.grouping ?? "day";
+  const [viewMode, setViewMode] = useState<"stream" | "gallery">("stream");
   const pill = useGlidingPill<HTMLDivElement>({
     activeIndex: visitGroupOptions.findIndex(option => option.value === grouping),
     itemCount: visitGroupOptions.length,
@@ -372,7 +373,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
     <section className="footprint-visit-list" aria-label={showPlace ? "全部到访" : "到访历史"}>
       {controls ? (
         <div className="footprint-visit-review-tools">
-          <div className="footprint-visit-grouping glass-segment-track glass-pill-bar" role="group"
+          <div className="footprint-visit-grouping footprint-savo-tabs glass-pill-bar" role="group"
             aria-label="到访分组" ref={pill.containerRef} {...pill.pointerHandlers}>
             <GlassActivePill pillRef={pill.pillRef} style={pill.pillStyle} ready={pill.isReady}
               gliding={pill.isGliding} dragging={pill.isDragging} variant="segment" />
@@ -387,19 +388,31 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                 ? "暂无评分"
                 : <>平均 <strong>{review.averageRating.toFixed(1)}</strong> 分</>}
             </p>
-            <OptionPicker
-              compact
-              eyebrow="到访记录"
-              title="选择排序方式"
-              ariaLabel="到访排序"
-              value={sorting}
-              options={visitSortOptions.map(({ value, label }) => ({
-                value,
-                label,
-                description: visitSortDescriptions[value]
-              }))}
-              onChange={(next) => controls.onSortingChange(next)}
-            />
+            <div className="footprint-visit-right-tools">
+              <OptionPicker
+                compact
+                eyebrow="到访记录"
+                title="选择排序方式"
+                ariaLabel="到访排序"
+                value={sorting}
+                options={visitSortOptions.map(({ value, label }) => ({
+                  value,
+                  label,
+                  description: visitSortDescriptions[value]
+                }))}
+                onChange={(next) => controls.onSortingChange(next)}
+              />
+              <button
+                type="button"
+                className={`footprint-view-mode-btn${viewMode === "gallery" ? " is-active" : ""}`}
+                aria-label={viewMode === "stream" ? "切换海报画廊视图" : "切换列表视图"}
+                aria-pressed={viewMode === "gallery"}
+                title={viewMode === "stream" ? "海报画廊视图" : "列表视图"}
+                onClick={() => setViewMode((current) => (current === "stream" ? "gallery" : "stream"))}
+              >
+                {viewMode === "stream" ? <LayoutGrid size={15} aria-hidden="true" /> : <List size={15} aria-hidden="true" />}
+              </button>
+            </div>
           </div>
         </div>
       ) : <h3>到访历史</h3>}
@@ -441,36 +454,102 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                 {showPlace && grouping === "outing" ? <span>{group.entries.length} 次到访</span> : null}
               </h4>
             )}
-            {visibleEntries.map((entry) => {
-              const { visit } = entry;
-              const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
-              const levels = resolveFootprintVisitCategory(visit, place?.category);
-              const category = levels.subcategory ?? levels.category;
-              return (
-                <article key={entry.id} className="footprint-visit-card visit-compact-card">
-                  <button
-                    className="visit-compact-row" type="button"
-                    aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
-                    onClick={() => onOpenVisit(entry.id)}
-                  >
-                    <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} preview />
-                    <span className="visit-compact-copy">
-                      <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
-                      <span className="footprint-visit-card-meta">
-                        <small>{entry.author}</small>
-                        {showPlace && (grouping !== "outing" || visit.outingName) ? (
-                          <time dateTime={visit.visitedOn}>{formatFootprintVisitDay(visit.visitedOn)}{visit.visitedTime ? ` ${visit.visitedTime}` : ""}</time>
+            {controls && viewMode === "gallery" ? (
+              <div className="footprint-visit-gallery-grid">
+                {visibleEntries.map((entry) => {
+                  const { visit } = entry;
+                  const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
+                  const levels = resolveFootprintVisitCategory(visit, place?.category);
+                  const category = levels.subcategory ?? levels.category;
+                  return (
+                    <article key={entry.id} className="footprint-visit-poster-card">
+                      <button
+                        className="visit-poster-btn"
+                        type="button"
+                        aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
+                        onClick={() => onOpenVisit(entry.id)}
+                      >
+                        <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} preview />
+                        {entry.photoIds.length > 1 ? (
+                          <span className="visit-photo-count" aria-hidden="true">{entry.photoIds.length}</span>
                         ) : null}
-                        {visit.rating !== undefined ? <small><Star size={12} />{visit.rating} 分</small> : null}
-                        {visit.pricePerPerson !== undefined ? <small>¥{visit.pricePerPerson}/人</small> : null}
-                        {category && showPlace ? <small>{category}</small> : null}
+                        <span className="visit-poster-scrim">
+                          <span className="visit-poster-copy">
+                            <strong>{visit.placeName}</strong>
+                            <small>
+                              {formatFootprintVisitDay(visit.visitedOn)}
+                              {visit.pricePerPerson !== undefined ? ` · ¥${visit.pricePerPerson}` : category ? ` · ${category}` : ""}
+                            </small>
+                          </span>
+                          {visit.rating !== undefined ? (
+                            <span className="visit-poster-score">{visit.rating} 分</span>
+                          ) : null}
+                        </span>
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              visibleEntries.map((entry) => {
+                const { visit } = entry;
+                const place = visit.footprintAreaId ? placesById.get(visit.footprintAreaId) : undefined;
+                const levels = resolveFootprintVisitCategory(visit, place?.category);
+                const category = levels.subcategory ?? levels.category;
+                const ratingDots = visit.rating !== undefined ? Math.max(1, Math.min(5, Math.round(visit.rating))) : 0;
+                return (
+                  <article key={entry.id} className="footprint-visit-card visit-compact-card">
+                    <button
+                      className="visit-compact-row" type="button"
+                      aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
+                      onClick={() => onOpenVisit(entry.id)}
+                    >
+                      <span className={`visit-photo-stack${entry.photoIds.length > 1 ? " has-stack" : ""}`}>
+                        {entry.photoIds.length > 1 ? <span className="visit-photo-stack-back" aria-hidden="true" /> : null}
+                        <span className="visit-photo-stack-front">
+                          <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} preview />
+                          {entry.photoIds.length > 1 ? (
+                            <span className="visit-photo-count" aria-hidden="true">{entry.photoIds.length}</span>
+                          ) : null}
+                        </span>
                       </span>
-                    </span>
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
-                </article>
-              );
-            })}
+                      <span className="visit-compact-copy">
+                        <span className="visit-compact-title-line">
+                          <strong>{showPlace ? visit.placeName : entry.content || visit.placeName}</strong>
+                          {category && showPlace ? <small className="visit-compact-cat">{category}</small> : null}
+                        </span>
+                        {showPlace && entry.content ? (
+                          <span className="visit-compact-note">{entry.content}</span>
+                        ) : null}
+                        <span className="footprint-visit-card-meta">
+                          <small>{entry.author}</small>
+                          {showPlace && (grouping !== "outing" || visit.outingName) ? (
+                            <time dateTime={visit.visitedOn}>{formatFootprintVisitDay(visit.visitedOn)}{visit.visitedTime ? ` ${visit.visitedTime}` : ""}</time>
+                          ) : null}
+                          {visit.pricePerPerson !== undefined ? <small>¥{visit.pricePerPerson}/人</small> : null}
+                          {visit.revisit && revisitLabels[visit.revisit] ? (
+                            <small className="visit-revisit-chip">{revisitLabels[visit.revisit]}</small>
+                          ) : null}
+                          {!showPlace && visit.rating !== undefined ? <small><Star size={12} />{visit.rating} 分</small> : null}
+                        </span>
+                      </span>
+                      {showPlace && visit.rating !== undefined ? (
+                        <span className="visit-compact-score">
+                          <strong>{visit.rating} 分</strong>
+                          <span className="visit-score-dots" aria-hidden="true">
+                            {Array.from({ length: 5 }, (_, dotIndex) => (
+                              <i key={dotIndex} className={dotIndex < ratingDots ? "is-on" : undefined} />
+                            ))}
+                          </span>
+                        </span>
+                      ) : (
+                        <ChevronRight size={15} aria-hidden="true" />
+                      )}
+                    </button>
+                  </article>
+                );
+              })
+            )}
             {remainingCount > 0 ? (
               <button
                 type="button"

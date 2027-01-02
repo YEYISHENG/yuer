@@ -104,7 +104,11 @@ export async function deliver(job: Job, token: string) {
         }
         const value =
           op.action === "add"
-            ? await api.createV3FootprintArea(s, { ...op.value, clientId: id }, token)
+            ? await api.createV3FootprintArea(
+                s,
+                { ...op.value, clientId: id, confirmShared: op.value.visibility === "shared" || undefined },
+                token
+              )
             : op.action === "note"
               ? await api.updateV3FootprintAreaVisitNote(s, id, op.note!, token)
               : await api.lightV3PlannedFootprintArea(s, id, { confirmLight: true }, token);

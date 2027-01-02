@@ -125,7 +125,11 @@ export function TimeTrend({ points, title, min = 0, max, unit, format, formatTic
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [frame]);
 
   useEffect(() => {

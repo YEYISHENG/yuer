@@ -19,8 +19,11 @@ async function openAppTab(page: import("@playwright/test").Page, name: "记录" 
   await page.getByLabel("空间视图").getByRole("button", { name }).click();
 }
 
-function memoryScope(page: Page, scope: "共享" | "私密") {
-  return page.getByRole("group", { name: "记忆可见范围" }).getByRole("button", { name: scope, exact: true });
+async function switchMemoryScope(page: Page, scope: "共享" | "私密") {
+  const toggle = page.getByRole("switch", { name: "私密记忆" });
+  const wantPrivate = scope === "私密";
+  const isPrivate = (await toggle.getAttribute("aria-checked")) === "true";
+  if (isPrivate !== wantPrivate) await toggle.click();
 }
 
 async function createShortMemory(page: Page, title: string, content: string, scope: "共享" | "私密") {
@@ -79,7 +82,7 @@ test("伴侣各自加入、恢复和导出自己的数据", async ({ page, brows
   await expect(page.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
   await search.fill("只属于");
   await expect(page.getByLabel("记忆卡片列表")).toContainText("阿叶的私密卡片");
-  await memoryScope(page, "共享").click();
+  await switchMemoryScope(page, "共享");
   await expect(search).toHaveCount(0);
   await expect(page.getByLabel("记忆卡片列表")).not.toContainText("阿叶的私密卡片");
 
@@ -1495,23 +1498,16 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   await expect.poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { center: { lng: number } } }).__footprintMapState.center.lng)).toBe(120.17);
   placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
   await expect(placeDialog).toContainText("杭州 河滨路 18 号");
-  await placeDialog.getByRole("button", { name: "收藏地点" }).click();
-  await expect(page.getByLabel("足迹地图地点标记")).toContainText("收藏");
-  await expect.poll(() => baiduMarkers(page)).toEqual(["★"]);
-  await baiduMarkers(page, { symbol: "★", via: "label" });
-  placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
-  await expect(placeDialog).toContainText("小街咖啡");
-  await placeDialog.getByRole("button", { name: "取消收藏" }).click();
-  await expect.poll(() => baiduMarkers(page)).toEqual([]);
-  await placeDialog.getByRole("button", { name: "收藏地点" }).click();
+  await placeDialog.getByRole("button", { name: "加入想去清单" }).click();
+  await expect(placeDialog.getByRole("button", { name: "已加入想去清单" })).toBeVisible();
   await placeDialog.getByRole("button", { name: "点亮足迹" }).click();
 
   await expect(page.getByLabel("已点亮区域")).toContainText("小街咖啡");
   await expect(page.getByRole("dialog", { name: "小街咖啡" })).toBeVisible();
   await expect(page.getByLabel("足迹地图地点标记")).toContainText("小街咖啡");
   await expect(page.getByLabel("已点亮区域").getByRole("button", { name: /小街咖啡/ }).locator(".footprint-cover-placeholder")).toBeVisible();
-  await expect.poll(() => baiduMarkers(page)).toEqual(["👣★"]);
-  await baiduMarkers(page, { symbol: "👣★", via: "label" });
+  await expect.poll(() => baiduMarkers(page)).toEqual(["👣"]);
+  await baiduMarkers(page, { symbol: "👣", via: "label" });
   placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
   await expect(placeDialog).toBeVisible();
   await placeDialog.getByRole("button", { name: "关闭弹窗" }).click();
@@ -1545,8 +1541,8 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   const savedEditor = page.getByRole("dialog", { name: "小街咖啡" });
   await expect(savedEditor.getByLabel("足迹游玩备注")).toHaveValue("雨天坐在窗边，桂花拿铁很好喝。");
   await expect(savedEditor.getByRole("img", { name: "小街咖啡代表图片" })).toHaveAttribute("src", /^blob:/);
-  await savedEditor.getByRole("button", { name: "转为共享" }).click();
-  await respondConfirm(page);
+  await expect(savedEditor).toContainText("双方可见");
+  await expect(savedEditor.getByRole("button", { name: "转为共享" })).toHaveCount(0);
   await savedEditor.getByRole("button", { name: "关闭弹窗" }).click();
 
   await expect(page.getByRole("button", { name: "定位到我的位置" })).toBeVisible();
@@ -1898,7 +1894,7 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await openAppTab(page, "设置");
       const download = await downloadPersonalBackup(page, format);
       await openAppTab(page, "记忆");
-      await memoryScope(page, "私密").click();
+      await switchMemoryScope(page, "私密");
       await cards.getByRole("button", { name: /密封书签/ }).click();
       await page.getByRole("button", { name: "删除私密" }).click();
       await respondConfirm(page);
@@ -1914,7 +1910,7 @@ test("个人 JSON 和 ZIP 能恢复自己的私密记忆", async ({ page, browse
       await backup.getByRole("button", { name: "关闭备份与恢复" }).click();
       await expect(backup).toHaveCount(0);
       await openAppTab(page, "记忆");
-      await memoryScope(page, "私密").click();
+      await switchMemoryScope(page, "私密");
       await expect(cards).toContainText("密封书签");
     }
     await partner.reload();
@@ -2060,12 +2056,10 @@ test("OpenStreetMap 去地图选地点支持点击地图弹详情并收藏、加
   const dialog = page.getByRole("dialog", { name: "梧桐树下小馆" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("安福路");
-  await dialog.getByRole("button", { name: "收藏地点" }).click();
-  await expect(dialog.getByRole("button", { name: "取消收藏" })).toBeVisible();
   await dialog.getByRole("button", { name: "加入想去清单" }).click();
   await expect(dialog.getByRole("button", { name: "已加入想去清单" })).toBeVisible();
   await dialog.getByRole("button", { name: "点亮足迹" }).click();
-  await expect(dialog.getByRole("button", { name: "取消点亮" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "请求取消点亮" })).toBeVisible();
   await dialog.getByRole("button", { name: "返回" }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("tab", { name: "想去清单" }).click();
@@ -2743,7 +2737,7 @@ test("记忆计划可发布为主线副本，支持 AI 拆解预览、安静提�
   try {
     // 1. 新建一条私密「计划」记忆卡片
     await openAppTab(page, "记忆");
-    await page.getByRole("group", { name: "记忆可见范围" }).getByRole("button", { name: "私密", exact: true }).click();
+    await switchMemoryScope(page, "私密");
     await page.getByRole("button", { name: "新建记忆" }).click();
     const form = page.getByRole("dialog", { name: "新建记忆" });
     await form.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划", exact: true }).click();
@@ -2851,7 +2845,7 @@ test("时间安排可保存，私密计划自动生成个人候选，接下不�
     await settings.getByRole("button", { name: "保存安排" }).click();
     await expect(settings).toHaveCount(0);
     await openAppTab(page, "记忆");
-    await memoryScope(page, "私密").click();
+    await switchMemoryScope(page, "私密");
     await page.getByRole("button", { name: "新建记忆" }).click();
     const form = page.getByRole("dialog", { name: "新建记忆" });
     await form.getByRole("group", { name: "记忆分类" }).getByRole("button", { name: "计划", exact: true }).click();

@@ -1557,8 +1557,20 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       let area = v2Content?.footprintAreas.find(a => a.visibility === "shared" &&
         ("areaId" in destination ? a.id === destination.areaId : a.placeId === destination.place.placeId));
       if (!area && "place" in destination) {
-        area = { ...destination.place, id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
-          visibility: "shared", source: "manual", radiusMeters: 120, note: "", createdAt: now, updatedAt: now };
+        const existingPrivate = v2Content?.footprintAreas.find(a =>
+          a.visibility === "private" &&
+          a.creatorId === v2ActiveMember.id &&
+          a.placeId === destination.place.placeId &&
+          (!a.note.trim() || a.note.trim() === "通过地图地点选择添加的足迹纪念。") &&
+          !a.visitNotes?.length &&
+          !a.relatedMemoryCardId &&
+          !a.relatedRecordId &&
+          !a.relatedProposalId
+        );
+        area = existingPrivate
+          ? { ...existingPrivate, visibility: "shared", note: "", updatedAt: now }
+          : { ...destination.place, id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
+              visibility: "shared", source: "manual", radiusMeters: 120, note: "", createdAt: now, updatedAt: now };
       }
       if (!area) throw new Error("请先选择共享地点。");
       const { id, content, ...fields } = draft;
@@ -1578,9 +1590,21 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       ? spaceData.footprintAreas.find((item) => item.id === destination.areaId && item.visibility === "shared")
       : spaceData.footprintAreas.find((item) => item.visibility === "shared" && item.placeId === destination.place.placeId);
     if (!area && "place" in destination) {
-      area = createFootprintArea({
-        ...destination.place, visibility: "shared", createdBy: activeActor, source: "manual", note: "一起到过的地方。"
-      });
+      const existingPrivate = spaceData.footprintAreas.find((item) =>
+        item.visibility === "private" &&
+        item.createdBy === activeActor &&
+        item.placeId === destination.place.placeId &&
+        (!item.note.trim() || item.note.trim() === "通过地图地点选择添加的足迹纪念。") &&
+        !item.visitNotes?.length &&
+        !item.relatedMemoryId &&
+        !item.relatedRecordId &&
+        !item.relatedProposalId
+      );
+      area = existingPrivate
+        ? { ...existingPrivate, visibility: "shared", note: "" }
+        : createFootprintArea({
+            ...destination.place, visibility: "shared", createdBy: activeActor, source: "manual", note: "一起到过的地方。"
+          });
     }
     if (!area) throw new Error("请先选择要记录的共享地点。");
     const visitArea = { ...area, source: area.source === "proposal" ? "manual" as const : area.source };
@@ -1667,9 +1691,9 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     await removeUnusedLocalVisitPhotos(recordId, record.mediaAssetIds ?? []);
   }
 
-  async function handleSavePrivatePlace(place: PrivatePlace) {
+  async function handleSaveFootprintPlace(place: PrivatePlace, visibility: "shared" | "private") {
     const { center } = place;
-    const note = "通过地图地点选择添加的足迹纪念。";
+    const note = visibility === "shared" ? "一起点亮的共同足迹。" : "通过地图地点选择添加的足迹纪念。";
 
     if (v2Space && v2ActiveMember) {
       if (!center) throw new Error("请先在地图上选择地点。");
@@ -1679,7 +1703,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
         const now = new Date().toISOString();
         await outbox.enqueue({ type: "area", action: "add", value: {
             id: crypto.randomUUID(), spaceId: v2Space.id, creatorId: v2ActiveMember.id,
-            createdAt: now, updatedAt: now, visibility: "private",
+            createdAt: now, updatedAt: now, visibility,
             name: place.name,
             placeId: place.placeId,
             address: place.address,
@@ -1693,7 +1717,11 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             radiusMeters: 120,
             source: "manual"
         } });
-        setSummaryNotice(`已把「${place.name}」添加到你的私密足迹纪念。`);
+        setSummaryNotice(
+          visibility === "shared"
+            ? `已点亮共同足迹「${place.name}」。`
+            : `已把「${place.name}」添加到你的私密足迹纪念。`
+        );
       } catch (caught) {
         setV2ContentError(caught instanceof Error ? caught.message : "添加地图地点到足迹失败。");
         throw caught;
@@ -1706,7 +1734,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     const area = createFootprintArea({
       name: place.name,
       note,
-      visibility: "private",
+      visibility,
       createdBy: activeActor,
       source: "manual",
       center,
@@ -1723,7 +1751,19 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
       footprintAreas: [area, ...current.footprintAreas]
     }));
     setSelectedFootprintAreaId(area.id);
-    setSummaryNotice(`已把「${place.name}」添加到你的私密足迹纪念。`);
+    setSummaryNotice(
+      visibility === "shared"
+        ? `已点亮共同足迹「${place.name}」。`
+        : `已把「${place.name}」添加到你的私密足迹纪念。`
+    );
+  }
+
+  function handleSavePrivatePlace(place: PrivatePlace) {
+    return handleSaveFootprintPlace(place, "private");
+  }
+
+  function handleLightSharedPlace(place: PrivatePlace) {
+    return handleSaveFootprintPlace(place, "shared");
   }
 
   async function handleUpdateFootprintFavorite(
@@ -3525,6 +3565,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
             onDeleteVisit={handleDeleteFootprintVisit}
             visitPhotoMaxBytes={apiHealth?.v2MediaUpload?.maxBytes ?? V2_MEDIA_UPLOAD_MAX_BYTES}
             onSavePrivatePlace={handleSavePrivatePlace}
+            onLightSharedPlace={handleLightSharedPlace}
             onUpdateFavorite={handleUpdateFootprintFavorite}
             onRefreshWishlist={() => void refreshV2Content()}
             onUpdateLocalVisitNote={handleUpdateLocalFootprintVisitNote}

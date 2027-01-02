@@ -11,12 +11,10 @@ import {
   Plus,
   Search,
   Swords,
-  Users,
   X
 } from "lucide-react";
 import { OptionPicker } from "../../components/OptionPicker";
 import { FilterRow, useBatch } from "../../ui/Collection";
-import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { anniversaryClock, localDate, daysUntil, workActions, workLabels, workStatusLabels, type WorkKind } from "../../../shared/memoryJournal";
 import type {
   V2GameProposal,
@@ -248,12 +246,6 @@ export function MemoryJournal({
     setScope(value);
     browse(filter === "other" ? "all" : filter);
   }
-
-  const scopePill = useGlidingPill<HTMLDivElement>({
-    activeIndex: scope === "shared" ? 0 : 1,
-    itemCount: 2,
-    onSelectIndex: (index) => switchScope(index === 0 ? "shared" : "private")
-  });
 
   function togglePlan(card: V2MemoryCard) {
     setError("");
@@ -499,7 +491,6 @@ export function MemoryJournal({
     <div className="memory-journal" ref={listRef} data-sheet-open={creating || Boolean(active) ? "true" : undefined}>
       <header className="journal-header">
         <h1 className="page-heading">记忆</h1>
-          <p className="page-intro">收藏那些不想忘记的小事。</p>
         <div className="journal-actions">
           <button className="icon-button journal-search" type="button" aria-label={search === null ? "搜索记忆" : "关闭搜索"}
             aria-expanded={search !== null} onClick={() => setSearch(search === null ? "" : null)}>
@@ -523,32 +514,6 @@ export function MemoryJournal({
         </div>
       </header>
 
-      <div
-        ref={scopePill.containerRef}
-        className="journal-scope-glass glass-segment-track glass-pill-bar"
-        role="group"
-        aria-label="记忆可见范围"
-        data-scope={scope}
-        {...scopePill.pointerHandlers}
-      >
-        <GlassActivePill
-          pillRef={scopePill.pillRef}
-          style={scopePill.pillStyle}
-          ready={scopePill.isReady}
-          gliding={scopePill.isGliding}
-          dragging={scopePill.isDragging}
-          variant="segment"
-        />
-        <button type="button" aria-pressed={scope === "shared"} onClick={() => switchScope("shared")}>
-          <Users size={14} aria-hidden="true" />
-          共享
-        </button>
-        <button type="button" aria-pressed={scope === "private"} onClick={() => switchScope("private")}>
-          <Lock size={14} aria-hidden="true" />
-          私密
-        </button>
-      </div>
-
       <div className="journal-filter-tabs-wrap">
         <div className="journal-filter journal-filter-tabs" role="group" aria-label="记忆分类">
           {filters.map((value) => (
@@ -563,6 +528,42 @@ export function MemoryJournal({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className="journal-eye-scope"
+          role="switch"
+          aria-checked={scope === "private"}
+          aria-label="私密记忆"
+          data-scope={scope}
+          title={scope === "private" ? "当前仅自己可见，点击切回共享" : "当前双方共享，点击切到私密"}
+          onClick={() => switchScope(scope === "shared" ? "private" : "shared")}
+        >
+          <svg
+            className="journal-eye-svg"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <g className="journal-eye-open-group">
+              <path d="M2.5 12C5.2 7.2 8.7 5.5 12 5.5s6.8 1.7 9.5 6.5c-2.7 4.8-6.2 6.5-9.5 6.5S5.2 16.8 2.5 12Z" />
+              <circle className="journal-eye-pupil" cx="12" cy="12" r="2.6" />
+            </g>
+            <g className="journal-eye-closed-group">
+              <path d="M3 11.2c2.5 3.6 5.6 5.1 9 5.1s6.5-1.5 9-5.1" />
+              <path className="journal-eye-lash" d="M7.2 15.1 5.6 17.8" />
+              <path className="journal-eye-lash" d="M12 16.3v3" />
+              <path className="journal-eye-lash" d="M16.8 15.1 18.4 17.8" />
+            </g>
+            <path className="journal-eye-veil" d="M4.5 4.5 19.5 19.5" pathLength={1} />
+          </svg>
+          <span className="journal-eye-label">{scope === "private" ? "私密" : "共享"}</span>
+        </button>
       </div>
 
       {search !== null && (

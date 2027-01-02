@@ -506,14 +506,16 @@ async function expectTrendAlignedWithMonthBars(page: Page, title: string) {
   const trendCenters = await centers(".time-trend-month", title);
   expect(trendCenters).toHaveLength(barCenters.length);
   trendCenters.forEach((center, index) => expect(Math.abs(center - barCenters[index])).toBeLessThanOrEqual(1));
-  const dotCenters = await centers(".time-trend-dot", title);
-  const monthTexts = await page.getByRole("region", { name: title }).locator(".time-trend-month[data-recorded]").evaluateAll(nodes =>
-    nodes.map(node => {
-      const box = node.getBoundingClientRect();
-      return box.left + box.width / 2;
-    }));
-  expect(dotCenters).toHaveLength(monthTexts.length);
-  dotCenters.forEach((center, index) => expect(Math.abs(center - monthTexts[index])).toBeLessThanOrEqual(1));
+  await expect.poll(async () => {
+    const dotCenters = await centers(".time-trend-dot", title);
+    const monthTexts = await page.getByRole("region", { name: title }).locator(".time-trend-month[data-recorded]").evaluateAll(nodes =>
+      nodes.map(node => {
+        const box = node.getBoundingClientRect();
+        return box.left + box.width / 2;
+      }));
+    if (dotCenters.length !== monthTexts.length) return Number.POSITIVE_INFINITY;
+    return Math.max(0, ...dotCenters.map((center, index) => Math.abs(center - monthTexts[index])));
+  }).toBeLessThanOrEqual(1);
 }
 
 test.describe("足迹回顾", () => {
@@ -531,12 +533,12 @@ test.describe("足迹回顾", () => {
     await page.goto("/");
     await openPrototypeTab(page, "足迹");
     const tablist = page.getByRole("tablist", { name: "足迹视图" });
-    const subtitle = page.getByText("在地图上选个地点，记下那天的照片和感受。");
+    const heading = page.getByRole("heading", { name: "足迹", exact: true });
     await page.getByRole("tab", { name: "想去清单", exact: true }).click();
-    await expect(subtitle).toBeVisible();
+    await expect(heading).toBeVisible();
     const wishlistTabsTop = await tablist.evaluate((el) => Math.round(el.getBoundingClientRect().top));
     await page.getByRole("tab", { name: "回顾", exact: true }).click();
-    await expect(subtitle).toBeVisible();
+    await expect(heading).toBeVisible();
     const reviewTabsTop = await tablist.evaluate((el) => Math.round(el.getBoundingClientRect().top));
     expect(reviewTabsTop).toBe(wishlistTabsTop);
 
@@ -666,5 +668,38 @@ test.describe("足迹回顾", () => {
     }));
     expect(tableMetrics.height).toBeLessThanOrEqual(220);
     expect(tableMetrics.scrollHeight).toBeGreaterThan(tableMetrics.height);
+  });
+
+  test("到访记录支持列表与海报画廊一键切换，记忆页右置闭眼开关可切换共享与私密", async ({ page }) => {
+    const seed = buildLongListSeed();
+    await page.addInitScript((data) => {
+      localStorage.setItem("shared-memory-space:v1", JSON.stringify(data));
+    }, seed);
+
+    await page.goto("/");
+    await openPrototypeTab(page, "足迹");
+    await page.getByRole("tab", { name: "到访记录", exact: true }).click();
+
+    const review = page.getByLabel("全部到访");
+    await expect(review.locator(".visit-compact-row").first()).toBeVisible();
+    await review.getByRole("button", { name: "切换海报画廊视图" }).click();
+    await expect(review.locator(".footprint-visit-poster-card").first()).toBeVisible();
+    await review.locator(".footprint-visit-poster-card button").first().click();
+    await expect(page.getByLabel("到访详情")).toBeVisible();
+    await page.getByRole("button", { name: "返回到访列表" }).click();
+
+    // 进入双人空间验证记忆页分类行最右侧的闭眼私密开关
+    await openPrototypeTab(page, "设置");
+    await createTwoPersonSpace(page, "闭眼开关验证", "小周");
+    await openPrototypeTab(page, "记忆");
+    const eyeSwitch = page.getByRole("switch", { name: "私密记忆" });
+    await expect(eyeSwitch).toBeVisible();
+    await expect(eyeSwitch).toHaveAttribute("aria-checked", "false");
+    await eyeSwitch.click();
+    await expect(eyeSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(eyeSwitch).toHaveAttribute("data-scope", "private");
+    await eyeSwitch.click();
+    await expect(eyeSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(eyeSwitch).toHaveAttribute("data-scope", "shared");
   });
 });

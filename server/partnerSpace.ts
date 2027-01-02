@@ -2122,6 +2122,7 @@ export class InMemoryPartnerSpaceStore {
 
     let area: V3FootprintArea;
     let addedArea = false;
+    let promotedCover: { id: string; visibility: V2MediaAsset["visibility"] } | undefined;
     if ("areaId" in destination) {
       area = this.requireFootprintArea(destination.areaId);
       if (area.spaceId !== spaceId || area.visibility !== "shared") {
@@ -2129,9 +2130,32 @@ export class InMemoryPartnerSpaceStore {
       }
     } else {
       const { place } = destination;
-      const saved = Array.from(this.footprintAreas.values()).find((item) =>
+      const savedShared = Array.from(this.footprintAreas.values()).find((item) =>
         item.spaceId === spaceId && item.visibility === "shared" && item.placeId === place.placeId
       );
+      const savedPrivate = savedShared
+        ? undefined
+        : Array.from(this.footprintAreas.values()).find((item) => {
+            if (
+              item.spaceId !== spaceId ||
+              item.visibility !== "private" ||
+              item.creatorId !== memberId ||
+              item.placeId !== place.placeId
+            ) {
+              return false;
+            }
+            // 仅当旧私密足迹不含个人私密备注/关联内容时才自动合并升级为共享，防止泄漏私密信息。
+            const trimmedNote = item.note.trim();
+            const isBoilerplateNote = !trimmedNote || trimmedNote === "通过地图地点选择添加的足迹纪念。";
+            return (
+              isBoilerplateNote &&
+              !item.visitNotes?.length &&
+              !item.relatedMemoryCardId &&
+              !item.relatedRecordId &&
+              !item.relatedProposalId
+            );
+          });
+      const saved = savedShared ?? savedPrivate;
       addedArea = !saved;
       if (!saved && destination.clientId && this.footprintAreas.has(destination.clientId)) {
         throw new PartnerSpaceError("INVALID_OPERATION", "此地点编号已被使用。");
@@ -2139,7 +2163,18 @@ export class InMemoryPartnerSpaceStore {
       area = saved ?? this.addFootprintArea({ ...place, clientId: destination.clientId, spaceId, memberId, visibility: "shared", source: "manual", radiusMeters: 120, confirmShared: true });
     }
 
-    const previousAreaState = { source: area.source, updatedAt: area.updatedAt };
+    const previousAreaState = { visibility: area.visibility, note: area.note, source: area.source, updatedAt: area.updatedAt };
+    if (area.visibility === "private") {
+      area.visibility = "shared";
+      area.note = "";
+      if (area.coverMediaAssetId) {
+        const cover = this.mediaAssets.get(area.coverMediaAssetId);
+        if (cover && cover.parentType === "footprint" && cover.parentId === area.id && cover.visibility !== "shared") {
+          promotedCover = { id: cover.id, visibility: cover.visibility };
+          cover.visibility = "shared";
+        }
+      }
+    }
     if (area.source === "proposal") {
       if (!area.relatedProposalId || this.requireProposal(area.relatedProposalId).status === "abandoned") {
         throw new PartnerSpaceError("INVALID_OPERATION", "已放弃的待探索地点无法记到访。");
@@ -2172,6 +2207,10 @@ export class InMemoryPartnerSpaceStore {
       this.records.delete(record.id);
       if (addedArea) this.footprintAreas.delete(area.id);
       else Object.assign(area, previousAreaState);
+      if (promotedCover) {
+        const cover = this.mediaAssets.get(promotedCover.id);
+        if (cover) cover.visibility = promotedCover.visibility;
+      }
       previousPhotos.forEach((photo) => this.mediaAssets.set(photo.id, photo));
       throw error;
     }

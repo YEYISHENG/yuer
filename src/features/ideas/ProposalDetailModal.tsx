@@ -4,6 +4,7 @@ import { proposalStageLimit, proposalStepLimits } from "../../../shared/partnerS
 import { useState } from "react";
 import { BellPlus, BookmarkPlus, Check, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { AppModal } from "../../components/AppModal";
+import type { SharedExpandOrigin } from "../../ui/sharedExpand";
 import { confirmAction } from "../../components/confirmDialog";
 import type { ProposalKind, ProposalStage, ProposalStatus } from "../../domain";
 import type {
@@ -43,7 +44,8 @@ export function ProposalDetailModal({
   onRequestAiBreakdown,
   onOpenAiSettings,
   onAddStepReminder,
-  onSaveAsSharedMemory
+  onSaveAsSharedMemory,
+  expandOrigin
 }: {
   proposalId: string;
   kind: ProposalKind;
@@ -67,6 +69,7 @@ export function ProposalDetailModal({
   onOpenAiSettings?: () => void;
   onAddStepReminder?: (stageTitle: string, stepId: string, stepTitle: string) => Promise<boolean>;
   onSaveAsSharedMemory?: () => Promise<boolean>;
+  expandOrigin?: SharedExpandOrigin;
 }) {
   const [stageError, setStageError] = useState<string | null>(null);
   const [missingAiKey, setMissingAiKey] = useState(false);
@@ -256,6 +259,7 @@ export function ProposalDetailModal({
       title={title}
       closeLabel="关闭提案详情"
       className="proposal-modal proposal-detail-modal"
+      expandOrigin={expandOrigin}
       onClose={onClose}
     >
       {() => (

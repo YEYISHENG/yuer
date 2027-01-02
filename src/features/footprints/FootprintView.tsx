@@ -45,6 +45,7 @@ import {
 } from "../../components/footprint/FootprintAreaSection";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
+import { captureExpandOrigin, type SharedExpandOrigin } from "../../ui/sharedExpand";
 import {
   FootprintInteractiveMap,
   IllustratedFootprintCat,
@@ -323,6 +324,8 @@ export function FootprintView({
   const [visitTarget, setVisitTarget] = useState<{ destination: V3FootprintVisitDestination; name: string; category?: string } | null>(null);
   const savedVisitArea = useRef<string | undefined>(undefined);
   const viewRef = useRef<HTMLElement | null>(null);
+  const visitExpandOriginRef = useRef<SharedExpandOrigin | undefined>(undefined);
+  const areaExpandOriginRef = useRef<SharedExpandOrigin | undefined>(undefined);
   const savedVisitScrollTopRef = useRef(0);
   const shouldRestoreVisitScrollRef = useRef(false);
 
@@ -331,7 +334,8 @@ export function FootprintView({
     return scroller instanceof HTMLElement ? scroller : (document.scrollingElement as HTMLElement | null);
   }
 
-  function openVisitDetail(recordId: string) {
+  function openVisitDetail(recordId: string, triggerNode?: HTMLElement) {
+    visitExpandOriginRef.current = captureExpandOrigin(triggerNode, ".footprint-cover-image");
     if (footprintTab === "visits" || footprintTab === "review") {
       savedVisitScrollTopRef.current = getScrollContainer()?.scrollTop ?? window.scrollY;
       shouldRestoreVisitScrollRef.current = true;
@@ -638,13 +642,15 @@ export function FootprintView({
     return undefined;
   }
 
-  function openLocalArea(area: FootprintArea) {
+  function openLocalArea(area: FootprintArea, triggerNode?: HTMLElement) {
+    areaExpandOriginRef.current = captureExpandOrigin(triggerNode, ".footprint-cover-image");
     onSelectArea(area.id);
     if (area.source !== "proposal") setEditingLocalAreaId(area.id);
     else setAllAreasScope(null);
   }
 
-  function openServerArea(area: V3FootprintArea) {
+  function openServerArea(area: V3FootprintArea, triggerNode?: HTMLElement) {
+    areaExpandOriginRef.current = captureExpandOrigin(triggerNode, ".footprint-cover-image");
     if (area.source === "proposal") setSelectedServerMapAreaId(area.id);
     else setEditingServerAreaId(area.id);
   }
@@ -682,24 +688,28 @@ export function FootprintView({
         title: "全部共同足迹",
         areas: enrichAreaList(serverAreas.filter((area) => area.visibility === "shared")),
         mediaAssets: serverMediaAssets,
-        onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
+        onOpenArea: (area: FootprintArea | V3FootprintArea, triggerNode?: HTMLElement) =>
+          openServerArea(area as V3FootprintArea, triggerNode)
       } : allAreasScope === "server-private" ? {
         title: "全部私密地点",
         areas: enrichAreaList(serverAreas.filter((area) => area.visibility === "private")),
         mediaAssets: serverMediaAssets,
-        onOpenArea: (area: FootprintArea | V3FootprintArea) => openServerArea(area as V3FootprintArea)
+        onOpenArea: (area: FootprintArea | V3FootprintArea, triggerNode?: HTMLElement) =>
+          openServerArea(area as V3FootprintArea, triggerNode)
       } : null
     ) : (
       allAreasScope === "local-lit" ? {
         title: "全部已点亮区域",
         areas: enrichAreaList(litAreas),
         mediaAssets: [] as V2MediaAsset[],
-        onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
+        onOpenArea: (area: FootprintArea | V3FootprintArea, triggerNode?: HTMLElement) =>
+          openLocalArea(area as FootprintArea, triggerNode)
       } : allAreasScope === "local-planned" ? {
         title: "全部待探索区域",
         areas: enrichAreaList(plannedAreas),
         mediaAssets: [] as V2MediaAsset[],
-        onOpenArea: (area: FootprintArea | V3FootprintArea) => openLocalArea(area as FootprintArea)
+        onOpenArea: (area: FootprintArea | V3FootprintArea, triggerNode?: HTMLElement) =>
+          openLocalArea(area as FootprintArea, triggerNode)
       } : null
     )
   ) : null;
@@ -716,7 +726,11 @@ export function FootprintView({
           mediaAssets={serverMediaAssets}
           local={useLocalVisits}
           backLabel={footprintTab === "review" ? "返回回顾" : undefined}
-          onBack={() => setSelectedVisitId(null)}
+          expandOrigin={visitExpandOriginRef.current}
+          onBack={() => {
+            visitExpandOriginRef.current = undefined;
+            setSelectedVisitId(null);
+          }}
           onOpenPlace={selectedVisitPlace?.center ? () => {
             setSelectedVisitId(null);
             changeFootprintTab("map");
@@ -1196,8 +1210,12 @@ export function FootprintView({
             ...note,
             displayName: actorLabels[note.memberId as Actor] ?? "成员"
           }))}
+          expandOrigin={areaExpandOriginRef.current}
           onSave={(note, file, removeCover) => saveAreaEditor(editingLocalArea, note, file, removeCover)}
-          onClose={() => setEditingLocalAreaId(null)}
+          onClose={() => {
+            areaExpandOriginRef.current = undefined;
+            setEditingLocalAreaId(null);
+          }}
           visitHistory={renderAreaVisitHistory(editingLocalArea)}
         >
           <AreaLinks area={editingLocalArea} memories={memories} records={records}
@@ -1236,8 +1254,12 @@ export function FootprintView({
             ...note,
             displayName: serverMemberNames.get(note.memberId) ?? "成员"
           }))}
+          expandOrigin={areaExpandOriginRef.current}
           onSave={(note, file, removeCover) => saveAreaEditor(editingServerArea, note, file, removeCover)}
-          onClose={() => setEditingServerAreaId(null)}
+          onClose={() => {
+            areaExpandOriginRef.current = undefined;
+            setEditingServerAreaId(null);
+          }}
           visitHistory={renderAreaVisitHistory(editingServerArea)}
         >
           <AreaLinks area={editingServerArea} memories={serverMemories} records={serverRecords}

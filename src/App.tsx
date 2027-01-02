@@ -2,6 +2,7 @@ import { rateVisit, visitRatings } from "../shared/footprintVisit";
 import { flyToRecords } from "./ui/flight";
 import { IdeasRail, type IdeasTool } from "./features/ideas/IdeasRail";
 import { FilterRow } from "./ui/Collection";
+import { captureExpandOrigin, type SharedExpandOrigin } from "./ui/sharedExpand";
 import {feedback} from "./ui/feedback";
 import {prepareSand} from "./ui/effects";
 import { ArchiveWheels } from "./features/records/ArchiveWheels";
@@ -359,7 +360,20 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
   const checklistInvalid = proposalInitialStages?.some(({ steps }) =>
     steps.length > proposalStepLimits.count || steps.some(({ title }) => title.length > proposalStepLimits.title)
   );
-  const [selectedProposalDetail, setSelectedProposalDetail] = useState<MainProposalDetail | null>(null);
+  const [selectedProposalDetail, setSelectedProposalDetailState] = useState<MainProposalDetail | null>(null);
+  const proposalExpandOriginRef = useRef<SharedExpandOrigin | undefined>(undefined);
+  function setSelectedProposalDetail(
+    next: MainProposalDetail | null | ((current: MainProposalDetail | null) => MainProposalDetail | null)
+  ) {
+    if (next !== null && typeof document !== "undefined") {
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const cardEl = activeEl?.closest<HTMLElement>(".proposal-card, .quest-guide-card, button") ?? activeEl;
+      proposalExpandOriginRef.current = captureExpandOrigin(cardEl);
+    } else if (next === null) {
+      proposalExpandOriginRef.current = undefined;
+    }
+    setSelectedProposalDetailState(next);
+  }
   const [apiHealth, setApiHealth] = useState<ApiHealth | null>(null);
   const [v2Space, setV2Space] = useState<V2PartnerSpace | null>(null);
   const [v2CurrentMember, setV2CurrentMember] = useState<V2Member | null>(null);
@@ -3077,6 +3091,7 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
 
   const proposalDetailDialog = liveSelectedProposal && selectedProposalMeta ? (
     <ProposalDetailModal
+      expandOrigin={proposalExpandOriginRef.current}
       proposalId={liveSelectedProposal.proposal.id}
       kind={selectedProposalMeta.kind}
       title={selectedProposalMeta.title}

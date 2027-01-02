@@ -30,7 +30,7 @@ export function JournalCover({ items, members, media, onOpen }: { members: V2Mem
       ) : (
         <div>
           <strong>{date}</strong>
-          <small>{days ? <>一起记录的第 <RollingCount value={days}/> 天</> : "写下今天的第一件小事"}</small>
+          <small>{days ? <>一起记录的第 <RollingCount value={days} animateOnMount /> 天</> : "写下今天的第一件小事"}</small>
           <span className="journal-pair">{members.map(m => <MemberAvatar key={m.id} name={m.displayName} avatarMediaId={m.avatarMediaId} mediaById={media} />)}</span>
         </div>
       )}

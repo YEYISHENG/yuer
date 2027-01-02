@@ -1,7 +1,12 @@
 import { prepareSand } from "../ui/effects";
 import {feedback} from "../ui/feedback";
+import {
+  playSharedExpandClose,
+  playSharedExpandOpen,
+  type SharedExpandOrigin
+} from "../ui/sharedExpand";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -37,6 +42,8 @@ export function AppModal({
   followKeyboard = true,
   controlledClose = false,
   closePolicy = "allow",
+  expandOrigin,
+  expandHeroSelector,
   children
 }: {
   label: string;
@@ -48,6 +55,8 @@ export function AppModal({
   followKeyboard?: boolean;
   controlledClose?: boolean;
   closePolicy?: ClosePolicy;
+  expandOrigin?: SharedExpandOrigin;
+  expandHeroSelector?: string;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [isClosing, setIsClosing] = useState(false);
@@ -56,6 +65,16 @@ export function AppModal({
   const panel = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const expandOriginRef = useRef(expandOrigin);
+  expandOriginRef.current = expandOrigin;
+  const expandHeroSelectorRef = useRef(expandHeroSelector);
+  expandHeroSelectorRef.current = expandHeroSelector;
+  const hasSharedExpand = Boolean(expandOrigin);
+
+  useLayoutEffect(() => {
+    if (!panel.current || !expandOriginRef.current) return;
+    return playSharedExpandOpen(panel.current, expandOriginRef.current, expandHeroSelectorRef.current);
+  }, []);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -84,6 +103,11 @@ export function AppModal({
     else if (controlledClose) onCloseRef.current();
     else setIsClosing(true);
   }
+
+  useLayoutEffect(() => {
+    if (!isClosing || !panel.current || !expandOriginRef.current) return;
+    playSharedExpandClose(panel.current, expandOriginRef.current, expandHeroSelectorRef.current);
+  }, [isClosing]);
 
   useEffect(() => {
     if (!isClosing || !backdrop.current || !panel.current) return;
@@ -140,7 +164,7 @@ export function AppModal({
       <section
         ref={panel}
         tabIndex={-1}
-        className={`app-modal ${className}`.trim()}
+        className={`app-modal ${hasSharedExpand ? "is-shared-expand " : ""}${className}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={label}

@@ -135,25 +135,31 @@ h1 {
 .icon-button {
   padding: 0;
   border: 1px solid var(--glass-control-border);
-  background: var(--glass-control-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: var(--glass-control-bg);
+  background-image: var(--pearl-film);
+  backdrop-filter: blur(14px) saturate(175%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    var(--pearl-edge),
+    0 4px 12px rgb(var(--shadow-rgb) / 0.1);
   color: var(--ink);
   transition:
     background-color var(--motion-press) ease,
     border-color var(--motion-press) ease,
+    box-shadow var(--motion-press) ease,
     color var(--motion-press) ease,
-    transform var(--motion-press) ease;
+    transform var(--motion-press) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .icon-button:hover:not(:disabled) {
   border-color: var(--accent-line);
-  background: var(--accent-soft);
+  background-color: color-mix(in srgb, var(--accent-soft) 72%, var(--glass-control-bg));
   color: var(--accent-ink);
 }
 
 .icon-button:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .primary-button,
@@ -193,32 +199,56 @@ h1 {
 }
 
 .secondary-button {
-  border: 1px solid var(--accent-line);
-  background: var(--accent-soft);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--accent-line) 85%, var(--glass-border));
+  background-color: color-mix(in srgb, var(--accent-soft) 84%, var(--glass-control-bg));
+  background-image: linear-gradient(180deg, var(--glass-pill-sheen) 0%, transparent 58%);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    inset 0 1px 0.5px var(--glass-highlight),
+    inset 0 -1px 1px var(--glass-inner-shade),
+    0 4px 14px rgb(var(--shadow-rgb) / 0.12);
   color: var(--accent-ink);
   font-weight: var(--weight-strong);
 }
 
+.secondary-button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background-color: color-mix(in srgb, var(--accent-soft) 96%, var(--glass-pill-bg));
+}
+
 .ghost-button {
   border: 1px solid var(--glass-control-border);
-  background: var(--glass-control-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: var(--glass-control-bg);
+  background-image: var(--pearl-film);
+  backdrop-filter: blur(14px) saturate(175%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    inset 0 1px 0.5px var(--glass-highlight),
+    inset 0 -1px 1px var(--glass-inner-shade),
+    0 4px 12px rgb(var(--shadow-rgb) / 0.1);
   color: var(--ink);
 }
 
 .ghost-button:hover:not(:disabled) {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent-line) 84%, var(--glass-border));
+  background-color: color-mix(in srgb, var(--accent-soft) 62%, var(--glass-control-bg));
   color: var(--accent-ink);
 }
 
 .danger-button,
 .ghost-button.danger {
   border: 1px solid var(--danger-line);
-  background: var(--danger-soft);
+  background-color: color-mix(in srgb, var(--danger-soft) 86%, var(--glass-control-bg));
+  background-image: linear-gradient(180deg, var(--glass-sheen-top) 0%, transparent 58%);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    inset 0 1px 0 var(--glass-highlight),
+    0 4px 12px rgb(var(--shadow-rgb) / 0.1);
   color: var(--danger-ink);
   font-weight: var(--weight-strong);
 }

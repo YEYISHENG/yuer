@@ -1,15 +1,21 @@
 import {feedback} from "../../ui/feedback";
+import { GlassScorePill } from "../../ui/GlassRating";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { workLabels, workStatusLabels } from "../../../shared/memoryJournal";
 import type { V2MediaAsset, V2Member, V2MemoryCard } from "../../services/partnerSpaceClient";
 import { WorkCover } from "./WorkPicker";
 
+type SpotlightScore = {
+  who?: string;
+  score: number;
+};
+
 function summarizeSpotlight(
   card: V2MemoryCard,
   activeMember: V2Member,
   members: V2Member[]
-): { subtitle: string; badge: string } {
+): { subtitle: string; scores: SpotlightScore[]; fallbackBadge: string } {
   const work = card.journal?.work;
   const statusMap = work ? workStatusLabels(work.kind) : undefined;
   const statusText = work && statusMap ? statusMap[card.journal?.status ?? "doing"] : "";
@@ -19,16 +25,16 @@ function summarizeSpotlight(
   const myReview = card.reviews?.[activeMember.id];
   const partnerReview = partner && card.visibility === "shared" ? card.reviews?.[partner.id] : undefined;
 
-  const scoreParts: string[] = [];
+  const scores: SpotlightScore[] = [];
   if (myReview?.score) {
-    scoreParts.push(partnerReview?.score ? `我 ★${myReview.score}` : `★ ${myReview.score}`);
+    scores.push({ who: partnerReview?.score ? "我" : undefined, score: myReview.score });
   }
   if (partnerReview?.score) {
-    scoreParts.push(`${partner?.displayName ?? "TA"} ★${partnerReview.score}`);
+    scores.push({ who: partner?.displayName ?? "TA", score: partnerReview.score });
   }
 
   let progressBadge = "";
-  if (!scoreParts.length && work && card.journal?.progress !== undefined) {
+  if (!scores.length && work && card.journal?.progress !== undefined) {
     progressBadge =
       work.kind === "anime" || work.kind === "series"
         ? work.total
@@ -37,13 +43,13 @@ function summarizeSpotlight(
         : `${card.journal.progress}%`;
   }
 
-  const badge = scoreParts.join(" · ") || progressBadge || [kindLabel, statusText].filter(Boolean).join(" · ");
+  const fallbackBadge = progressBadge || [kindLabel, statusText].filter(Boolean).join(" · ");
 
   const quoteSource = myReview?.text?.trim() || partnerReview?.text?.trim() || card.content?.trim();
   const metaFallback = [kindLabel, statusText, work?.released, work?.creators].filter(Boolean).join(" · ");
   const subtitle = quoteSource || metaFallback || "点击查看详情与共同记录";
 
-  return { subtitle, badge };
+  return { subtitle, scores, fallbackBadge };
 }
 
 export function MediaPosterShelf({
@@ -278,7 +284,15 @@ export function MediaPosterShelf({
             <strong>{focusedWork.title}</strong>
             <small>{spotlight.subtitle}</small>
           </span>
-          {spotlight.badge && <span className="journal-spotlight-badge">{spotlight.badge}</span>}
+          {spotlight.scores.length > 0 ? (
+            <span className="glass-score-pills journal-spotlight-scores">
+              {spotlight.scores.map((item, idx) => (
+                <GlassScorePill key={`${item.who ?? "solo"}-${idx}`} who={item.who} score={item.score} />
+              ))}
+            </span>
+          ) : spotlight.fallbackBadge ? (
+            <span className="journal-spotlight-badge">{spotlight.fallbackBadge}</span>
+          ) : null}
           <ChevronRight size={14} className="journal-spotlight-arrow" aria-hidden="true" />
         </button>
       )}

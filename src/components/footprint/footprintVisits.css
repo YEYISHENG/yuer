@@ -1016,6 +1016,8 @@
 }
 
 .visit-detail-paper {
+  position: relative;
+  overflow: hidden;
   display: grid;
   gap: 13px;
   padding: 14px;
@@ -1023,9 +1025,9 @@
   border-radius: var(--radius-panel);
   background-color: var(--panel-fill, var(--surface));
   background-image: var(--panel-light, none);
-  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
-  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--pearl-edge), var(--shadow-card);
 }
 
 .visit-detail-paper :is(h2, h3, p, dl, dd) {
@@ -1057,8 +1059,17 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 4px 10px;
   color: var(--accent-ink);
   white-space: nowrap;
+}
+
+.area-card-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: var(--weight-strong);
+  color: var(--accent-ink);
 }
 
 .visit-detail-facts {

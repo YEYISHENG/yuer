@@ -7,6 +7,7 @@ import { useV2MediaHref } from "../../services/mediaAssetUrl";
 import { loadLocalFootprintCover } from "../../services/localFootprintMedia";
 import { preparePhotoFile } from "../../services/photoUpload";
 import { AppModal, type ClosePolicy } from "../AppModal";
+import type { SharedExpandOrigin } from "../../ui/sharedExpand";
 
 export function FootprintCoverImage({
   localMediaId,
@@ -61,12 +62,16 @@ export function FootprintDialogShell({
   title,
   eyebrow,
   closePolicy,
+  expandOrigin,
+  expandHeroSelector,
   onClose,
   children
 }: {
   title: string;
   eyebrow?: string;
   closePolicy?: ClosePolicy;
+  expandOrigin?: SharedExpandOrigin;
+  expandHeroSelector?: string;
   onClose: () => void;
   children: (close: () => void) => ReactNode;
 }) {
@@ -77,6 +82,8 @@ export function FootprintDialogShell({
       eyebrow={eyebrow}
       closeLabel="关闭弹窗"
       closePolicy={closePolicy}
+      expandOrigin={expandOrigin}
+      expandHeroSelector={expandHeroSelector}
       className="footprint-dialog"
       onClose={onClose}
     >
@@ -238,6 +245,7 @@ export function FootprintAreaEditorDialog({
   memberNotes = [],
   currentMemberId,
   visitHistory,
+  expandOrigin,
   children,
   onSave,
   onClose
@@ -252,6 +260,7 @@ export function FootprintAreaEditorDialog({
   memberNotes?: Array<{ memberId: string; displayName: string; content: string }>;
   currentMemberId?: string;
   visitHistory?: ReactNode;
+  expandOrigin?: SharedExpandOrigin;
   children?: ReactNode;
   onSave: (note: string, file: File | null, removeCover: boolean) => Promise<void>;
   onClose: () => void;
@@ -296,7 +305,12 @@ export function FootprintAreaEditorDialog({
   }
 
   return (
-    <FootprintDialogShell title={title} onClose={onClose}>
+    <FootprintDialogShell
+      title={title}
+      expandOrigin={expandOrigin}
+      expandHeroSelector=".footprint-area-editor-cover .footprint-cover-image"
+      onClose={onClose}
+    >
       {(close) => (
         <div className="footprint-area-editor-body">
           <div className="footprint-area-editor-cover">

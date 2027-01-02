@@ -1,5 +1,6 @@
 import type { FootprintArea } from "../../domain";
 import type { V2MediaAsset, V3FootprintArea } from "../../../shared/partnerSpaceContracts";
+import { StarGlyph } from "../../ui/GlassRating";
 import type { FootprintVisitEntry } from "./FootprintVisits";
 import { FootprintCoverImage } from "./FootprintPlaceDetails";
 
@@ -7,14 +8,14 @@ export function AreaCard({ area, visits, mediaAssets, onOpen }: {
   area: FootprintArea | V3FootprintArea;
   visits: FootprintVisitEntry[];
   mediaAssets: V2MediaAsset[];
-  onOpen: () => void;
+  onOpen: (triggerNode?: HTMLElement) => void;
 }) {
   const ownVisits = visits.filter(entry => entry.visit.footprintAreaId === area.id);
   const ratings = ownVisits.flatMap(({visit}) => visit.rating === undefined ? [] : [visit.rating]);
   const average = ratings.length ? ratings.reduce((total, value) => total + value, 0) / ratings.length : undefined;
   const last = ownVisits.map(entry => entry.visit.visitedOn).sort().at(-1);
   const server = "spaceId" in area;
-  return <button className="area-card" type="button" aria-label={`查看足迹详情：${area.name}`} onClick={onOpen}>
+  return <button className="area-card" type="button" aria-label={`查看足迹详情：${area.name}`} onClick={(event) => onOpen(event.currentTarget)}>
     <FootprintCoverImage
       serverMediaAssetId={server ? area.coverMediaAssetId : undefined}
       localMediaId={server ? undefined : area.coverMediaId}
@@ -23,7 +24,11 @@ export function AreaCard({ area, visits, mediaAssets, onOpen }: {
     />
     <strong>{area.name}</strong>
     <small>{area.source === "proposal" ? "待探索" : <>
-      {average !== undefined && <b>★ {average.toFixed(1)} · </b>}
+      {average !== undefined && (
+        <b className="area-card-score">
+          <StarGlyph size={11} filled className="glass-score-pill-star" /> {average.toFixed(1)} ·{" "}
+        </b>
+      )}
       {last ? `${ownVisits.length} 次 · ${last.slice(5).replace("-", "/")} 到访` : "未记录到访"}
     </>}</small>
     {area.deleteRequestedBy && <small>等待确认删除</small>}

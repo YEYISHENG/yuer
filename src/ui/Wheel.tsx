@@ -1,7 +1,7 @@
 import { AppModal } from "../components/AppModal";
 import { createContext, useContext, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { feedback } from "./feedback";
-import { twoDigits } from "./wheelValues";
+import { advanceWheel, rubberBandOffset, twoDigits } from "./wheelValues";
 import "./interaction.css";
 
 const CommitWheel = createContext<(held: boolean) => void>(() => {});
@@ -88,6 +88,7 @@ export function Wheel({
     | undefined
   >(undefined);
   const raw = useRef(0);
+  const over = useRef(0);
   const crossedTick = useRef(false);
   const input = useRef({ time: 0, text: "" });
   const current = useRef(value);
@@ -98,23 +99,29 @@ export function Wheel({
   function move(delta: number) {
     const n = current.current + delta * step;
     const next = loop ? wrap(n) : Math.max(min, Math.min(max, n));
-    if (next === current.current) return false;
+    if (next === current.current) return 0;
+    const actualSteps = loop ? delta : (next - current.current) / step;
     current.current = next;
     onChange(next);
     feedback("wheelTick", "control");
-    return true;
+    return actualSteps;
   }
   function shift(distance: number) {
-    raw.current += distance;
-    const crossed = Math.round(raw.current);
-    if (crossed) {
-      if (!move(crossed)) raw.current = Math.sign(raw.current) * 0.28;
-      else {
-        crossedTick.current = true;
-        raw.current -= crossed;
-      }
+    const next = advanceWheel(
+      { value: current.current, raw: raw.current, over: over.current },
+      distance,
+      { min, max, step, loop }
+    );
+    raw.current = next.raw;
+    over.current = next.over;
+    if (next.moved) {
+      current.current = next.value;
+      crossedTick.current = true;
+      onChange(next.value);
+      feedback("wheelTick", "control");
     }
-    setOffset(raw.current);
+    setOffset(next.offset);
+    return next.hitEdge;
   }
   function stop() {
     cancelAnimationFrame(frame.current);
@@ -123,6 +130,7 @@ export function Wheel({
   function reset() {
     stop();
     raw.current = 0;
+    over.current = 0;
     setOffset(0);
     drag.current = undefined;
   }
@@ -155,24 +163,49 @@ export function Wheel({
     stop();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       raw.current = 0;
+      over.current = 0;
       setOffset(0);
       return;
     }
     let last = performance.now(),
       t = 0,
-      start = 0;
+      start = 0,
+      fromEdge = over.current !== 0;
+    if (fromEdge) speed = 0;
     const tick = (now: number) => {
       const dt = Math.max(1, Math.min(34, now - last));
       last = now;
       if (Math.abs(speed) > 0.003) {
-        shift(speed * dt);
-        speed *= Math.exp(-dt / 125);
+        const hitEdge = shift(speed * dt);
+        if (hitEdge) {
+          fromEdge = true;
+          speed = 0;
+        } else {
+          speed *= Math.exp(-dt / 125);
+        }
       } else {
-        if (t === 0) start = raw.current;
+        if (t === 0) {
+          start = over.current !== 0 ? rubberBandOffset(over.current) : raw.current;
+          fromEdge = fromEdge || over.current !== 0;
+          over.current = 0;
+          if (Math.abs(start) < 0.001) {
+            raw.current = 0;
+            setOffset(0);
+            frame.current = 0;
+            if (snap && crossedTick.current) feedback("wheelLock", "control");
+            return;
+          }
+        }
         t = Math.min(1, t + dt / 190);
-        raw.current = start * (1 - t) ** 2 * (1 - 2.7 * t);
-        setOffset(raw.current);
+        // 边界回弹采用单调无过冲缓出，避免触底反弹抖动；格间吸附保持轻阻尼收尾
+        const nextOffset = fromEdge
+          ? start * (1 - t) ** 3
+          : start * (1 - t) ** 2 * (1 - 1.35 * t);
+        raw.current = nextOffset;
+        setOffset(nextOffset);
         if (t === 1) {
+          raw.current = 0;
+          over.current = 0;
           frame.current = 0;
           if (snap && crossedTick.current) feedback("wheelLock", "control");
           return;
@@ -224,6 +257,7 @@ export function Wheel({
         e.preventDefault();
         stop();
         raw.current = 0;
+        over.current = 0;
         setOffset(0);
         move(delta);
       }}
@@ -270,9 +304,11 @@ export function Wheel({
             commit(e.timeStamp - d.since >= 650);
             return;
           }
-          if (move(delta)) {
-            raw.current = delta;
-            setOffset(delta);
+          const movedSteps = move(delta);
+          if (movedSteps) {
+            raw.current = movedSteps;
+            over.current = 0;
+            setOffset(movedSteps);
           }
           settle(0, false);
         } else settle(e.timeStamp - d.time > 80 ? 0 : Math.min(0.033, Math.max(-0.033, d.speed)));

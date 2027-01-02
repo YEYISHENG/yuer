@@ -29,7 +29,7 @@ export function FootprintAreaSection<Area extends FootprintArea | V3FootprintAre
   visits: FootprintVisitEntry[];
   mediaAssets: V2MediaAsset[];
   empty: ReactNode;
-  onOpenArea: (area: Area) => void;
+  onOpenArea: (area: Area, triggerNode?: HTMLElement) => void;
   onViewAll: () => void;
 }) {
   const sortedAreas = useMemo(() => sortFootprintAreasByRecency(areas, visits), [areas, visits]);
@@ -50,7 +50,7 @@ export function FootprintAreaSection<Area extends FootprintArea | V3FootprintAre
               area={area}
               visits={visits}
               mediaAssets={mediaAssets}
-              onOpen={() => onOpenArea(area)}
+              onOpen={(node) => onOpenArea(area, node)}
             />
           ))
         ) : (
@@ -83,7 +83,7 @@ export function FootprintAllAreasModal<Area extends FootprintArea | V3FootprintA
   areas: readonly Area[];
   visits: FootprintVisitEntry[];
   mediaAssets: V2MediaAsset[];
-  onOpenArea: (area: Area) => void;
+  onOpenArea: (area: Area, triggerNode?: HTMLElement) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -181,7 +181,7 @@ export function FootprintAllAreasModal<Area extends FootprintArea | V3FootprintA
                 area={area}
                 visits={visits}
                 mediaAssets={mediaAssets}
-                onOpen={() => onOpenArea(area)}
+                onOpen={(node) => onOpenArea(area, node)}
               />
             ))}
           </div>

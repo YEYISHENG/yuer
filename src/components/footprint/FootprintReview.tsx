@@ -1,6 +1,9 @@
 import { Collection } from "../../ui/Collection";
+import { RollingCount } from "../../ui/RollingCount";
+import { StarGlyph } from "../../ui/GlassRating";
+import { spotlightHandlers } from "../../ui/useSpotlight";
 import { useId, useState } from "react";
-import { ChevronRight, Star } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { summarizeFootprintVisits, type FootprintVisitPlace } from "../../services/footprintVisitReview";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
 import { VisitCover, type FootprintVisitEntry } from "./FootprintVisits";
@@ -19,7 +22,7 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
   places: FootprintVisitPlace[];
   selectedDay?: string;
   onSelectDay: (day: string | undefined) => void;
-  onOpenVisit: (recordId: string) => void;
+  onOpenVisit: (recordId: string, triggerNode?: HTMLElement) => void;
 }) {
   const dayDetailsId = useId();
   const [monthWindow, setMonthWindow] = useState<"recent12" | string>("recent12");
@@ -37,10 +40,10 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
     <section className="footprint-visit-panel footprint-review" role="tabpanel" aria-label="足迹回顾">
       {!summary.visitCount ? <p className="footprint-visit-empty">记下第一次到访后，就能在这里回顾常去的地方。</p> : (
         <>
-          <section className="footprint-review-sheet" aria-label="本周到访">
+          <section className="footprint-review-sheet glass-spotlight" aria-label="本周到访" {...spotlightHandlers()}>
             <div className="footprint-review-heading">
               <div><h3>本周到访</h3><p>{monthDay.format(weekStart)}–{monthDay.format(weekEnd)}</p></div>
-              <p className="footprint-review-total"><strong>{weekTotal}</strong> 次</p>
+              <p className="footprint-review-total"><strong><RollingCount value={weekTotal} animateOnMount /></strong> 次</p>
             </div>
             <TimeBars bars={summary.week.map(({ key, date, entries: visits, isToday, isFuture }) => {
               const count = visits.length;
@@ -57,7 +60,7 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
                 <div className="footprint-review-day">
                   <h4>{monthDay.format(activeDay.date)}的到访</h4>
                   <Collection items={activeDay.entries} scope={activeDay.key} initial={6}>{entry => (
-                    <button className="footprint-review-place" key={entry.id} type="button" onClick={() => onOpenVisit(entry.id)}>
+                    <button className="footprint-review-place" key={entry.id} type="button" onClick={(event) => onOpenVisit(entry.id, event.currentTarget)}>
                       <strong>{entry.visit.placeName}</strong>
                       {entry.visit.visitedTime && <time>{entry.visit.visitedTime}</time>}
                       <ChevronRight size={16} aria-hidden="true" />
@@ -118,14 +121,14 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             points={summary.months.map(({ key, label, averagePrice }) => ({ key, label, tick: monthTick(key), value: averagePrice }))}
           />
 
-          <dl className="footprint-review-sheet footprint-review-totals">
-            <div><dt>去过的地点</dt><dd>{summary.placeCount}</dd></div>
-            <div><dt>到访次数</dt><dd>{summary.visitCount}</dd></div>
+          <dl className="footprint-review-sheet footprint-review-totals glass-spotlight" {...spotlightHandlers()}>
+            <div><dt>去过的地点</dt><dd><RollingCount value={summary.placeCount} animateOnMount /></dd></div>
+            <div><dt>到访次数</dt><dd><RollingCount value={summary.visitCount} animateOnMount /></dd></div>
             <div><dt>平均评分</dt><dd>{summary.averageRating?.toFixed(1) ?? "—"}</dd></div>
             <div><dt>平均人均</dt><dd>{summary.averagePrice === undefined ? "—" : `¥${priceFormat.format(summary.averagePrice)}`}</dd></div>
           </dl>
           {([["常去区域", summary.regions], ["常去类型", summary.categories]] as const).filter(([, rows]) => rows.length).map(([label, rows]) => (
-            <section className="footprint-review-sheet" key={label}>
+            <section className="footprint-review-sheet glass-spotlight" key={label} {...spotlightHandlers()}>
               <h3>{label}</h3>
               <ol className="footprint-review-rank">
                 <Collection items={rows} initial={5}>{row => <li key={row.label}><span>{row.label}</span><small>{row.count} 次</small></li>}</Collection>
@@ -133,12 +136,16 @@ export function FootprintReview({ entries, places, selectedDay, onSelectDay, onO
             </section>
           ))}
           {!!summary.bestRated.length && (
-            <section className="footprint-review-sheet" aria-label="高分地点">
+            <section className="footprint-review-sheet glass-spotlight" aria-label="高分地点" {...spotlightHandlers()}>
               <h3>高分地点</h3>
               <Collection items={summary.bestRated} initial={5}>{entry => (
-                <button className="footprint-review-place" key={entry.id} type="button" onClick={() => onOpenVisit(entry.id)}>
+                <button className="footprint-review-place" key={entry.id} type="button" onClick={(event) => onOpenVisit(entry.id, event.currentTarget)}>
                   <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} />
-                  <strong>{entry.visit.placeName}</strong><span><Star size={13} aria-hidden="true" />{entry.visit.rating} 分</span>
+                  <strong>{entry.visit.placeName}</strong>
+                  <span className="glass-score-pill">
+                    <StarGlyph size={11} filled className="glass-score-pill-star" />
+                    <span className="glass-score-pill-val">{entry.visit.rating} 分</span>
+                  </span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
               )}</Collection>

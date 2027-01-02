@@ -1,0 +1,560 @@
+/* 全站共享珍珠磨砂光学原语：评分、液态进度条、追光卡片与数字微珠 */
+
+/* === 1. 通用珍珠磨砂面板 + Spotlight 边缘追光 === */
+.glass-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    var(--pearl-edge),
+    var(--shadow-card);
+}
+
+.glass-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--spot-x, 50%) var(--spot-y, 20%),
+    color-mix(in srgb, var(--accent) 18%, var(--glass-highlight) 24%),
+    transparent 68%
+  );
+  transition: opacity 280ms ease;
+  z-index: 0;
+}
+
+.glass-spotlight[data-spot-active="true"]::before {
+  opacity: 1;
+}
+
+.glass-spotlight > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 按钮内嵌半透明数字微珠（如「全部记录 24」） */
+.glass-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent-line) 55%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--glass-control-bg));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* === 2. 矢量微光星标（支持 0.1 分精确填充与微弹跳） === */
+.glass-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.glass-star-slot {
+  position: relative;
+  display: inline-flex;
+  width: var(--star-size, 14px);
+  height: var(--star-size, 14px);
+  flex-shrink: 0;
+}
+
+.glass-star-base,
+.glass-star-fill {
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+}
+
+.glass-star-base {
+  color: color-mix(in srgb, var(--accent-line) 68%, var(--line));
+}
+
+.glass-star-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: var(--accent);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 40%, transparent));
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-star-fill svg,
+.glass-star-base svg {
+  width: var(--star-size, 14px);
+  height: var(--star-size, 14px);
+  flex-shrink: 0;
+}
+
+.glass-stars[data-pop="true"] .glass-star-slot {
+  animation: glass-star-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--star-i, 0) * 38ms);
+}
+
+@keyframes glass-star-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  52% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* === 3. 紧凑磨砂分值微胶囊（书影音联动条、地点卡、紧凑列表） === */
+.glass-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent-line) 56%, var(--glass-border));
+  background: color-mix(in srgb, var(--glass-control-bg) 78%, var(--accent-soft));
+  background-image: var(--pearl-film);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  font-size: var(--font-caption);
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-score-pill-who {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+  max-width: 5.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glass-score-pill-star {
+  color: var(--accent);
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 42%, transparent));
+}
+
+.glass-score-pill-val {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.glass-score-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+/* === 4. 一体化双人磨砂评分合卡 === */
+.glass-dual-rating {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 2px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--glass-border);
+  background-color: var(--panel-fill, var(--surface));
+  background-image: var(--panel-light, none);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(170%);
+  box-shadow:
+    0 0 0 1px var(--glass-outer-ring),
+    var(--pearl-edge),
+    var(--shadow-card);
+  overflow: hidden;
+}
+
+.glass-dual-rating.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.glass-dual-rating-cell {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: transparent;
+  color: var(--ink);
+  transition: background-color 180ms ease, transform 150ms ease;
+}
+
+.glass-dual-rating-cell + .glass-dual-rating-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--glass-border) 82%, var(--line)) 25%,
+    color-mix(in srgb, var(--glass-border) 82%, var(--line)) 75%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.glass-dual-rating[data-resonant="true"] .glass-dual-rating-cell + .glass-dual-rating-cell::before {
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 65%, var(--glass-highlight)) 50%,
+    transparent
+  );
+}
+
+button.glass-dual-rating-cell:hover:not(:disabled) {
+  background: var(--glass-hover-bg);
+}
+
+button.glass-dual-rating-cell:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.glass-dual-rating-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.glass-dual-rating-label {
+  font-size: var(--font-caption);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glass-dual-rating-action-hint {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+}
+
+.glass-dual-rating-body {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.glass-dual-rating-num {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.glass-dual-rating-num.is-empty {
+  font-family: inherit;
+  font-size: var(--font-body);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+.glass-dual-rating-unit {
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+.glass-dual-rating[data-resonant="true"] .glass-dual-rating-cell:first-child {
+  padding-right: 19px;
+}
+
+.glass-dual-rating[data-resonant="true"] .glass-dual-rating-cell:nth-child(2) {
+  padding-left: 19px;
+}
+
+.glass-dual-rating-resonance {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--accent-line);
+  background: color-mix(in srgb, var(--paper) 78%, var(--accent-soft));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 var(--glass-highlight);
+  pointer-events: none;
+}
+
+/* === 5. 液态海浪水位进度卡（移植自 Stringers liquid-wave-fill-counter） === */
+.glass-liquid-tank {
+  position: relative;
+  min-height: 186px;
+  padding: 12px 14px 12px;
+  border-radius: var(--radius-panel);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  overflow: hidden;
+  background-color: var(--panel-fill, var(--surface));
+  background-image:
+    radial-gradient(ellipse 80% 54% at 78% 12%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+    var(--panel-light, none);
+}
+
+.glass-liquid-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glass-progress-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.glass-liquid-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glass-liquid-title {
+  font-size: var(--font-caption);
+  font-weight: var(--weight-strong);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.glass-liquid-readout {
+  font-size: var(--font-label);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px rgb(var(--shadow-rgb) / 0.22);
+}
+
+.glass-liquid-center {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 6px 28px 8px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.glass-liquid-hero-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--font-display);
+  font-size: 2.85rem;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-shadow:
+    0 3px 18px color-mix(in srgb, var(--paper) 70%, transparent),
+    0 1px 2px rgb(var(--shadow-rgb) / 0.28);
+}
+
+.glass-liquid-hero-unit {
+  font-size: 1.05rem;
+  font-weight: var(--weight-medium);
+  color: var(--accent-ink);
+}
+
+.glass-liquid-ruler {
+  position: absolute;
+  top: 20px;
+  right: 10px;
+  bottom: 0;
+  width: 48px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.glass-liquid-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.glass-liquid-tick span {
+  font-size: 0.625rem;
+  font-weight: var(--weight-medium);
+  color: color-mix(in srgb, var(--muted) 88%, var(--ink));
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px color-mix(in srgb, var(--paper) 72%, transparent);
+}
+
+.glass-liquid-tick i {
+  display: block;
+  width: 10px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+
+.glass-liquid-controls {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.glass-liquid-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background-color: color-mix(in srgb, var(--paper) 72%, var(--glass-control-bg));
+  background-image: linear-gradient(180deg, var(--glass-pill-sheen) 0%, transparent 62%);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0.5px var(--glass-highlight),
+    0 4px 12px rgb(var(--shadow-rgb) / 0.16);
+  color: var(--ink);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, background-color 160ms ease;
+}
+
+.glass-liquid-pill-btn.is-primary {
+  border-color: color-mix(in srgb, var(--accent-line) 85%, var(--glass-border));
+  color: var(--accent-ink);
+}
+
+.glass-liquid-pill-btn:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background-color: color-mix(in srgb, var(--paper) 84%, var(--accent-soft));
+}
+
+.glass-liquid-pill-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.glass-liquid-pill-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* 共享元素卡片原地展开态：取消默认普通缩放，交由四边独立弹簧 WAAPI 驱动 */
+.app-modal.is-shared-expand {
+  animation: none !important;
+  will-change: clip-path, transform, opacity;
+}
+
+.app-modal-backdrop.closing .app-modal.is-shared-expand {
+  animation: none !important;
+}
+
+[data-hero-flying="true"] {
+  opacity: 0 !important;
+}
+
+/* === 6. 滚筒计数器（升级版 RollingCount） === */
+.rolling-count {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.rolling-digit-slot {
+  display: inline-flex;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.rolling-digit-char {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-spotlight::before {
+    display: none;
+  }
+  .glass-stars[data-pop="true"] .glass-star-slot {
+    animation: none;
+  }
+  .glass-star-fill,
+  .glass-progress-fill {
+    transition: none;
+  }
+}

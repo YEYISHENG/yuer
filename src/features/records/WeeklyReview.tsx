@@ -2,10 +2,12 @@ import { ReminderRow } from "./ReminderRow";
 import type { useReminderActions } from "./useReminderActions";
 import { Collection, useBatch } from "../../ui/Collection";
 import { RollingCount } from "../../ui/RollingCount";
+import { captureExpandOrigin, type SharedExpandOrigin } from "../../ui/sharedExpand";
+import { spotlightHandlers } from "../../ui/useSpotlight";
 import { TimeBars } from "../../ui/TimeBars";
 import { GlassActivePill, useGlidingPill } from "../../ui/GlassPillBar";
 import { calendarWeek, localDateKey, monthDay, weekday } from "../../services/calendar";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   type V2ExplicitReminder,
   type V2GameProposal,
@@ -58,20 +60,44 @@ export function WeeklyReview({
   error: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  const summaryExpandOriginRef = useRef<SharedExpandOrigin | undefined>(undefined);
   const memberName = (id: string) => members?.find(member => member.id === id)?.displayName ?? "成员";
   const hasActivity = summary && (summary.records.length || summary.memories.length || summary.changedProposals.length);
 
   return (
-    <section className="summary-card" aria-label="本周值得回看">
+    <section className="summary-card glass-spotlight" aria-label="本周值得回看" {...spotlightHandlers()}>
       <div className="summary-title-row">
         <h2 className="section-title">共同记录</h2>
         <div className="summary-actions">
-          <button type="button" className="ghost-button" aria-label="全部记录" aria-description={`共 ${records.length} 条共享记录`} onClick={()=>onArchive()}>全部记录 <span>{records.length}</span></button>
-          <button className="ghost-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">本周摘要</button>
+          <button type="button" className="ghost-button summary-archive-btn" aria-label="全部记录" aria-description={`共 ${records.length} 条共享记录`} onClick={()=>onArchive()}>
+            <span>全部记录</span>
+            <span className="glass-count-chip"><RollingCount value={records.length} /></span>
+          </button>
+          <button
+            className="ghost-button"
+            type="button"
+            onClick={(event) => {
+              summaryExpandOriginRef.current = captureExpandOrigin(event.currentTarget);
+              setOpen(true);
+            }}
+            aria-haspopup="dialog"
+          >
+            本周摘要
+          </button>
         </div>
       </div>
       <RecordWeekChart onArchive={onArchive} records={records} />
-      {open && <AppModal className="weekly-modal" label="本周摘要" title="本周摘要" onClose={() => setOpen(false)}>
+      {open && (
+        <AppModal
+          className="weekly-modal"
+          label="本周摘要"
+          title="本周摘要"
+          expandOrigin={summaryExpandOriginRef.current}
+          onClose={() => {
+            summaryExpandOriginRef.current = undefined;
+            setOpen(false);
+          }}
+        >
       {error && <p role="alert" className="v2-error">{error}</p>}
       {!summary ? (
         <p className="summary-empty">{isGenerating ? "正在整理近七天的动态…" : "生成摘要后，可回看近七天的共同动态。"}</p>
@@ -130,7 +156,8 @@ export function WeeklyReview({
           {isGenerating ? "生成中…" : "生成本周摘要"}
         </button>
       </footer>
-      </AppModal>}
+      </AppModal>
+      )}
     </section>
   );
 }
@@ -217,7 +244,7 @@ export function HomeV2ReminderPanel({
   }
 
   return (
-    <section className="reminder-card home-v2-reminders" aria-label="安静提醒">
+    <section className="reminder-card home-v2-reminders glass-spotlight" aria-label="安静提醒" {...spotlightHandlers()}>
       <div className="reminder-card-head">
         <div>
           <h2 className="section-title">安静提醒</h2>

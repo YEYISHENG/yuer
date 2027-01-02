@@ -1,15 +1,12 @@
 import { useState } from "react";
 import { minTenths, maxTenths } from "../../shared/rating";
+import { GlassStars } from "../ui/GlassRating";
 import { Wheel, WheelPicker } from "../ui/Wheel";
 import { moveScore } from "../ui/wheelValues";
 import "./starRating.css";
 
-export function ScoreStars({ score }: { score: number }) {
-  return (
-    <span className="score-stars" aria-hidden="true">
-      <span style={{ width: score * 20 + "%" }}>★★★★★</span>★★★★★
-    </span>
-  );
+export function ScoreStars({ score, size = 14 }: { score: number; size?: number }) {
+  return <GlassStars score={score} size={size} />;
 }
 export function StarRating({
   label = "评分",

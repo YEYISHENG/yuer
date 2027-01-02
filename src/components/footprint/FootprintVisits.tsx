@@ -363,7 +363,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
   places?: readonly FootprintVisitPlace[];
   controls?: FootprintVisitReviewControls;
   collapsible?: FootprintVisitCollapsible;
-  onOpenVisit: (recordId: string) => void;
+  onOpenVisit: (recordId: string, triggerNode?: HTMLElement) => void;
 }) {
   const grouping = controls?.grouping ?? "day";
   const sorting = controls?.sorting ?? "recent";
@@ -535,7 +535,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                     className="visit-poster-btn"
                     type="button"
                     aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
-                    onClick={() => onOpenVisit(entry.id)}
+                    onClick={(event) => onOpenVisit(entry.id, event.currentTarget)}
                   >
                     <VisitCover entry={entry} local={local} mediaAssets={mediaAssets} preview />
                     {entry.photoIds.length > 1 ? (
@@ -618,7 +618,7 @@ export function FootprintVisitList({ entries, mediaAssets, local, showPlace = fa
                     <button
                       className="visit-compact-row" type="button"
                       aria-label={`查看到访：${visit.placeName} ${visit.visitedOn}`}
-                      onClick={() => onOpenVisit(entry.id)}
+                      onClick={(event) => onOpenVisit(entry.id, event.currentTarget)}
                     >
                       <span className={`visit-photo-stack${entry.photoIds.length > 1 ? " has-stack" : ""}`}>
                         {entry.photoIds.length > 1 ? <span className="visit-photo-stack-back" aria-hidden="true" /> : null}

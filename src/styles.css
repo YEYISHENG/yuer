@@ -12,6 +12,7 @@
 @import "./components/datePicker.css";
 @import "./components/account.css";
 @import "./ui/glass.css";
+@import "./ui/glassPrimitives.css";
 
 .compose-button {
   display: inline-flex;
@@ -262,12 +263,15 @@ button:disabled {
 }
 
 .tag-row span {
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: var(--neutral-fill);
+  border: 1px solid var(--glass-control-border);
+  background-color: var(--glass-control-bg);
+  background-image: var(--pearl-film);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
   color: var(--muted);
   font-size: 12px;
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
 }
 
 .tag-row .private-tag {

@@ -26,14 +26,16 @@
 
 .summary-card,
 .reminder-card {
+  position: relative;
+  overflow: hidden;
   padding: var(--space-4);
   border-radius: var(--radius-panel);
   background-color: var(--panel-fill, var(--surface));
   background-image: var(--panel-light, none);
-  backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(160%);
+  backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(165%);
   border: 1px solid var(--glass-border);
-  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--shadow-card);
+  box-shadow: 0 0 0 1px var(--glass-outer-ring), var(--pearl-edge), var(--shadow-card);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -373,8 +375,9 @@
 }
 
 .diary-heading .page-intro { grid-column: 1 / -1; flex-basis: 100%; }
-.summary-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-inline-start: auto; }
-.summary-title-row .summary-actions button { padding-inline: var(--space-2); }
+.summary-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
+.summary-title-row .summary-actions button { padding-inline: var(--space-3); gap: var(--space-2); }
+.summary-title-row .summary-archive-btn { padding-inline: var(--space-3) var(--space-2); }
 .swipe-reminder { position:relative; touch-action:pan-y pinch-zoom; overflow:hidden; user-select:none; }
 .reminder-row-body { display:flex; align-items:flex-start; gap:var(--space-1); min-width:0; width:100%; }
 .reminder-row-body .reminder-item-copy { flex:1; min-width:0; }

@@ -1,4 +1,8 @@
-import {ScoreStars} from "../../components/StarRating";
+import { GlassProgress } from "../../ui/GlassProgress";
+import { GlassDualRatingCard } from "../../ui/GlassRating";
+import { RollingCount } from "../../ui/RollingCount";
+import { captureExpandOrigin, type SharedExpandOrigin } from "../../ui/sharedExpand";
+import { spotlightHandlers } from "../../ui/useSpotlight";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -54,11 +58,6 @@ export type JournalWorkspace = {
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] as const;
 
-function formatScore(score?: number) {
-  if (!score) return null;
-  return <><ScoreStars score={score}/> {score.toFixed(1)}</>;
-}
-
 function calendarDate(card: V2MemoryCard) {
   if (card.journal?.date) return card.journal.date;
   const recorded = new Date(card.createdAt);
@@ -97,7 +96,7 @@ function CalendarStamp({ card }: { card: V2MemoryCard }) {
           <strong>今天</strong>
         ) : (
           <>
-            <strong>{days}</strong>
+            <strong><RollingCount value={days} animateOnMount /></strong>
             <small>{card.journal?.date && mode === "countdown" ? "天后" : "天"}</small>
           </>
         )}
@@ -166,6 +165,7 @@ export function MemoryJournal({
   const timer = useRef<number | undefined>(undefined);
   const listRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLElement | undefined>(undefined);
+  const expandOriginRef = useRef<SharedExpandOrigin | undefined>(undefined);
   const active = cards.find((card) => card.id === selectedId);
   const media = new Map(assets.map((asset) => [asset.id, asset]));
   const fresh = new Map(notices.map(item => [item.memoryCardId, item.id]));
@@ -207,12 +207,21 @@ export function MemoryJournal({
     setCreating(false);
     setEditing(false);
     setError("");
+    expandOriginRef.current = undefined;
     onSelect(null);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
   function open(card: V2MemoryCard, node: HTMLElement) {
     trigger.current = node;
+    let sourceNode = node;
+    if (node.classList.contains("journal-spotlight-bar")) {
+      const focusedPoster = node
+        .closest(".journal-shelf-stage")
+        ?.querySelector<HTMLElement>(".journal-posters > button.is-focused");
+      if (focusedPoster) sourceNode = focusedPoster;
+    }
+    expandOriginRef.current = captureExpandOrigin(sourceNode, ".journal-cover");
     setStamp("");
     setError("");
     setEditing(false);
@@ -596,6 +605,8 @@ export function MemoryJournal({
           label={creating ? "新建记忆" : "记忆卡片详情"}
           className="journal-modal"
           closePolicy={closePolicy}
+          expandOrigin={creating ? undefined : expandOriginRef.current}
+          expandHeroSelector=".journal-hero .journal-cover"
           onClose={editing ? () => setEditing(false) : close}
         >
           {(dismiss) =>
@@ -631,6 +642,38 @@ export function MemoryJournal({
                   onSource={onSource}
                   onArea={workspace.onOpenArea}
                   onPlan={() => togglePlan(active)}
+                  onQuickRate={async (nextScore) => {
+                    setError("");
+                    const existing = active.reviews?.[activeMember.id];
+                    const nextText = existing?.text?.trim() ?? "";
+                    const review =
+                      nextScore === undefined && !nextText
+                        ? null
+                        : {
+                            text: nextText,
+                            ...(nextScore !== undefined ? { score: nextScore } : {})
+                          };
+                    await save({
+                      visibility: active.visibility,
+                      journal: { ...active.journal },
+                      title: active.title,
+                      content: active.content,
+                      sheetId: active.sheetId,
+                      mediaAssetIds: active.mediaAssetIds,
+                      review
+                    }).catch((cause) => setError(cause instanceof Error ? cause.message : "评分暂时无法保存。"));
+                  }}
+                  onQuickProgress={async (nextValue) => {
+                    setError("");
+                    await save({
+                      visibility: active.visibility,
+                      journal: { ...active.journal, progress: nextValue },
+                      title: active.title,
+                      content: active.content,
+                      sheetId: active.sheetId,
+                      mediaAssetIds: active.mediaAssetIds
+                    }).catch((cause) => setError(cause instanceof Error ? cause.message : "进度暂时无法保存。"));
+                  }}
                   linkedProposal={proposals.find((proposal) => proposal.sourceMemoryId === active.id)}
                   onPublishPlan={onPublishPlan ? () => onPublishPlan(active) : undefined}
                   onOpenProposal={onOpenProposal}
@@ -688,6 +731,8 @@ function MemoryJournalDetail({
   onSource,
   onArea,
   onPlan,
+  onQuickRate,
+  onQuickProgress,
   linkedProposal,
   onPublishPlan,
   onOpenProposal,
@@ -706,6 +751,8 @@ function MemoryJournalDetail({
   onSource: (id: string) => void;
   onArea: (id: string) => void;
   onPlan: () => void;
+  onQuickRate: (score: number | undefined) => Promise<void>;
+  onQuickProgress: (value: number) => Promise<void>;
   linkedProposal?: V2GameProposal;
   onPublishPlan?: () => void;
   onOpenProposal?: (proposalId: string) => void;
@@ -726,8 +773,8 @@ function MemoryJournalDetail({
   const partner = members.find((person) => person.id !== member.id);
   const participants = card.visibility === "shared" ? [member, ...(partner ? [partner] : [])] : [member];
   const reviewKind = work?.kind === "book" ? "书评" : work?.kind === "music" ? "乐评" : "影评";
-  const myScoreText = formatScore(card.reviews?.[member.id]?.score);
-  const partnerScoreText = partner ? formatScore(card.reviews?.[partner.id]?.score) : null;
+  const myScore = card.reviews?.[member.id]?.score;
+  const partnerScore = partner ? card.reviews?.[partner.id]?.score : undefined;
   const [doubanLoggedIn, setDoubanLoggedIn] = useState(() => {
     try {
       return localStorage.getItem("yuer:douban-login-visited") === "1";
@@ -762,7 +809,7 @@ function MemoryJournalDetail({
       <div className="journal-sheet-body journal-detail-body">
         {work ? (
           <>
-            <div className="journal-hero">
+            <div className="journal-hero glass-panel glass-spotlight" {...spotlightHandlers()}>
               <WorkCover work={work} asset={media.get(journal?.posterId ?? "")} />
               <div className="journal-hero-info">
                 <small className="journal-hero-kicker">
@@ -794,20 +841,28 @@ function MemoryJournalDetail({
               </div>
             </div>
 
-            <div className={`journal-ratings-grid ${card.visibility === "shared" ? "" : "is-single"}`}>
-              <div className="journal-rating-box">
-                <small>我的评分</small>
-                <strong className={myScoreText ? undefined : "is-empty"}>{myScoreText ?? "未评"}</strong>
-              </div>
-              {card.visibility === "shared" && (
-                <div className="journal-rating-box">
-                  <small>{partner ? `${partner.displayName} 的评分` : "TA 的评分"}</small>
-                  <strong className={partnerScoreText ? undefined : "is-empty"}>{partnerScoreText ?? "未评"}</strong>
-                </div>
-              )}
-            </div>
+            <GlassDualRatingCard
+              disabled={busy}
+              unit="星"
+              items={[
+                {
+                  label: "我的评分",
+                  score: myScore,
+                  editable: true,
+                  onRate: onQuickRate
+                },
+                ...(card.visibility === "shared"
+                  ? [
+                      {
+                        label: partner ? `${partner.displayName} 的评分` : "TA 的评分",
+                        score: partnerScore
+                      }
+                    ]
+                  : [])
+              ]}
+            />
 
-            <article className="journal-letter journal-reviews-letter">
+            <article className="journal-letter journal-reviews-letter glass-panel glass-spotlight" {...spotlightHandlers()}>
               {participants.map((person, index) => {
                 const review = card.reviews?.[person.id];
                 const own = person.id === member.id;
@@ -922,20 +977,15 @@ function MemoryJournalDetail({
         )}
 
         {progress && journal?.progress !== undefined && (
-          <div className="journal-progress">
-            <div>
-              <span>{progress.label}</span>
-              <strong>
-                {journal.progress}
-                {progress.unit === "%" ? "%" : progress.total ? ` / ${progress.total} 集` : " 集"}
-              </strong>
-            </div>
-            <progress
-              aria-label={progress.label}
-              value={journal.progress}
-              max={progress.total ?? Math.max(journal.progress, 100)}
-            />
-          </div>
+          <GlassProgress
+            label={progress.label}
+            value={journal.progress}
+            max={progress.total ?? Math.max(journal.progress, 100)}
+            unit={progress.unit === "%" ? "%" : "集"}
+            step={progress.unit === "%" ? 5 : 1}
+            disabled={busy}
+            onStep={onQuickProgress}
+          />
         )}
 
         {(journal?.date || journal?.place || area) && (

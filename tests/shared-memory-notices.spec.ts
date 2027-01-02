@@ -106,3 +106,64 @@ test("今日灵感画廊使用珍珠票卡排版且不含占位山峰图形", as
   await expect(active.locator(".gallery-poster-kind")).toHaveText("主线");
   await expect(panel.locator(".gallery-dots > span")).toHaveCount(3);
 });
+
+test("书影音磨砂双人评分支持原地补评分与同频提示，液态进度条支持快捷步进", async ({ page, browser }) => {
+  const partner = await joinTwoPersonSpace(page, browser, "磨砂评分验收");
+  try {
+    const partnerSession = await partner.evaluate(() =>
+      JSON.parse(localStorage.getItem("shared-memory-space:v2-session")!)
+    );
+    const created = await partner.request.post(`/api/v2/spaces/${partnerSession.spaceId}/memories`, {
+      headers: { Authorization: "Bearer " + partnerSession.token },
+      data: {
+        visibility: "shared",
+        title: "给阿嬷的情书",
+        content: "一起看的温暖电影",
+        journal: {
+          work: { kind: "movie", title: "给阿嬷的情书", released: "2026-04-30", creators: "蓝鸿春", links: [] },
+          status: "doing",
+          progress: 60,
+          date: "2026-10-23"
+        },
+        review: { score: 5.0, text: "好感人呜呜呜" }
+      }
+    });
+    expect(created.ok()).toBeTruthy();
+
+    await page.reload();
+    await openPrototypeTab(page, "记忆");
+
+    // 1. 海报画廊底部联动条采用磨砂微胶囊展示评分，不含 Unicode ★ 与硬框背景
+    const spotlight = page.locator(".journal-spotlight-bar");
+    await expect(spotlight).toContainText("给阿嬷的情书");
+    await expect(spotlight.locator(".glass-score-pill")).toContainText("5.0");
+    await expect(spotlight).not.toContainText("★");
+
+    // 2. 点击进入电影详情页：双人评分合卡展示对方 5.0，本人「未评」可原地直出评分滚轮
+    await spotlight.click();
+    const detail = page.getByRole("dialog", { name: "记忆卡片详情" });
+    await expect(detail.locator(".glass-dual-rating")).toBeVisible();
+    await expect(detail.locator(".glass-dual-rating")).toContainText("5.0");
+    await expect(detail.locator(".glass-dual-rating")).toContainText("未评");
+    await expect(detail.getByRole("progressbar", { name: "观看进度" })).toHaveAttribute("value", "60");
+
+    // 原地点击「我的评分」补打 4.8 分，触发双人高分同频星芒
+    await detail.getByRole("button", { name: /我的评分/ }).click();
+    const picker = page.getByRole("dialog", { name: "我的评分", exact: true });
+    await expect(picker).toBeVisible();
+    await picker.getByRole("spinbutton", { name: "整数", exact: true }).pressSequentially("4");
+    await picker.getByRole("spinbutton", { name: "小数", exact: true }).pressSequentially("8");
+    await picker.getByRole("spinbutton").first().click();
+    await expect(picker).toHaveCount(0);
+    await expect(detail.locator(".glass-dual-rating")).toContainText("4.8");
+    await expect(detail.locator(".glass-dual-rating")).toHaveAttribute("data-resonant", "true");
+    await expect(detail.locator(".glass-dual-rating-resonance")).toBeVisible();
+
+    // 3. 液态进度条点击「增加观看进度」直接推进 5%（60 -> 65）
+    await detail.getByRole("button", { name: "增加观看进度" }).click();
+    await expect(detail.getByRole("progressbar", { name: "观看进度" })).toHaveAttribute("value", "65");
+    await expect(detail.locator(".glass-progress-value")).toContainText("65%");
+  } finally {
+    await partner.context().close();
+  }
+});

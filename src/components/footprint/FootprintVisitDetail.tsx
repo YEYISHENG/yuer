@@ -2,15 +2,22 @@ import { AppModal } from "../AppModal";
 import { useHorizontalDrag } from "../../ui/useHorizontalDrag";
 import {feedback,motionAllowed} from "../../ui/feedback";
 import {prepareSand} from "../../ui/effects";
-import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Star, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Pencil, Trash2 } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { V2MediaAsset } from "../../../shared/partnerSpaceContracts";
+import { GlassDualRatingCard, StarGlyph } from "../../ui/GlassRating";
+import {
+  playSharedExpandClose,
+  playSharedExpandOpen,
+  type SharedExpandOrigin
+} from "../../ui/sharedExpand";
+import { spotlightHandlers } from "../../ui/useSpotlight";
 import { confirmAction } from "../confirmDialog";
 import { formatFootprintVisitDay, resolveFootprintVisitCategory } from "../../services/footprintVisitReview";
 import { VisitCover, revisitLabels, type FootprintVisitEntry } from "./FootprintVisits";
 
 export function FootprintVisitDetail({
-  entry, address, category, placeUrl, mediaAssets, local, backLabel = "返回到访列表", onBack, onOpenPlace, onEdit, onDelete
+  entry, address, category, placeUrl, mediaAssets, local, backLabel = "返回到访列表", expandOrigin, onBack, onOpenPlace, onEdit, onDelete
 }: {
   entry: FootprintVisitEntry;
   address?: string;
@@ -19,6 +26,7 @@ export function FootprintVisitDetail({
   mediaAssets: V2MediaAsset[];
   local: boolean;
   backLabel?: string;
+  expandOrigin?: SharedExpandOrigin;
   onBack: () => void;
   onOpenPlace?: () => void;
   onEdit?: () => void;
@@ -30,6 +38,31 @@ export function FootprintVisitDetail({
   const [zoom,setZoom]=useState(false);
   const [offset,setOffset]=useState<number>();
   const dragged=useRef(false);
+  const pageRef = useRef<HTMLElement>(null);
+  const closingRef = useRef(false);
+  const expandOriginRef = useRef(expandOrigin);
+  expandOriginRef.current = expandOrigin;
+
+  useLayoutEffect(() => {
+    if (!pageRef.current || !expandOriginRef.current) return;
+    return playSharedExpandOpen(pageRef.current, expandOriginRef.current, ".visit-detail-gallery .footprint-cover-image");
+  }, []);
+
+  function handleBack() {
+    if (closingRef.current) return;
+    if (pageRef.current && expandOriginRef.current) {
+      const started = playSharedExpandClose(pageRef.current, expandOriginRef.current, ".visit-detail-gallery .footprint-cover-image");
+      if (started) {
+        closingRef.current = true;
+        const animations = pageRef.current.getAnimations();
+        void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+          onBack();
+        });
+        return;
+      }
+    }
+    onBack();
+  }
   const { visit, photoIds } = entry;
   const currentPhoto = Math.min(photoIndex, photoIds.length - 1);
   const levels = resolveFootprintVisitCategory(visit, category);
@@ -74,9 +107,9 @@ export function FootprintVisitDetail({
   }
 
   return (
-    <section className="footprint-visit-detail-page" aria-label="到访详情">
+    <section ref={pageRef} className="footprint-visit-detail-page" aria-label="到访详情">
       <div className="visit-detail-toolbar">
-        <button type="button" className="icon-button" aria-label={backLabel} onClick={onBack}><ArrowLeft size={18} /></button>
+        <button type="button" className="icon-button" aria-label={backLabel} onClick={handleBack}><ArrowLeft size={18} /></button>
         {onEdit ? <button type="button" className="ghost-button" onClick={onEdit}><Pencil size={15} />编辑</button> : null}
       </div>
       {currentPhoto >= 0 || entry.place ? (
@@ -131,13 +164,18 @@ export function FootprintVisitDetail({
         </div>
       ) : null}
 
-      <article className="visit-detail-paper">
+      <article className="visit-detail-paper glass-spotlight" {...spotlightHandlers()}>
         <header className="visit-detail-heading">
           <div>
             <h2>{visit.placeName}</h2>
             <p>{[categoryLabel, formatFootprintVisitDay(visit.visitedOn), visit.visitedTime].filter(Boolean).join(" · ")}</p>
           </div>
-          {visit.rating !== undefined ? <strong className="visit-detail-score"><Star size={16} />{entry.scores && "均分 "}{visit.rating} 分</strong> : null}
+          {visit.rating !== undefined ? (
+            <strong className="visit-detail-score glass-score-pill">
+              <StarGlyph size={13} filled className="glass-score-pill-star" />
+              <span>{entry.scores ? "均分 " : ""}{visit.rating} 分</span>
+            </strong>
+          ) : null}
         </header>
         {address ? <p className="visit-detail-address"><MapPin size={15} />{address}</p> : null}
         {onOpenPlace || safeLink ? (
@@ -146,8 +184,17 @@ export function FootprintVisitDetail({
             {safeLink ? <a className="ghost-button" href={safeLink} target="_blank" rel="noreferrer">{visit.shopUrl ? "店铺链接" : "地点链接"}</a> : null}
           </div>
         ) : null}
+        {entry.scores?.length ? (
+          <GlassDualRatingCard
+            unit="分"
+            emptyText="未评分"
+            items={entry.scores.map(({ name, rating }) => ({
+              label: `${name}的评分`,
+              score: rating
+            }))}
+          />
+        ) : null}
         <dl className="visit-detail-facts">
-          {entry.scores?.map(({name, rating}, index) => <div key={index}><dt>{name}的评分</dt><dd>{rating === undefined ? "未评分" : rating + " 分"}</dd></div>)}
           <div><dt>记录人</dt><dd>{entry.author}</dd></div>
           {visit.revisit ? <div><dt>再去意愿</dt><dd>{revisitLabels[visit.revisit]}</dd></div> : null}
           {visit.pricePerPerson !== undefined ? <div><dt>人均</dt><dd>¥{visit.pricePerPerson}</dd></div> : null}

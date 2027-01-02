@@ -2204,7 +2204,8 @@ export default function App({ emailUserId }: { emailUserId?: string }) {
     setSpaceData((current) => {
       const recentTitles = current.inspirations.filter((item) => item.owner === activeActor).slice(0, 12).map((item) => item.title);
       const batch = assembleInspirationBatch({ candidates: seeds, localSuggestions, recentTitles, limit });
-      const next = batch.map((seed) => createTodayInspiration({ ...seed, owner: activeActor }));
+      const generatedAt = new Date().toISOString();
+      const next = batch.map((seed) => createTodayInspiration({ ...seed, owner: activeActor, generatedAt }));
       return {
         ...current,
         inspirations: [...next, ...current.inspirations.map((item) =>

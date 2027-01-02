@@ -33,12 +33,13 @@ export function PlanCandidate({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   if (saving) return null;
+  const duplicateTitle = item.content.trim() === item.title.trim();
   return (
     <article>
       <span className="proposal-kind-pill" data-kind={kind}>
         {plan.private ? "私密计划" : "计划推进"} · {plan.title}
       </span>
-      <strong>{item.content}</strong>
+      <strong className={duplicateTitle ? "deck-duplicate-title" : undefined}>{item.content}</strong>
       <p>
         {plan.when?.replace("T", " ") ?? "时间待定"} · 约 {plan.minutes} 分钟 · {plan.who}
       </p>

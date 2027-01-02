@@ -1,9 +1,32 @@
-import { useRef, useState, type ReactElement, type PointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type ReactElement, type PointerEvent } from "react";
 import { feedback, motionAllowed } from "../../ui/feedback";
-import { proposalLabels } from "../shared/presentation";
+import { filterVisibleTags, proposalLabels } from "../shared/presentation";
 import type { TodayInspiration } from "../../domain";
 
-type Cover = Pick<TodayInspiration, "id" | "title" | "kindHint">;
+type Cover = Pick<TodayInspiration, "id" | "title" | "kindHint"> & {
+  plan?: { private?: boolean; minutes?: number };
+  place?: { name: string };
+  travelMinutes?: number;
+  tags?: string[];
+  source?: "localRule" | "ai" | "aiFallback";
+};
+
+function posterMeta(item: Cover): { left: string; right?: string } {
+  if (item.plan) {
+    return {
+      left: item.plan.private ? "私密计划" : "计划推进",
+      right: item.plan.minutes ? `约 ${item.plan.minutes} 分钟` : undefined
+    };
+  }
+  const tag = item.tags ? filterVisibleTags(item.tags)[0] : undefined;
+  const left = item.place?.name || tag || (item.source === "ai" ? "AI 建议" : "周末灵感");
+  const right = item.travelMinutes
+    ? `约 ${item.travelMinutes} 分钟`
+    : item.source === "ai" && left !== "AI 建议"
+      ? "AI 建议"
+      : "候选";
+  return { left, right };
+}
 
 export function InspirationDeck({
   items,
@@ -45,6 +68,7 @@ export function InspirationDeck({
     else if (y < -64 && -y > Math.abs(x) * 1.6) take(index);
   }
   if (!items.length) return null;
+  const readyToTake = offset.y < -38;
   return (
     <div
       className="inspiration-deck"
@@ -77,8 +101,8 @@ export function InspirationDeck({
         event.currentTarget.setPointerCapture(event.pointerId);
         move(
           Math.abs(x) > Math.abs(y)
-            ? { x: Math.tanh(x / 120) * 55, y: 0 }
-            : { x: 0, y: Math.max(-60, Math.min(0, y * 0.6)) },
+            ? { x: Math.tanh(x / 120) * 52, y: 0 }
+            : { x: 0, y: Math.max(-64, Math.min(0, y * 0.62)) },
         );
       }}
       onPointerUp={finish}
@@ -88,18 +112,27 @@ export function InspirationDeck({
       }}
     >
       <div className="inspiration-gallery" aria-label="灵感画廊">
-        {items.map(({ id, title, kindHint }, i) => {
+        {items.map((item, i) => {
+          const { id, title, kindHint } = item;
           const next = (i - index + items.length) % items.length;
           const side = next > items.length / 2 ? next - items.length : next;
-          const seed = Array.from(title).reduce(
-            (total, c) => total + c.charCodeAt(0),
-            0,
-          );
+          const meta = posterMeta(item);
+          const dragX = motion ? offset.x : 0;
+          const dragY = motion && !side ? offset.y : 0;
+          const cardStyle = {
+            "--deck-side": side,
+            "--deck-abs": Math.abs(side),
+            "--deck-drag-x": `${dragX.toFixed(1)}px`,
+            "--deck-drag-y": `${dragY.toFixed(1)}px`,
+          } as CSSProperties;
           return (
             <button
               key={id}
               type="button"
               className="gallery-poster"
+              data-kind={kindHint}
+              data-side={side}
+              data-lifting={readyToTake && !side ? "true" : undefined}
               aria-pressed={!side}
               aria-label={
                 side === 1 ? "下一条灵感" : side === -1 ? "上一条灵感" : title
@@ -108,51 +141,31 @@ export function InspirationDeck({
               onClick={() => {
                 if (side) choose(i);
               }}
-              style={{
-                transform: `translate(${side * 91 + (motion ? offset.x : 0)}%,${motion && !side ? offset.y : 0}px) scale(${side ? 0.84 : 1}) rotate(${side * 5}deg)`,
-              }}
+              style={cardStyle}
             >
-              <svg viewBox="0 0 120 138" aria-hidden="true">
-                <circle
-                  cx={26 + (seed % 68)}
-                  cy={74 + (seed % 12)}
-                  r={13 + (seed % 7)}
-                  fill="currentColor"
-                  opacity=".72"
-                />
-                {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-                  <circle
-                    key={n}
-                    cx={(seed + 37 * n) % 116}
-                    cy={57 + ((seed + n * n) % 24)}
-                    r={(n % 2) + 0.45}
-                    fill="currentColor"
-                    opacity=".65"
-                  />
-                ))}
-                {[0, 1, 2].map((layer) => (
-                  <path
-                    key={layer}
-                    fill="currentColor"
-                    opacity={0.14 + layer * 0.13}
-                    d={
-                      seed % 2
-                        ? `M0 ${91 + layer * 13} Q${seed % 76} ${50 + layer * 36} 120 ${79 + ((seed + layer * 13) % 35)} V140 H0Z`
-                        : `M0 ${107 + layer * 12} L${22 + (seed % 41)} ${76 + layer * 20} L74 ${100 + layer * 12} L102 ${82 + layer * 16} L120 ${90 + layer * 13} V140 H0Z`
-                    }
-                  />
-                ))}
-              </svg>
-              <small>{proposalLabels[kindHint]}</small>
-              <strong>{title}</strong>
+              <span className="gallery-poster-top">
+                <span className="gallery-poster-kind">{proposalLabels[kindHint]}</span>
+                <span className="gallery-poster-index">{String(i + 1).padStart(2, "0")}</span>
+              </span>
+              <strong className="gallery-poster-title">{title}</strong>
+              <span className="gallery-poster-foot">
+                <span>{meta.left}</span>
+                {meta.right ? <span>{meta.right}</span> : null}
+              </span>
             </button>
           );
         })}
       </div>
-      <small className="gallery-hint" aria-live="polite">
-        {index + 1} / {items.length} ·{" "}
-        {offset.y < -38 ? "松手接下" : "上滑接下"}
-      </small>
+      <div className="gallery-hint" aria-live="polite">
+        {items.length > 1 && (
+          <span className="gallery-dots" aria-hidden="true">
+            {items.map((item, i) => (
+              <span key={item.id} className={i === index ? "is-active" : undefined} />
+            ))}
+          </span>
+        )}
+        <small>{readyToTake ? "松手接下" : "上滑卡片接下"}</small>
+      </div>
       {children.map((child, i) => (
         <div key={child.key} hidden={index !== i} className="deck-face">
           {child}

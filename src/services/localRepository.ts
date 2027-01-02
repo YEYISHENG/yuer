@@ -161,8 +161,10 @@ export function createMemoryCardFromInspiration(
   };
 }
 
-export function createTodayInspiration(options: Omit<TodayInspiration, "id" | "status" | "generatedAt" | "updatedAt">): TodayInspiration {
-  const now = new Date().toISOString();
+export function createTodayInspiration(
+  options: Omit<TodayInspiration, "id" | "status" | "generatedAt" | "updatedAt"> & { generatedAt?: string }
+): TodayInspiration {
+  const now = options.generatedAt ?? new Date().toISOString();
   return { ...options, id: crypto.randomUUID(), status: "candidate", generatedAt: now, updatedAt: now };
 }
 

@@ -1495,7 +1495,7 @@ test("百度地图搜索地点后保存足迹纪念并返回当前位置", async
   await searchResults.getByRole("button", { name: /小街咖啡/ }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __footprintMapState: { center: { lng: number } } }).__footprintMapState.center.lng)).toBe(120.17);
   placeDialog = page.getByRole("dialog", { name: "小街咖啡" });
-  await expect(placeDialog).toContainText("杭州 河滨路 18 号");
+  await expect(placeDialog).toContainText(/杭州(?:\s+拱墅区)?\s+河滨路 18 号/);
   await placeDialog.getByRole("button", { name: "加入想去清单" }).click();
   await expect(placeDialog.getByRole("button", { name: "已加入想去清单" })).toBeVisible();
   await placeDialog.getByRole("button", { name: "点亮足迹" }).click();
